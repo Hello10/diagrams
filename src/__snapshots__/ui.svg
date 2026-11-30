@@ -3,20 +3,20 @@
 <defs><marker id="ui-arr" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto" markerUnits="strokeWidth"><path d="M 0 0 L 10 5 L 0 10 z" fill="#1f2937"/></marker><marker id="state-arr" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto" markerUnits="strokeWidth"><path d="M 0 0 L 10 5 L 0 10 z" fill="#333"/></marker><filter id="ui-shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#111827" flood-opacity="0.25"/></filter></defs>
 <text x="40" y="60" font-size="24" font-weight="700" fill="#1f2937">Flow</text>
 <line x1="40" y1="72" x2="2580" y2="72" stroke="#d1d5db" stroke-width="1"/>
-<g transform="translate(40, 88)"><path d="M 112 378.5 L 112 464" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="118" y="396.5" text-anchor="start" font-size="11" fill="#444">~signIn.ready</text>
-<path d="M 112 673 L 112 745" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="118" y="691" text-anchor="start" font-size="11" fill="#444">open BandResult</text>
-<path d="M 112 918 Q 64 954 112 990" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="82" y="958" text-anchor="end" font-size="11" fill="#444">open ShowRow</text>
-<path d="M 112 990 Q 160 954 112 918" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="142" y="958" text-anchor="start" font-size="11" fill="#444">click {show.band.name}</text>
-<path d="M 112 1153 L 112 1225" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="118" y="1171" text-anchor="start" font-size="11" fill="#444">TicketPicker · ~order.ready</text>
-<path d="M 112 1379 L 112 1392.2 Q 112 1398.2 118 1398.2 L 146 1398.2 Q 152 1398.2 152 1404.2 L 152 1451" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="158" y="1416.2" text-anchor="start" font-size="11" fill="#444">click Your tickets</text>
-<path d="M 64 157 L 64 193.8 Q 64 199.8 70 199.8 L 106 199.8 Q 112 199.8 112 205.8 L 112 242.5" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="118" y="217.75" text-anchor="start" font-size="11" fill="#444">Nav · ~signOut.ready</text>
-<path d="M 162 157 L 162 164.2 Q 162 170.2 168 170.2 L 382 170.2 Q 388 170.2 388 176.2 L 388 310.5 L 388 405.2 Q 388 411.2 382 411.2 L 216 411.2 Q 210 411.2 210 417.2 L 210 464" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="216" y="441.6" text-anchor="start" font-size="11" fill="#444">Nav · click Search</text>
-<path d="M 186 157 L 186 176.2 Q 186 182.2 192 182.2 L 439 182.2 Q 445 182.2 445 188.2 L 445 310.5 L 445 417.2 Q 445 423.2 439 423.2 L 394 423.2 Q 388 423.2 388 429.2 L 388 568.5 L 388 831.5 L 388 1071.5 L 388 1302 L 388 1404.2 Q 388 1410.2 382 1410.2 L 354 1410.2 Q 348 1410.2 348 1416.2 L 348 1451" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="354" y="1434.6" text-anchor="start" font-size="11" fill="#444">Nav · click Library</text>
-<path d="M 210 157 L 210 188.2 Q 210 194.2 216 194.2 L 605.5 194.2 Q 611.5 194.2 611.5 200.2 L 611.5 229" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="617.5" y="212.2" text-anchor="start" font-size="11" fill="#444">Nav · click Account</text>
-<path d="M 360 1551 L 764.9 1551 Q 770.9 1551 770.9 1545 L 770.9 837.5 Q 770.9 831.5 764.9 831.5 L 222 831.5" fill="none" stroke="#333" stroke-width="1" stroke-dasharray="5,3" marker-end="url(#ui-arr)"/><text x="776.9" y="1195.25" text-anchor="start" font-size="11" fill="#444">open BandResult</text>
+<g transform="translate(40, 88)"><path d="M 175.2 378.5 L 175.2 464" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="181.2" y="396.5" text-anchor="start" font-size="11" fill="#444">~signIn.ready</text>
+<path d="M 175.2 673 L 175.2 745" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="181.2" y="691" text-anchor="start" font-size="11" fill="#444">open BandResult</text>
+<path d="M 175.2 918 Q 223.2 954 175.2 990" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="205.2" y="958" text-anchor="start" font-size="11" fill="#444">open ShowRow</text>
+<path d="M 175.2 990 Q 127.2 954 175.2 918" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="145.2" y="958" text-anchor="end" font-size="11" fill="#444">click {show.band.name}</text>
+<path d="M 175.2 1153 L 175.2 1225" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="181.2" y="1171" text-anchor="start" font-size="11" fill="#444">TicketPicker · ~order.ready</text>
+<path d="M 215.2 1379 L 215.2 1451" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="221.2" y="1397" text-anchor="start" font-size="11" fill="#444">click Your tickets</text>
+<path d="M 175.2 157 L 175.2 242.5" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="169.2" y="175" text-anchor="end" font-size="11" fill="#444">Nav · ~signOut.ready</text>
+<path d="M 225.2 157 L 225.2 164.2 Q 225.2 170.2 231.2 170.2 L 445.2 170.2 Q 451.2 170.2 451.2 176.2 L 451.2 310.5 L 451.2 405.2 Q 451.2 411.2 445.2 411.2 L 279.2 411.2 Q 273.2 411.2 273.2 417.2 L 273.2 464" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="279.2" y="441.6" text-anchor="start" font-size="11" fill="#444">Nav · click Search</text>
+<path d="M 249.2 157 L 249.2 176.2 Q 249.2 182.2 255.2 182.2 L 502.2 182.2 Q 508.2 182.2 508.2 188.2 L 508.2 310.5 L 508.2 417.2 Q 508.2 423.2 502.2 423.2 L 457.2 423.2 Q 451.2 423.2 451.2 429.2 L 451.2 568.5 L 451.2 831.5 L 451.2 1071.5 L 451.2 1302 L 451.2 1398.2 Q 451.2 1404.2 445.2 1404.2 L 417.2 1404.2 Q 411.2 1404.2 411.2 1410.2 L 411.2 1451" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="417.2" y="1431.6" text-anchor="start" font-size="11" fill="#444">Nav · click Library</text>
+<path d="M 273.2 157 L 273.2 188.2 Q 273.2 194.2 279.2 194.2 L 668.7 194.2 Q 674.7 194.2 674.7 200.2 L 674.7 229" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="680.7" y="212.2" text-anchor="start" font-size="11" fill="#444">Nav · click Account</text>
+<path d="M 423.2 1551 L 828.1 1551 Q 834.1 1551 834.1 1545 L 834.1 837.5 Q 834.1 831.5 828.1 831.5 L 285.2 831.5" fill="none" stroke="#333" stroke-width="1" stroke-dasharray="5,3" marker-end="url(#ui-arr)"/><text x="840.1" y="1195.25" text-anchor="start" font-size="11" fill="#444">open BandResult</text>
 <g data-node="AppShell">
-<clipPath id="ui-flow-clip-AppShell"><rect x="2" y="0" width="220" height="135" rx="0"/></clipPath>
-<g clip-path="url(#ui-flow-clip-AppShell)"><g transform="translate(2, 0) scale(0.5641)"><g>
+<clipPath id="ui-flow-clip-AppShell"><rect x="65.19999999999999" y="0" width="220" height="135" rx="0"/></clipPath>
+<g clip-path="url(#ui-flow-clip-AppShell)"><g transform="translate(65.19999999999999, 0) scale(0.5641)"><g>
 <rect x="0" y="0" width="390" height="240" rx="0" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
 <clipPath id="ui-clip-8"><rect x="0" y="0" width="390" height="240" rx="0"/></clipPath>
 <g clip-path="url(#ui-clip-8)">
@@ -55,12 +55,12 @@
 </g>
 </g>
 </g></g></g>
-<rect x="2" y="0" width="220" height="135" rx="0" fill="none" stroke="#1f2937" stroke-width="1.2"/>
-<text x="112" y="150" text-anchor="middle" font-weight="600" fill="#1f2937">AppShell<tspan dx="8" font-family="ui-monospace, SFMono-Regular, monospace" font-weight="400" fill="#9ca3af">layout</tspan></text>
+<rect x="65.19999999999999" y="0" width="220" height="135" rx="0" fill="none" stroke="#1f2937" stroke-width="1.2"/>
+<text x="175.2" y="150" text-anchor="middle" font-weight="600" fill="#1f2937">AppShell<tspan dx="8" font-family="ui-monospace, SFMono-Regular, monospace" font-weight="400" fill="#9ca3af">layout</tspan></text>
 </g>
 <g data-node="Bare">
-<clipPath id="ui-flow-clip-Bare"><rect x="278" y="13.5" width="220" height="108" rx="0"/></clipPath>
-<g clip-path="url(#ui-flow-clip-Bare)"><g transform="translate(278, 13.5) scale(0.5641)"><g>
+<clipPath id="ui-flow-clip-Bare"><rect x="341.2" y="13.5" width="220" height="108" rx="0"/></clipPath>
+<g clip-path="url(#ui-flow-clip-Bare)"><g transform="translate(341.2, 13.5) scale(0.5641)"><g>
 <rect x="0" y="0" width="390" height="192" rx="0" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
 <clipPath id="ui-clip-7"><rect x="0" y="0" width="390" height="192" rx="0"/></clipPath>
 <g clip-path="url(#ui-clip-7)">
@@ -71,12 +71,12 @@
 </g>
 </g>
 </g></g></g>
-<rect x="278" y="13.5" width="220" height="108" rx="0" fill="none" stroke="#1f2937" stroke-width="1.2"/>
-<text x="388" y="136.5" text-anchor="middle" font-weight="600" fill="#1f2937">Bare<tspan dx="8" font-family="ui-monospace, SFMono-Regular, monospace" font-weight="400" fill="#9ca3af">layout</tspan></text>
+<rect x="341.2" y="13.5" width="220" height="108" rx="0" fill="none" stroke="#1f2937" stroke-width="1.2"/>
+<text x="451.2" y="136.5" text-anchor="middle" font-weight="600" fill="#1f2937">Bare<tspan dx="8" font-family="ui-monospace, SFMono-Regular, monospace" font-weight="400" fill="#9ca3af">layout</tspan></text>
 </g>
 <g data-node="Login">
-<clipPath id="ui-flow-clip-Login"><rect x="2" y="242.5" width="220" height="114" rx="0"/></clipPath>
-<g clip-path="url(#ui-flow-clip-Login)"><g transform="translate(2, 242.5) scale(0.5641)"><g>
+<clipPath id="ui-flow-clip-Login"><rect x="65.19999999999999" y="242.5" width="220" height="114" rx="0"/></clipPath>
+<g clip-path="url(#ui-flow-clip-Login)"><g transform="translate(65.19999999999999, 242.5) scale(0.5641)"><g>
 <rect x="0" y="0" width="390" height="202" rx="0" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
 <clipPath id="ui-clip-0"><rect x="0" y="0" width="390" height="202" rx="0"/></clipPath>
 <g clip-path="url(#ui-clip-0)">
@@ -106,14 +106,14 @@
 </g>
 </g>
 </g></g></g>
-<rect x="2" y="242.5" width="220" height="114" rx="0" fill="none" stroke="#1f2937" stroke-width="1.2"/>
-<text x="112" y="371.5" text-anchor="middle" font-weight="600" fill="#1f2937">Login<tspan dx="8" font-family="ui-monospace, SFMono-Regular, monospace" font-weight="400" fill="#9ca3af">/login</tspan></text>
+<rect x="65.19999999999999" y="242.5" width="220" height="114" rx="0" fill="none" stroke="#1f2937" stroke-width="1.2"/>
+<text x="175.2" y="371.5" text-anchor="middle" font-weight="600" fill="#1f2937">Login<tspan dx="8" font-family="ui-monospace, SFMono-Regular, monospace" font-weight="400" fill="#9ca3af">/login</tspan></text>
 </g>
 
 
 <g data-node="Account">
-<clipPath id="ui-flow-clip-Account"><rect x="501.5" y="229" width="220" height="141" rx="0"/></clipPath>
-<g clip-path="url(#ui-flow-clip-Account)"><g transform="translate(501.5, 229) scale(0.5641)"><g>
+<clipPath id="ui-flow-clip-Account"><rect x="564.7" y="229" width="220" height="141" rx="0"/></clipPath>
+<g clip-path="url(#ui-flow-clip-Account)"><g transform="translate(564.7, 229) scale(0.5641)"><g>
 <rect x="0" y="0" width="390" height="250" rx="0" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
 <clipPath id="ui-clip-6"><rect x="0" y="0" width="390" height="250" rx="0"/></clipPath>
 <g clip-path="url(#ui-clip-6)">
@@ -173,12 +173,12 @@
 </g>
 </g>
 </g></g></g>
-<rect x="501.5" y="229" width="220" height="141" rx="0" fill="none" stroke="#1f2937" stroke-width="1.2"/>
-<text x="611.5" y="385" text-anchor="middle" font-weight="600" fill="#1f2937">Account<tspan dx="8" font-family="ui-monospace, SFMono-Regular, monospace" font-weight="400" fill="#9ca3af">/account</tspan></text>
+<rect x="564.7" y="229" width="220" height="141" rx="0" fill="none" stroke="#1f2937" stroke-width="1.2"/>
+<text x="674.7" y="385" text-anchor="middle" font-weight="600" fill="#1f2937">Account<tspan dx="8" font-family="ui-monospace, SFMono-Regular, monospace" font-weight="400" fill="#9ca3af">/account</tspan></text>
 </g>
 <g data-node="Search">
-<clipPath id="ui-flow-clip-Search"><rect x="2" y="464" width="220" height="187" rx="0"/></clipPath>
-<g clip-path="url(#ui-flow-clip-Search)"><g transform="translate(2, 464) scale(0.5641)"><g>
+<clipPath id="ui-flow-clip-Search"><rect x="65.19999999999999" y="464" width="220" height="187" rx="0"/></clipPath>
+<g clip-path="url(#ui-flow-clip-Search)"><g transform="translate(65.19999999999999, 464) scale(0.5641)"><g>
 <rect x="0" y="0" width="390" height="332" rx="0" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
 <clipPath id="ui-clip-1"><rect x="0" y="0" width="390" height="332" rx="0"/></clipPath>
 <g clip-path="url(#ui-clip-1)">
@@ -292,13 +292,13 @@
 </g>
 </g>
 </g></g></g>
-<rect x="2" y="464" width="220" height="187" rx="0" fill="none" stroke="#1f2937" stroke-width="2.5"/>
-<text x="112" y="666" text-anchor="middle" font-weight="600" fill="#1f2937">Search<tspan dx="8" font-family="ui-monospace, SFMono-Regular, monospace" font-weight="400" fill="#9ca3af">/</tspan></text>
+<rect x="65.19999999999999" y="464" width="220" height="187" rx="0" fill="none" stroke="#1f2937" stroke-width="2.5"/>
+<text x="175.2" y="666" text-anchor="middle" font-weight="600" fill="#1f2937">Search<tspan dx="8" font-family="ui-monospace, SFMono-Regular, monospace" font-weight="400" fill="#9ca3af">/</tspan></text>
 </g>
 
 <g data-node="Band">
-<clipPath id="ui-flow-clip-Band"><rect x="2" y="745" width="220" height="151" rx="0"/></clipPath>
-<g clip-path="url(#ui-flow-clip-Band)"><g transform="translate(2, 745) scale(0.5641)"><g>
+<clipPath id="ui-flow-clip-Band"><rect x="65.19999999999999" y="745" width="220" height="151" rx="0"/></clipPath>
+<g clip-path="url(#ui-flow-clip-Band)"><g transform="translate(65.19999999999999, 745) scale(0.5641)"><g>
 <rect x="0" y="0" width="390" height="268" rx="0" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
 <clipPath id="ui-clip-2"><rect x="0" y="0" width="390" height="268" rx="0"/></clipPath>
 <g clip-path="url(#ui-clip-2)">
@@ -409,13 +409,13 @@
 </g>
 </g>
 </g></g></g>
-<rect x="2" y="745" width="220" height="151" rx="0" fill="none" stroke="#1f2937" stroke-width="1.2"/>
-<text x="112" y="911" text-anchor="middle" font-weight="600" fill="#1f2937">Band<tspan dx="8" font-family="ui-monospace, SFMono-Regular, monospace" font-weight="400" fill="#9ca3af">/bands/:id</tspan></text>
+<rect x="65.19999999999999" y="745" width="220" height="151" rx="0" fill="none" stroke="#1f2937" stroke-width="1.2"/>
+<text x="175.2" y="911" text-anchor="middle" font-weight="600" fill="#1f2937">Band<tspan dx="8" font-family="ui-monospace, SFMono-Regular, monospace" font-weight="400" fill="#9ca3af">/bands/:id</tspan></text>
 </g>
 
 <g data-node="Show">
-<clipPath id="ui-flow-clip-Show"><rect x="2" y="990" width="220" height="141" rx="0"/></clipPath>
-<g clip-path="url(#ui-flow-clip-Show)"><g transform="translate(2, 990) scale(0.5641)"><g>
+<clipPath id="ui-flow-clip-Show"><rect x="65.19999999999999" y="990" width="220" height="141" rx="0"/></clipPath>
+<g clip-path="url(#ui-flow-clip-Show)"><g transform="translate(65.19999999999999, 990) scale(0.5641)"><g>
 <rect x="0" y="0" width="390" height="250" rx="0" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
 <clipPath id="ui-clip-3"><rect x="0" y="0" width="390" height="250" rx="0"/></clipPath>
 <g clip-path="url(#ui-clip-3)">
@@ -493,13 +493,13 @@
 </g>
 </g>
 </g></g></g>
-<rect x="2" y="990" width="220" height="141" rx="0" fill="none" stroke="#1f2937" stroke-width="1.2"/>
-<text x="112" y="1146" text-anchor="middle" font-weight="600" fill="#1f2937">Show<tspan dx="8" font-family="ui-monospace, SFMono-Regular, monospace" font-weight="400" fill="#9ca3af">/shows/:id</tspan></text>
+<rect x="65.19999999999999" y="990" width="220" height="141" rx="0" fill="none" stroke="#1f2937" stroke-width="1.2"/>
+<text x="175.2" y="1146" text-anchor="middle" font-weight="600" fill="#1f2937">Show<tspan dx="8" font-family="ui-monospace, SFMono-Regular, monospace" font-weight="400" fill="#9ca3af">/shows/:id</tspan></text>
 </g>
 
 <g data-node="Ticket">
-<clipPath id="ui-flow-clip-Ticket"><rect x="2" y="1225" width="220" height="132" rx="0"/></clipPath>
-<g clip-path="url(#ui-flow-clip-Ticket)"><g transform="translate(2, 1225) scale(0.5641)"><g>
+<clipPath id="ui-flow-clip-Ticket"><rect x="65.19999999999999" y="1225" width="220" height="132" rx="0"/></clipPath>
+<g clip-path="url(#ui-flow-clip-Ticket)"><g transform="translate(65.19999999999999, 1225) scale(0.5641)"><g>
 <rect x="0" y="0" width="390" height="234" rx="0" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
 <clipPath id="ui-clip-4"><rect x="0" y="0" width="390" height="234" rx="0"/></clipPath>
 <g clip-path="url(#ui-clip-4)">
@@ -559,13 +559,13 @@
 </g>
 </g>
 </g></g></g>
-<rect x="2" y="1225" width="220" height="132" rx="0" fill="none" stroke="#1f2937" stroke-width="1.2"/>
-<text x="112" y="1372" text-anchor="middle" font-weight="600" fill="#1f2937">Ticket<tspan dx="8" font-family="ui-monospace, SFMono-Regular, monospace" font-weight="400" fill="#9ca3af">/tickets/:id</tspan></text>
+<rect x="65.19999999999999" y="1225" width="220" height="132" rx="0" fill="none" stroke="#1f2937" stroke-width="1.2"/>
+<text x="175.2" y="1372" text-anchor="middle" font-weight="600" fill="#1f2937">Ticket<tspan dx="8" font-family="ui-monospace, SFMono-Regular, monospace" font-weight="400" fill="#9ca3af">/tickets/:id</tspan></text>
 </g>
 
 <g data-node="Library">
-<clipPath id="ui-flow-clip-Library"><rect x="140" y="1451" width="220" height="178" rx="0"/></clipPath>
-<g clip-path="url(#ui-flow-clip-Library)"><g transform="translate(140, 1451) scale(0.5641)"><g>
+<clipPath id="ui-flow-clip-Library"><rect x="203.2" y="1451" width="220" height="178" rx="0"/></clipPath>
+<g clip-path="url(#ui-flow-clip-Library)"><g transform="translate(203.2, 1451) scale(0.5641)"><g>
 <rect x="0" y="0" width="390" height="316" rx="0" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/>
 <clipPath id="ui-clip-5"><rect x="0" y="0" width="390" height="316" rx="0"/></clipPath>
 <g clip-path="url(#ui-clip-5)">
@@ -679,8 +679,8 @@
 </g>
 </g>
 </g></g></g>
-<rect x="140" y="1451" width="220" height="178" rx="0" fill="none" stroke="#1f2937" stroke-width="1.2"/>
-<text x="250" y="1644" text-anchor="middle" font-weight="600" fill="#1f2937">Library<tspan dx="8" font-family="ui-monospace, SFMono-Regular, monospace" font-weight="400" fill="#9ca3af">/library</tspan></text>
+<rect x="203.2" y="1451" width="220" height="178" rx="0" fill="none" stroke="#1f2937" stroke-width="1.2"/>
+<text x="313.2" y="1644" text-anchor="middle" font-weight="600" fill="#1f2937">Library<tspan dx="8" font-family="ui-monospace, SFMono-Regular, monospace" font-weight="400" fill="#9ca3af">/library</tspan></text>
 </g></g>
 <text x="40" y="1831" font-size="24" font-weight="700" fill="#1f2937">Layouts</text>
 <line x1="40" y1="1843" x2="2580" y2="1843" stroke="#d1d5db" stroke-width="1"/>
@@ -1032,24 +1032,24 @@
 <text x="94.93" y="3531" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#9ca3af">/bands/:id</text>
 <g transform="translate(40, 3547)"><g transform="translate(40, 40)">
 
-<path d="M 156.3 184 Q 184.3 110 156.3 36" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
-<text x="176.25" y="91.8" font-size="11" fill="#444">click Shows</text>
-<path d="M 132.3 36 L 132.3 49.8 Q 132.3 55.8 126.3 55.8 L 48 55.8 Q 42 55.8 42 61.8 L 42 92" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
-<text x="48" y="73.775" font-size="11" fill="#444">click Albums</text>
-<path d="M 156.3 36 Q 128.3 110 156.3 184" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
-<text x="176.25" y="136.2" font-size="11" fill="#444">click About</text>
-<path d="M 42 128 L 42 141.6 Q 42 147.6 48 147.6 L 126.3 147.6 Q 132.3 147.6 132.3 153.6 L 132.3 184" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
-<text x="126.25" y="165.6" text-anchor="end" font-size="11" fill="#444">click About</text>
-<path d="M 82 110 L 266.9 110 Q 272.9 110 272.9 104 L 272.9 24 Q 272.9 18 266.9 18 L 192.3 18" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
-<text x="278.85" y="68" font-size="11" fill="#444">click Shows</text>
-<path d="M 192.3 202 L 280.9 202 Q 286.9 202 286.9 196 L 286.9 116 Q 286.9 110 280.9 110 L 82 110" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
-<text x="292.85" y="160" font-size="11" fill="#444">click Albums</text>
-<rect x="120.25" y="0" width="72" height="36" rx="6" ry="6" fill="#1f2937"/>
-<text x="156.25" y="22" text-anchor="middle" fill="white" font-weight="600">shows</text>
-<rect x="2" y="92" width="80" height="36" rx="6" ry="6" fill="#1f2937"/>
-<text x="42" y="114" text-anchor="middle" fill="white" font-weight="600">albums</text>
-<rect x="120.25" y="184" width="72" height="36" rx="6" ry="6" fill="#1f2937"/>
-<text x="156.25" y="206" text-anchor="middle" fill="white" font-weight="600">about</text>
+<path d="M 199.5 184 Q 171.5 110 199.5 36" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
+<text x="179.45" y="77" text-anchor="end" font-size="11" fill="#444">click Shows</text>
+<path d="M 175.5 36 L 175.5 49.8 Q 175.5 55.8 169.5 55.8 L 91.2 55.8 Q 85.2 55.8 85.2 61.8 L 85.2 92" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
+<text x="79.2" y="73.775" text-anchor="end" font-size="11" fill="#444">click Albums</text>
+<path d="M 199.5 36 Q 227.5 110 199.5 184" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
+<text x="219.45" y="91.8" font-size="11" fill="#444">click About</text>
+<path d="M 85.2 128 L 85.2 141.6 Q 85.2 147.6 91.2 147.6 L 169.5 147.6 Q 175.5 147.6 175.5 153.6 L 175.5 184" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
+<text x="169.45" y="165.6" text-anchor="end" font-size="11" fill="#444">click About</text>
+<path d="M 125.2 110 L 310.1 110 Q 316.1 110 316.1 104 L 316.1 24 Q 316.1 18 310.1 18 L 235.5 18" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
+<text x="322.05" y="68" font-size="11" fill="#444">click Shows</text>
+<path d="M 235.5 202 L 324.1 202 Q 330.1 202 330.1 196 L 330.1 116 Q 330.1 110 324.1 110 L 125.2 110" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
+<text x="336.05" y="160" font-size="11" fill="#444">click Albums</text>
+<rect x="163.45" y="0" width="72" height="36" rx="6" ry="6" fill="#1f2937"/>
+<text x="199.45" y="22" text-anchor="middle" fill="white" font-weight="600">shows</text>
+<rect x="45.2" y="92" width="80" height="36" rx="6" ry="6" fill="#1f2937"/>
+<text x="85.2" y="114" text-anchor="middle" fill="white" font-weight="600">albums</text>
+<rect x="163.45" y="184" width="72" height="36" rx="6" ry="6" fill="#1f2937"/>
+<text x="199.45" y="206" text-anchor="middle" fill="white" font-weight="600">about</text>
 </g></g>
 <text x="40" y="3890" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#4b5563">@shows</text>
 <g data-frame="Band" data-view="@shows">
@@ -1934,14 +1934,14 @@
 <text x="113.05600000000001" y="5245" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#9ca3af">/library</text>
 <g transform="translate(40, 5261)"><g transform="translate(40, 40)">
 
-<path d="M 105.8 92 Q 133.8 64 105.8 36" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
-<text x="125.8" y="68" font-size="11" fill="#444">click Bands</text>
-<path d="M 105.8 36 Q 77.8 64 105.8 92" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
-<text x="85.8" y="68" text-anchor="end" font-size="11" fill="#444">click Tickets</text>
-<rect x="69.8" y="0" width="72" height="36" rx="6" ry="6" fill="#1f2937"/>
-<text x="105.8" y="22" text-anchor="middle" fill="white" font-weight="600">bands</text>
-<rect x="62.3" y="92" width="87" height="36" rx="6" ry="6" fill="#1f2937"/>
-<text x="105.8" y="114" text-anchor="middle" fill="white" font-weight="600">tickets</text>
+<path d="M 92.6 92 Q 64.6 64 92.6 36" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
+<text x="72.6" y="68" text-anchor="end" font-size="11" fill="#444">click Bands</text>
+<path d="M 92.6 36 Q 120.6 64 92.6 92" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
+<text x="112.6" y="68" font-size="11" fill="#444">click Tickets</text>
+<rect x="56.599999999999994" y="0" width="72" height="36" rx="6" ry="6" fill="#1f2937"/>
+<text x="92.6" y="22" text-anchor="middle" fill="white" font-weight="600">bands</text>
+<rect x="49.099999999999994" y="92" width="87" height="36" rx="6" ry="6" fill="#1f2937"/>
+<text x="92.6" y="114" text-anchor="middle" fill="white" font-weight="600">tickets</text>
 </g></g>
 <text x="40" y="5512" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#4b5563">@bands</text>
 <g data-frame="Library" data-view="@bands">
@@ -2876,14 +2876,14 @@
 <text x="145.49200000000002" y="7401" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#9ca3af">in Band @albums</text>
 <g transform="translate(40, 7417)"><g transform="translate(40, 40)">
 
-<path d="M 86 36 Q 58 64 86 92" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
-<text x="66" y="68" text-anchor="end" font-size="11" fill="#444">click Play</text>
-<path d="M 86 92 Q 114 64 86 36" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
-<text x="106" y="68" font-size="11" fill="#444">close AlbumPlayer</text>
-<rect x="46" y="0" width="80" height="36" rx="6" ry="6" fill="#1f2937"/>
-<text x="86" y="22" text-anchor="middle" fill="white" font-weight="600">closed</text>
-<rect x="35.5" y="92" width="101" height="36" rx="6" ry="6" fill="#1f2937"/>
-<text x="86" y="114" text-anchor="middle" fill="white" font-weight="600">listening</text>
+<path d="M 132.2 36 Q 160.2 64 132.2 92" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
+<text x="152.2" y="68" font-size="11" fill="#444">click Play</text>
+<path d="M 132.2 92 Q 104.2 64 132.2 36" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
+<text x="112.2" y="68" text-anchor="end" font-size="11" fill="#444">close AlbumPlayer</text>
+<rect x="92.2" y="0" width="80" height="36" rx="6" ry="6" fill="#1f2937"/>
+<text x="132.2" y="22" text-anchor="middle" fill="white" font-weight="600">closed</text>
+<rect x="81.7" y="92" width="101" height="36" rx="6" ry="6" fill="#1f2937"/>
+<text x="132.2" y="114" text-anchor="middle" fill="white" font-weight="600">listening</text>
 </g></g>
 <text x="40" y="7668" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#4b5563">@closed</text>
 <g data-frame="AlbumCard" data-view="@closed">
@@ -3351,14 +3351,14 @@
 <text x="145.492" y="9479" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#9ca3af">in Library @tickets</text>
 <g transform="translate(40, 9495)"><g transform="translate(40, 40)">
 
-<path d="M 99.2 36 Q 71.2 64 99.2 92" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
-<text x="79.2" y="68" text-anchor="end" font-size="11" fill="#444">click Cancel</text>
-<path d="M 99.2 92 Q 127.2 64 99.2 36" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
-<text x="119.2" y="68" font-size="11" fill="#444">click Keep it, ~cancelTicket.ready, ~cancelTicket.error</text>
-<rect x="55.7" y="0" width="87" height="36" rx="6" ry="6" fill="#1f2937"/>
-<text x="99.2" y="22" text-anchor="middle" fill="white" font-weight="600">holding</text>
-<rect x="45.2" y="92" width="108" height="36" rx="6" ry="6" fill="#1f2937"/>
-<text x="99.2" y="114" text-anchor="middle" fill="white" font-weight="600">confirming</text>
+<path d="M 383 36 Q 411 64 383 92" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
+<text x="403" y="68" font-size="11" fill="#444">click Cancel</text>
+<path d="M 383 92 Q 355 64 383 36" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
+<text x="363" y="68" text-anchor="end" font-size="11" fill="#444">click Keep it, ~cancelTicket.ready, ~cancelTicket.error</text>
+<rect x="339.5" y="0" width="87" height="36" rx="6" ry="6" fill="#1f2937"/>
+<text x="383" y="22" text-anchor="middle" fill="white" font-weight="600">holding</text>
+<rect x="329" y="92" width="108" height="36" rx="6" ry="6" fill="#1f2937"/>
+<text x="383" y="114" text-anchor="middle" fill="white" font-weight="600">confirming</text>
 </g></g>
 <text x="40" y="9746" font-family="ui-monospace, SFMono-Regular, monospace" font-size="12" fill="#4b5563">@holding</text>
 <g data-frame="TicketRow" data-view="@holding">

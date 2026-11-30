@@ -21,7 +21,12 @@ import {
 	ROOT_SCOPE,
 	type ScopePhantom,
 } from "../../scope.ts";
-import { COLOR_EDGE, COLOR_EDGE_THICK, PADDING_OUTER } from "../../style.ts";
+import {
+	COLOR_EDGE,
+	COLOR_EDGE_THICK,
+	FONT_SIZE_LABEL,
+	PADDING_OUTER,
+} from "../../style.ts";
 import {
 	arrowMarker,
 	edgeLabel,
@@ -64,12 +69,35 @@ const NODE_GAP_X = 32;
 const COMPOUND_HEADER = 26;
 /** Padding between the header and the inner layout. */
 const COMPOUND_TOP_INNER_PAD = 12;
+/** The same padding in a compound that a cross-scope edge enters from
+ * above, so the edge's last stretch and arrowhead show below the header. */
+const COMPOUND_TOP_CROSSED_PAD = 36;
 /** Padding between the inner layout's bottom and the compound's bottom edge. */
 const COMPOUND_BOTTOM_PAD = 14;
 /** Left/right padding between the inner layout and the compound's side edges. */
 const COMPOUND_SIDE_PAD = 28;
 
 const EDGE_LABEL_OFFSET = 6;
+/** A cross-scope edge whose target sits above its source climbs a channel
+ * to the right of the whole diagram: this far from the diagram's edge… */
+const CROSS_BACK_OFFSET = 24;
+/** …and this far from the next such channel. */
+const CROSS_BACK_STEP = 14;
+/** How far inside a box's corners a straight cross-scope drop stays. */
+const CROSS_STRAIGHT_INSET = 10;
+/** A cross-scope pair, one edge each way between the same two nodes, runs
+ * as two parallel lines this far either side of their shared x. */
+const CROSS_TWIN_OFFSET = 10;
+/** A climbing cross-scope edge that ends on a compound rises this far above
+ * the compound, then drops into the middle of its top. */
+const CROSS_TOP_RISE = 20;
+/** A climbing cross-scope edge that leaves by its source's bottom drops
+ * this far below the outermost box holding the source before it turns. */
+const CROSS_BOTTOM_DROP = 20;
+/** How close a climbing edge's run beneath its source may pass to a box. */
+const CROSS_UNDER_CLEARANCE = 8;
+/** A cross-scope label's baseline sits this far above the box it enters. */
+const CROSS_LABEL_GAP = 12;
 
 // ─── Layout types ────────────────────────────────────────────────────────────
 
@@ -135,6 +163,21 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 	/** Edges whose endpoints live in different scopes — rendered separately
 	 * after the per-scope layouts are placed. */
 	private readonly crossScopeEdges: FlowEdge[];
+	/** Channel x, in root coordinates, for each cross-scope edge that climbs. */
+	private readonly crossBackChannels = new Map<FlowEdge, number>();
+	/** Cross-scope edges drawn as half of a two-way pair, with the x the
+	 * pair shares. */
+	private readonly crossTwins = new Map<FlowEdge, number>();
+	/** Compounds that a cross-scope edge enters from above. */
+	private readonly crossedTops = new Set<string>();
+	/** Room above the layout for climbing edges that drop into a compound
+	 * at the very top. */
+	private crossTopRoom = 0;
+	/** Climbing cross-scope edges that leave by their source's bottom, with
+	 * the y they run along beneath it. */
+	private readonly crossUnders = new Map<FlowEdge, number>();
+	/** Room below the layout for those runs. */
+	private crossBottomRoom = 0;
 	/** Per-LCA-scope projection of each cross-scope edge as a phantom between
 	 * the immediate-child ancestors. Phantoms feed ranking/ordering only. */
 	private readonly phantomsByScope: Map<string, ScopePhantom<FlowEdge>[]>;
@@ -153,9 +196,61 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		this.edgesByScope = partitioned.byScope;
 		this.crossScopeEdges = partitioned.crossScope;
 		this.phantomsByScope = partitioned.phantomsByScope;
+		this.crossScopeEdges.forEach((e, i) => {
+			// The later edge of a two-way pair is the one climbing back.
+			const climbsBack = this.crossScopeEdges.some(
+				(o, j) => j < i && o.from === e.to && o.to === e.from,
+			);
+			if (climbsBack) return;
+			const outside = new Set(this.scopesOf(e.from));
+			for (const scope of this.scopesOf(e.to)) {
+				if (!outside.has(scope)) this.crossedTops.add(scope);
+			}
+		});
 		this.layout = this.layoutScope(ROOT_SCOPE, ast.nodes, ast.subgraphs);
-		this.width = this.layout.width + PADDING_OUTER * 2;
-		this.height = this.layout.height + this.topOffset() + PADDING_OUTER;
+		// Cross-scope edges that climb get a channel each, right of the
+		// diagram, and the canvas widens to hold them and their labels.
+		let channelRoom = 0;
+		for (const e of this.crossScopeEdges) {
+			const from = this.findPlacement(this.layout, e.from, 0, 0);
+			const to = this.findPlacement(this.layout, e.to, 0, 0);
+			if (!from || !to) continue;
+			const twinX = this.crossTwinX(e, from, to);
+			if (twinX !== undefined) {
+				this.crossTwins.set(e, twinX);
+				continue;
+			}
+			if (to.y >= from.y + from.node.height) continue;
+			if (to.node.kind === "compound") {
+				this.crossTopRoom = Math.max(this.crossTopRoom, CROSS_TOP_RISE - to.y);
+			}
+			const offset =
+				CROSS_BACK_OFFSET + this.crossBackChannels.size * CROSS_BACK_STEP;
+			const channelX = this.layout.width + offset;
+			this.crossBackChannels.set(e, channelX);
+			const underY = this.crossUnderY(e, from, channelX);
+			if (underY !== undefined) {
+				this.crossUnders.set(e, underY);
+				this.crossBottomRoom = Math.max(
+					this.crossBottomRoom,
+					underY - this.layout.height,
+				);
+			}
+			const labelRoom = e.label
+				? EDGE_LABEL_OFFSET + estimateTextWidth(e.label, FONT_SIZE_LABEL)
+				: 0;
+			channelRoom = Math.max(channelRoom, offset + labelRoom + 4);
+		}
+		this.width = this.layout.width + channelRoom + PADDING_OUTER * 2;
+		this.height =
+			this.layout.height +
+			this.topOffset() +
+			this.crossBottomRoom +
+			PADDING_OUTER;
+	}
+
+	protected override topOffset(): number {
+		return super.topOffset() + this.crossTopRoom;
 	}
 
 	protected override renderDefs(): string {
@@ -292,7 +387,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 			const compoundH =
 				innerLayout.height +
 				COMPOUND_HEADER +
-				COMPOUND_TOP_INNER_PAD +
+				this.topInnerPad(sg.id) +
 				COMPOUND_BOTTOM_PAD;
 			layoutNodes.push({
 				id: sg.id,
@@ -505,7 +600,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 			if (p.node.kind === "compound" && p.node.innerLayout) {
 				const childOX = p.x + offsetX + COMPOUND_SIDE_PAD;
 				const childOY =
-					p.y + offsetY + COMPOUND_HEADER + COMPOUND_TOP_INNER_PAD;
+					p.y + offsetY + COMPOUND_HEADER + this.topInnerPad(p.node.id);
 				const hit = this.findPlacement(
 					p.node.innerLayout,
 					id,
@@ -547,7 +642,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 				this.renderCompoundBackgrounds(
 					p.node.innerLayout,
 					x + COMPOUND_SIDE_PAD,
-					y + COMPOUND_HEADER + COMPOUND_TOP_INNER_PAD,
+					y + COMPOUND_HEADER + this.topInnerPad(p.node.id),
 					out,
 				);
 			}
@@ -579,7 +674,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 				this.renderLayoutNodes(
 					p.node.innerLayout,
 					p.x + offsetX + COMPOUND_SIDE_PAD,
-					p.y + offsetY + COMPOUND_HEADER + COMPOUND_TOP_INNER_PAD,
+					p.y + offsetY + COMPOUND_HEADER + this.topInnerPad(p.node.id),
 					out,
 				);
 			}
@@ -600,7 +695,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 				this.renderEdgesRecursive(
 					p.node.innerLayout,
 					p.x + offsetX + COMPOUND_SIDE_PAD,
-					p.y + offsetY + COMPOUND_HEADER + COMPOUND_TOP_INNER_PAD,
+					p.y + offsetY + COMPOUND_HEADER + this.topInnerPad(p.node.id),
 					out,
 				);
 			}
@@ -638,12 +733,16 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		}
 	}
 
-	/** Route a single edge whose endpoints live in different scopes. The path
-	 * exits the source's bottom, descends past any compound boundary it's
-	 * crossing, jogs horizontally, then descends into the target's top. The
-	 * jog Y is clamped below the source-compound bottom and above the
+	/** Route a single edge whose endpoints live in different scopes. Going
+	 * down, the path exits the source's bottom, descends past any compound
+	 * boundary it's crossing, jogs horizontally, then descends into the
+	 * target's top; where the two overlap horizontally it drops in one line.
+	 * The jog Y is clamped below the source-compound bottom and above the
 	 * target-compound top so the horizontal traverse always sits in the gap
-	 * between clusters rather than grazing a border. */
+	 * between clusters rather than grazing a border. Going up, the path
+	 * leaves the source's bottom and runs beneath it, or leaves its right
+	 * side where that way is blocked, climbs a channel to the right of the
+	 * diagram, and enters the target's right side or a compound's top. */
 	private renderCrossScopeEdge(orig: FlowEdge, out: string[]): void {
 		const fromP = this.findPlacement(this.layout, orig.from, 0, 0);
 		const toP = this.findPlacement(this.layout, orig.to, 0, 0);
@@ -657,9 +756,115 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 				? ""
 				: ` marker-end="url(#flow-arr${orig.kind === "thick" ? "-thick" : ""})"`;
 
-		const sx = fromP.cx;
+		const twinX = this.crossTwins.get(orig);
+		if (twinX !== undefined) {
+			// Down on the right, up on the left, so the pair reads clockwise.
+			const goingDown = toP.y >= fromP.y + fromP.node.height;
+			const x = twinX + (goingDown ? CROSS_TWIN_OFFSET : -CROSS_TWIN_OFFSET);
+			const y1 = goingDown ? fromP.y + fromP.node.height : fromP.y;
+			const y2 = goingDown ? toP.y : toP.y + toP.node.height;
+			out.push(
+				...this.verticalRun(
+					x,
+					y1,
+					y2,
+					this.headerBands(orig.from, orig.to),
+					`stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}`,
+					marker,
+				),
+			);
+			if (orig.label) {
+				const lower = goingDown ? orig.to : orig.from;
+				const labelY = this.enclosingTop(lower) - CROSS_LABEL_GAP;
+				out.push(
+					goingDown
+						? edgeLabel(x + EDGE_LABEL_OFFSET, labelY, orig.label)
+						: edgeLabel(x - EDGE_LABEL_OFFSET, labelY, orig.label, "end"),
+				);
+			}
+			return;
+		}
+
+		const channelX = this.crossBackChannels.get(orig);
+		if (channelX !== undefined) {
+			const r = 6;
+			const endX = toP.x + toP.node.width;
+			const endY = toP.cy;
+			// Out of the source's bottom and under it where that way is
+			// clear, otherwise out of its right side.
+			const underY = this.crossUnders.get(orig);
+			const startY = underY ?? fromP.cy;
+			const start =
+				underY === undefined
+					? [
+							`M ${fromP.x + fromP.node.width} ${startY}`,
+							`L ${channelX - r} ${startY}`,
+						]
+					: [
+							`M ${fromP.cx} ${fromP.y + fromP.node.height}`,
+							`L ${fromP.cx} ${underY - r}`,
+							`Q ${fromP.cx} ${underY} ${fromP.cx + r} ${underY}`,
+							`L ${channelX - r} ${underY}`,
+						];
+			if (toP.node.kind === "compound") {
+				// Over the top and down into the middle of the compound's top.
+				const overY = toP.y - CROSS_TOP_RISE;
+				const overPath = [
+					...start,
+					`Q ${channelX} ${startY} ${channelX} ${startY - r}`,
+					`L ${channelX} ${overY + r}`,
+					`Q ${channelX} ${overY} ${channelX - r} ${overY}`,
+					`L ${toP.cx + r} ${overY}`,
+					`Q ${toP.cx} ${overY} ${toP.cx} ${overY + r}`,
+					`L ${toP.cx} ${toP.y}`,
+				].join(" ");
+				out.push(
+					`<path d="${overPath}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}${marker}/>`,
+				);
+				if (orig.label) {
+					out.push(
+						edgeLabel(
+							channelX + EDGE_LABEL_OFFSET,
+							(startY + overY) / 2 + 4,
+							orig.label,
+						),
+					);
+				}
+				return;
+			}
+			const path = [
+				...start,
+				`Q ${channelX} ${startY} ${channelX} ${startY - r}`,
+				`L ${channelX} ${endY + r}`,
+				`Q ${channelX} ${endY} ${channelX - r} ${endY}`,
+				`L ${endX} ${endY}`,
+			].join(" ");
+			out.push(
+				`<path d="${path}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}${marker}/>`,
+			);
+			if (orig.label) {
+				out.push(
+					edgeLabel(
+						channelX + EDGE_LABEL_OFFSET,
+						(startY + endY) / 2 + 4,
+						orig.label,
+					),
+				);
+			}
+			return;
+		}
+
+		// Straight where it fits: when one end's x lies inside the other
+		// end's box, both take that x and the edge drops in one line.
+		const inside = (x: number, p: { x: number; node: { width: number } }) => {
+			const inset = Math.min(CROSS_STRAIGHT_INSET, p.node.width / 4);
+			return x >= p.x + inset && x <= p.x + p.node.width - inset;
+		};
+		let sx = fromP.cx;
+		let ex = toP.cx;
+		if (inside(sx, toP)) ex = sx;
+		else if (inside(ex, fromP)) sx = ex;
 		const sy = fromP.y + fromP.node.height;
-		const ex = toP.cx;
 		const ey = toP.y;
 
 		// Jog must clear the source's enclosing compound (if any) on the way
@@ -694,7 +899,14 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 
 		if (Math.abs(sx - ex) < 1) {
 			out.push(
-				`<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}${marker}/>`,
+				...this.verticalRun(
+					sx,
+					sy,
+					ey,
+					this.headerBands(orig.from, orig.to),
+					`stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}`,
+					marker,
+				),
 			);
 		} else {
 			const r = 6;
@@ -713,14 +925,161 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		}
 
 		if (orig.label) {
-			// Same source-side descent positioning as in-scope L-shape edges.
-			const labelY = jogY + 16;
+			// Same source-side descent positioning as in-scope L-shape edges,
+			// kept above the box the edge enters.
+			const labelY = Math.min(
+				jogY + 16,
+				this.enclosingTop(orig.to) - CROSS_LABEL_GAP,
+			);
 			if (ex >= sx) {
 				out.push(edgeLabel(ex - EDGE_LABEL_OFFSET, labelY, orig.label, "end"));
 			} else {
 				out.push(edgeLabel(ex + EDGE_LABEL_OFFSET, labelY, orig.label));
 			}
 		}
+	}
+
+	/** The y a climbing edge runs along beneath its source on the way to its
+	 * channel: just below the outermost box that holds the source. Undefined
+	 * when a box lies under the source or along that run, so the edge leaves
+	 * by the source's right side instead. */
+	private crossUnderY(
+		e: FlowEdge,
+		from: { x: number; y: number; cx: number; node: LayoutNode },
+		channelX: number,
+	): number | undefined {
+		const around = new Set([e.from, ...this.scopesOf(e.from)]);
+		const boxes: Array<{ x: number; y: number; w: number; h: number }> = [];
+		let outerBottom = from.y + from.node.height;
+		const walk = (layout: LayoutResult, ox: number, oy: number) => {
+			for (const p of layout.placements.values()) {
+				if (p.node.kind === "virtual") continue;
+				const x = p.x + ox;
+				const y = p.y + oy;
+				if (!around.has(p.node.id)) {
+					boxes.push({ x, y, w: p.node.width, h: p.node.height });
+					continue;
+				}
+				outerBottom = Math.max(outerBottom, y + p.node.height);
+				if (p.node.innerLayout) {
+					walk(
+						p.node.innerLayout,
+						x + COMPOUND_SIDE_PAD,
+						y + COMPOUND_HEADER + this.topInnerPad(p.node.id),
+					);
+				}
+			}
+		};
+		walk(this.layout, 0, 0);
+		const underY = outerBottom + CROSS_BOTTOM_DROP;
+		const top = from.y + from.node.height;
+		const gap = CROSS_UNDER_CLEARANCE;
+		const blocked = boxes.some((b) => {
+			const overX = b.x - gap < channelX && b.x + b.w + gap > from.cx;
+			const overY = b.y - gap < underY && b.y + b.h + gap > top;
+			const underSource = b.x - gap < from.cx && b.x + b.w + gap > from.cx;
+			const onRun = b.y - gap < underY && b.y + b.h + gap > underY;
+			return (underSource && overY) || (onRun && overX);
+		});
+		return blocked ? undefined : underY;
+	}
+
+	/** The x a two-way cross-scope pair shares: the middle of where the two
+	 * boxes overlap horizontally. Undefined when `e` has no edge running the
+	 * other way, or the overlap is too narrow to hold both lines. */
+	private crossTwinX(
+		e: FlowEdge,
+		from: { x: number; node: { width: number } },
+		to: { x: number; node: { width: number } },
+	): number | undefined {
+		const paired = this.crossScopeEdges.some(
+			(o) => o !== e && o.from === e.to && o.to === e.from,
+		);
+		if (!paired) return undefined;
+		const left = Math.max(from.x, to.x);
+		const right = Math.min(from.x + from.node.width, to.x + to.node.width);
+		const room = 2 * (CROSS_TWIN_OFFSET + CROSS_STRAIGHT_INSET);
+		return right - left >= room ? (left + right) / 2 : undefined;
+	}
+
+	/** The header strips, as [top, bottom], of every compound that holds one
+	 * of `a` and `b` but not the other: the ones an edge between them crosses. */
+	private headerBands(a: string, b: string): Array<[number, number]> {
+		const scopesA = this.scopesOf(a);
+		const scopesB = this.scopesOf(b);
+		const crossed = [
+			...scopesA.filter((s) => !scopesB.includes(s)),
+			...scopesB.filter((s) => !scopesA.includes(s)),
+		];
+		const bands: Array<[number, number]> = [];
+		for (const scope of crossed) {
+			const placed = this.findPlacement(this.layout, scope, 0, 0);
+			if (placed) bands.push([placed.y, placed.y + COMPOUND_HEADER]);
+		}
+		return bands;
+	}
+
+	/** A vertical line from `y1` to `y2` that passes behind each band, so it
+	 * never runs through a compound's title. The arrowhead goes on the last
+	 * stretch. */
+	private verticalRun(
+		x: number,
+		y1: number,
+		y2: number,
+		bands: Array<[number, number]>,
+		style: string,
+		marker: string,
+	): string[] {
+		const lo = Math.min(y1, y2);
+		const hi = Math.max(y1, y2);
+		const shown: Array<[number, number]> = [];
+		let from = lo;
+		for (const [top, bottom] of [...bands].sort((p, q) => p[0] - q[0])) {
+			if (bottom <= from || top >= hi) continue;
+			if (top > from) shown.push([from, top]);
+			from = Math.max(from, bottom);
+		}
+		if (from < hi) shown.push([from, hi]);
+		if (y2 < y1) shown.reverse();
+		return shown.map(([top, bottom], i) => {
+			const [start, end] = y2 < y1 ? [bottom, top] : [top, bottom];
+			const head = i === shown.length - 1 ? marker : "";
+			return `<line x1="${x}" y1="${start}" x2="${x}" y2="${end}" ${style}${head}/>`;
+		});
+	}
+
+	/** Padding between a compound's header and its inner layout. */
+	private topInnerPad(id: string): number {
+		return this.crossedTops.has(id)
+			? COMPOUND_TOP_CROSSED_PAD
+			: COMPOUND_TOP_INNER_PAD;
+	}
+
+	/** Every compound that holds `id`, innermost first. */
+	private scopesOf(id: string): string[] {
+		const scopes: string[] = [];
+		for (
+			let scope = this.containing.get(id);
+			scope && scope !== ROOT_SCOPE;
+			scope = this.containing.get(scope)
+		) {
+			scopes.push(scope);
+		}
+		return scopes;
+	}
+
+	/** Top of the outermost box that holds `id`, or of `id` itself when it
+	 * sits at the root. */
+	private enclosingTop(id: string): number {
+		let outer = id;
+		for (
+			let scope = this.containing.get(outer);
+			scope && scope !== ROOT_SCOPE;
+			scope = this.containing.get(outer)
+		) {
+			outer = scope;
+		}
+		return this.findPlacement(this.layout, outer, 0, 0)?.y ?? 0;
 	}
 
 	// ─── Lane assignment ─────────────────────────────────────────────────────
