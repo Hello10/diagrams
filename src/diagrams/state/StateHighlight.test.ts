@@ -79,7 +79,7 @@ describe("state diagram highlighting", () => {
 		expect(line("  classDef movement font-style:italic;", "classDef")).toEqual([
 			"keyword:classDef",
 			"type:movement",
-			"data:font-style:italic;",
+			"data:font-style:italic",
 		]);
 		expect(line("  class Moving, Crash movement", "class")).toEqual([
 			"keyword:class",

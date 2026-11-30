@@ -1,6 +1,6 @@
 import { SourceParser } from "../../SourceParser.ts";
-import { type Click, splitStyles } from "../../styling.ts";
-import { decodeText, readQuoted, type Text } from "../../text.ts";
+import { addClass, type Click, type Styled } from "../../styling.ts";
+import { decodeText, type Text } from "../../text.ts";
 import { canonicalShape } from "./flowchartShapes.ts";
 import type {
 	FlowchartAST,
@@ -79,8 +79,6 @@ type Link = {
 
 type Meta = Record<string, string | number | boolean>;
 
-type Styled = { classes?: string[]; styles?: string[] };
-
 export class FlowchartParser extends SourceParser<FlowchartAST> {
 	private direction: FlowDirection = "TB";
 	private nodes: FlowNode[] = [];
@@ -106,8 +104,6 @@ export class FlowchartParser extends SourceParser<FlowchartAST> {
 	private defaultInterpolate: string | undefined;
 	private autoSubgraphs = 0;
 	private forks = 0;
-	private accTitle: string | undefined;
-	private accDescr: string | undefined;
 
 	protected read(): FlowchartAST {
 		this.parseHeader();
@@ -185,44 +181,15 @@ export class FlowchartParser extends SourceParser<FlowchartAST> {
 			else this.direction = value;
 			return;
 		}
-		if (this.keyword(/(accTitle)[ \t]*:[ \t]*/y)) {
-			this.accTitle = this.labelToEndOfLine();
-			return;
-		}
-		if (this.keyword(/(accDescr)[ \t]*:[ \t]*/y)) {
-			this.accDescr = this.labelToEndOfLine();
-			return;
-		}
-		if (this.keyword(/(accDescr)[ \t]*\{/y)) {
-			const close = this.src.indexOf("}", this.at);
-			if (close === -1) {
-				this.fail("accDescr { has no closing }.", start);
-				return;
-			}
-			this.mark(this.at, close, "label");
-			this.accDescr = this.src
-				.slice(this.at, close)
-				.split("\n")
-				.map((line) => line.trim())
-				.filter(Boolean)
-				.join("\n");
-			this.at = close + 1;
-			return;
-		}
+		if (this.readAccessibility()) return;
 		if (this.keyword(/(style)[ \t]+/y)) return this.parseStyle(start);
-		if (this.keyword(/(classDef)[ \t]+/y)) return this.parseClassDef(start);
+		if (this.keyword(/(classDef)[ \t]+/y)) {
+			return this.readClassDef(this.classDefs, start);
+		}
 		if (this.keyword(/(class)[ \t]+/y)) return this.parseClass(start);
 		if (this.keyword(/(linkStyle)[ \t]+/y)) return this.parseLinkStyle(start);
 		if (this.keyword(/(click)[ \t]+/y)) return this.parseClick(start);
 		this.parseVertexStatement(children);
-	}
-
-	/** The rest of the line as label text. */
-	private labelToEndOfLine(): string {
-		const from = this.at;
-		const text = this.restOfLine().trim();
-		this.markTrimmed(from, "label");
-		return text;
 	}
 
 	// ─── Subgraphs ───────────────────────────────────────────────────────────
@@ -567,14 +534,6 @@ export class FlowchartParser extends SourceParser<FlowchartAST> {
 		return undefined;
 	}
 
-	/** `"string"` or `` "`markdown`" `` at the position. */
-	private quoted(): Text | undefined {
-		const found = readQuoted(this.src, this.at);
-		if (!found) return undefined;
-		this.at = found.end;
-		return found.text;
-	}
-
 	/** A link at the position: `-->`, `-- text -->`, `e1@==>`, `<-.->`,
 	 * `~~~`, and the rest, with any `|text|` after it. Undefined when no
 	 * link starts here. */
@@ -820,26 +779,13 @@ export class FlowchartParser extends SourceParser<FlowchartAST> {
 	/** `style id[,id] property:value,…` */
 	private parseStyle(start: number): void {
 		const ids = this.scanList("type");
-		const styles = this.declarations();
+		const styles = this.readDeclarations();
+		if (!styles) return;
 		if (ids.length === 0 || styles.length === 0) {
 			this.fail("style needs an id and at least one property:value.", start);
 			return;
 		}
 		for (const id of ids) this.pendingStyles.push({ id, styles });
-	}
-
-	/** `classDef name[,name] property:value,…` */
-	private parseClassDef(start: number): void {
-		const names = this.scanList("type");
-		const styles = this.declarations();
-		if (names.length === 0 || styles.length === 0) {
-			this.fail(
-				"classDef needs a name and at least one property:value.",
-				start,
-			);
-			return;
-		}
-		for (const name of names) this.classDefs[name] = styles;
 	}
 
 	/** `class id[,id] name` */
@@ -861,7 +807,8 @@ export class FlowchartParser extends SourceParser<FlowchartAST> {
 		let interpolate: string | undefined;
 		const curve = this.keyword(/(interpolate)[ \t]+(\S+)[ \t]*/y);
 		if (curve?.[2]) interpolate = curve[2];
-		const styles = this.declarations();
+		const styles = this.readDeclarations();
+		if (!styles) return;
 		const isDefault = which.length === 1 && which[0] === "default";
 		const targets = which.map(Number);
 		if (
@@ -998,14 +945,6 @@ export class FlowchartParser extends SourceParser<FlowchartAST> {
 		this.skipSpaces();
 		return m ? m[0].split(",").filter(Boolean) : [];
 	}
-
-	/** The style declarations that end a statement. */
-	private declarations(): string[] {
-		const from = this.at;
-		const styles = splitStyles(this.restOfStatement());
-		this.markTrimmed(from, "data");
-		return styles;
-	}
 }
 
 /** What a link literal says: its markers and how many ranks it asks for.
@@ -1057,9 +996,4 @@ function splitOutsideQuotes(text: string, separator: RegExp): string[] {
 	}
 	parts.push(current);
 	return parts.filter((p) => p.trim() !== "");
-}
-
-function addClass(target: Styled, name: string): void {
-	if (!target.classes) target.classes = [];
-	if (!target.classes.includes(name)) target.classes.push(name);
 }

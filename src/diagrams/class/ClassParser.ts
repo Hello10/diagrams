@@ -1,6 +1,6 @@
 import type { HighlightKind } from "../../highlight.ts";
 import { SourceParser } from "../../SourceParser.ts";
-import { type ClassDefs, type Click, splitStyles } from "../../styling.ts";
+import { addClass, type ClassDefs, type Click } from "../../styling.ts";
 import { decodeText, readQuoted } from "../../text.ts";
 import {
 	AFTER_NAME,
@@ -85,8 +85,6 @@ export class ClassParser extends SourceParser<ClassDiagramAST> {
 		[];
 	private pendingClasses: Array<{ id: string; name: string; at: number }> = [];
 	private pendingClicks: Array<{ id: string; click: Click; at: number }> = [];
-	private accTitle: string | undefined;
-	private accDescr: string | undefined;
 
 	protected read(): ClassDiagramAST {
 		this.parseHeader();
@@ -185,39 +183,18 @@ export class ClassParser extends SourceParser<ClassDiagramAST> {
 			this.expectEnd(null, `direction ${word}`);
 			return;
 		}
-		if (this.keyword(/(accTitle)[ \t]*:[ \t]*/y)) {
-			this.accTitle = this.labelToEndOfLine();
-			return;
-		}
-		if (this.keyword(/(accDescr)[ \t]*:[ \t]*/y)) {
-			this.accDescr = this.labelToEndOfLine();
-			return;
-		}
-		if (this.keyword(/(accDescr)[ \t]*\{/y)) {
-			const close = this.src.indexOf("}", this.at);
-			const end = close === -1 ? this.src.length : close;
-			const lines: string[] = [];
-			let from = this.at;
-			for (const line of this.src.slice(this.at, end).split("\n")) {
-				this.markTrimmed(from, "label", from + line.length);
-				if (line.trim()) lines.push(line.trim());
-				from += line.length + 1;
-			}
-			if (close === -1) {
-				this.fail("accDescr { has no closing }.", start);
-				this.at = this.src.length;
-				return;
-			}
-			this.accDescr = lines.join("\n");
-			this.at = close + 1;
-			this.expectEnd(null, "}");
+		const accessibility = this.readAccessibility();
+		if (accessibility) {
+			if (accessibility === "block") this.expectEnd(null, "}");
 			return;
 		}
 		if (this.src.startsWith("<<", this.at)) {
 			return this.parseAnnotationStatement();
 		}
 		if (this.statement("style")) return this.parseStyle(start);
-		if (this.statement("classDef")) return this.parseClassDef(start);
+		if (this.statement("classDef")) {
+			return this.readClassDef(this.classDefs, start);
+		}
 		if (this.statement("cssClass")) return this.parseCssClass(start);
 		if (this.statement("link")) return this.parseLink(start);
 		if (this.statement("callback")) return this.parseCallback(start);
@@ -245,14 +222,6 @@ export class ClassParser extends SourceParser<ClassDiagramAST> {
 		}
 		this.mark(start, after, "keyword");
 		return true;
-	}
-
-	/** The rest of the line as label text. */
-	private labelToEndOfLine(): string {
-		const from = this.at;
-		const text = this.restOfLine().trim();
-		this.markTrimmed(from, "label");
-		return text;
 	}
 
 	// ─── Namespaces ──────────────────────────────────────────────────────────
@@ -354,7 +323,7 @@ export class ClassParser extends SourceParser<ClassDiagramAST> {
 				this.fail("::: needs a style class name.", this.at);
 				return;
 			}
-			addStyleClass(node, styleClass);
+			addClass(node, styleClass);
 		} else if (this.match(/<<[ \t]*/y)) {
 			const annotation = this.match(WORD)?.[0];
 			if (!annotation || !this.match(/[ \t]*>>/y)) {
@@ -645,35 +614,11 @@ export class ClassParser extends SourceParser<ClassDiagramAST> {
 	private parseStyle(start: number): void {
 		const name = this.parseOperand();
 		this.skipSpaces();
-		const styles = name ? this.parseStyles() : undefined;
-		if (name && styles) {
+		const styles = name ? this.readDeclarations() : undefined;
+		if (name && styles && styles.length > 0) {
 			this.pendingStyles.push({ id: name.id, styles, at: start });
 		} else if (!this.failed) {
 			this.fail("style needs a class and at least one property:value.", start);
-		}
-	}
-
-	/** `classDef name[,name] property:value,…` */
-	private parseClassDef(start: number): void {
-		const from = this.at;
-		const names = (this.match(/[^\s;]+/y)?.[0] ?? "")
-			.split(",")
-			.filter(Boolean);
-		this.mark(from, this.at, "type");
-		this.skipSpaces();
-		const styles = names.length > 0 ? this.parseStyles() : undefined;
-		if (!styles) {
-			if (!this.failed) {
-				this.fail(
-					"classDef needs a name and at least one property:value.",
-					start,
-				);
-			}
-			return;
-		}
-		// A second classDef for a name adds to the first, as in Mermaid.
-		for (const name of names) {
-			this.classDefs[name] = [...(this.classDefs[name] ?? []), ...styles];
 		}
 	}
 
@@ -696,20 +641,6 @@ export class ClassParser extends SourceParser<ClassDiagramAST> {
 			if (trimmed) this.pendingClasses.push({ id: trimmed, name, at: start });
 		}
 		this.expectEnd(null, name);
-	}
-
-	/** The declarations to the end of the line. Undefined when there are
-	 * none; undefined with an error when one is not `property:value`. */
-	private parseStyles(): string[] | undefined {
-		const from = this.at;
-		const styles = splitStyles(this.restOfLine());
-		this.markTrimmed(from, "data");
-		const bad = styles.find((style) => !/^[\w-]+\s*:\s*\S/.test(style));
-		if (bad !== undefined) {
-			this.fail(`"${bad}" is not a property:value.`, from);
-			return undefined;
-		}
-		return styles.length > 0 ? styles : undefined;
 	}
 
 	/** `link Class "url" ["tooltip"] [_target]` */
@@ -807,7 +738,7 @@ export class ClassParser extends SourceParser<ClassDiagramAST> {
 		}
 		for (const { id, name, at } of this.pendingClasses) {
 			const node = find(id, "cssClass", at);
-			if (node) addStyleClass(node, name);
+			if (node) addClass(node, name);
 		}
 		for (const { id, click, at } of this.pendingClicks) {
 			const what = click.href === undefined ? "The callback" : "The link";
@@ -886,19 +817,4 @@ export class ClassParser extends SourceParser<ClassDiagramAST> {
 		this.failed = true;
 		super.fail(message, offset);
 	}
-
-	/** Record something Mermaid reads and makes nothing of: the diagram is
-	 * still drawn. */
-	private warn(message: string, offset: number): void {
-		const failed = this.failed;
-		this.fail(message, offset);
-		this.failed = failed;
-		const last = this.errors[this.errors.length - 1];
-		if (last) last.severity = "warning";
-	}
-}
-
-function addStyleClass(node: ClassNode, name: string): void {
-	if (!node.classes) node.classes = [];
-	if (!node.classes.includes(name)) node.classes.push(name);
 }

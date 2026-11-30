@@ -1,7 +1,7 @@
 import type { HighlightKind } from "../../highlight.ts";
 import { SourceParser } from "../../SourceParser.ts";
-import { type ClassDefs, type Click, splitStyles } from "../../styling.ts";
-import { decodeText, readQuoted } from "../../text.ts";
+import { addClass, type ClassDefs, type Click } from "../../styling.ts";
+import { decodeText } from "../../text.ts";
 import type {
 	StateDiagramAST,
 	StateDirection,
@@ -70,8 +70,6 @@ export class StateParser extends SourceParser<StateDiagramAST> {
 	/** Where each state got a description beyond its first. */
 	private extraDescriptionAt = new Map<string, number>();
 	private direction: StateDirection | undefined;
-	private accTitle: string | undefined;
-	private accDescr: string | undefined;
 	/** Errors so far, warnings left out. */
 	private failures = 0;
 
@@ -160,33 +158,7 @@ export class StateParser extends SourceParser<StateDiagramAST> {
 			return;
 		}
 		// Likewise `accTitle` and `accDescr`, keywords only before `:` or `{`.
-		if (this.keyword(/(accTitle)[ \t]*:[ \t]*/iy)) {
-			this.accTitle = this.rest("label") || undefined;
-			return;
-		}
-		if (this.keyword(/(accDescr)[ \t]*:[ \t]*/iy)) {
-			this.accDescr = this.rest("label") || undefined;
-			return;
-		}
-		if (this.keyword(/(accDescr)[ \t]*\{/iy)) {
-			const close = this.src.indexOf("}", this.at);
-			if (close === -1) {
-				this.fail("accDescr { has no closing }.", start);
-				return;
-			}
-			const lines: string[] = [];
-			while (this.at < close) {
-				const from = this.at;
-				this.at = Math.min(this.lineEnd(), close);
-				this.markTrimmed(from, "label");
-				const line = this.src.slice(from, this.at).trim();
-				if (line) lines.push(line);
-				if (this.at < close) this.at += 1;
-			}
-			this.accDescr = lines.join("\n") || undefined;
-			this.at = close + 1;
-			return;
-		}
+		if (this.readAccessibility(true)) return;
 		// Parsed for Mermaid's sake; neither changes the picture there or here.
 		if (this.keyword(/hide[ \t]+empty[ \t]+description(?![^\s}%])/iy)) return;
 		if (this.keyword(/(scale)[ \t]+/iy)) {
@@ -199,7 +171,9 @@ export class StateParser extends SourceParser<StateDiagramAST> {
 			this.mark(from, from + size[0].search(/[ \t]/), "data");
 			return;
 		}
-		if (this.keyword(/(classDef)[ \t]+/iy)) return this.parseClassDef(start);
+		if (this.keyword(/(classDef)[ \t]+/iy)) {
+			return this.readClassDef(this.classDefs, start);
+		}
 		if (this.keyword(/(class)[ \t]+/iy)) return this.parseClass(start);
 		if (this.keyword(/(style)[ \t]+/iy)) return this.parseStyle(start);
 		if (this.keyword(/(click)[ \t]+/iy)) return this.parseClick(start);
@@ -257,7 +231,7 @@ export class StateParser extends SourceParser<StateDiagramAST> {
 		const description = this.readDescription();
 		if (this.failures > before) return;
 		if (from.star) {
-			this.caution("[*] on its own is not drawn.", from.at);
+			this.warn("[*] on its own is not drawn.", from.at);
 			return;
 		}
 		const node = this.mention(from.id, within, from.at);
@@ -274,7 +248,7 @@ export class StateParser extends SourceParser<StateDiagramAST> {
 		for (const end of [from, to]) {
 			if (end.star) {
 				if (end.className) {
-					this.caution("A class on [*] is not drawn.", end.at);
+					this.warn("A class on [*] is not drawn.", end.at);
 				}
 				continue;
 			}
@@ -349,12 +323,11 @@ export class StateParser extends SourceParser<StateDiagramAST> {
 	}
 
 	/** A quoted string at the position, marked as one: what it says. */
-	private quoted(): string | undefined {
-		const found = readQuoted(this.src, this.at);
-		if (!found) return undefined;
-		this.mark(this.at, found.end, "string");
-		this.at = found.end;
-		return found.text.text;
+	private string(): string | undefined {
+		const from = this.at;
+		const text = this.quoted();
+		if (text) this.mark(from, this.at, "string");
+		return text?.text;
 	}
 
 	/** `state id`, `state "description" as id`, either with a `{ … }` body,
@@ -388,7 +361,7 @@ export class StateParser extends SourceParser<StateDiagramAST> {
 
 		let node: StateNode;
 		if (this.src[this.at] === '"') {
-			const description = this.quoted();
+			const description = this.string();
 			if (description === undefined) {
 				this.fail("The state description has no closing quote.", this.at);
 				return;
@@ -513,7 +486,7 @@ export class StateParser extends SourceParser<StateDiagramAST> {
 	private parseNote(within: StateNode | null, start: number): void {
 		if (this.src[this.at] === '"') {
 			// `note "text" as N1`: Mermaid reads it and draws nothing.
-			if (this.quoted() === undefined) {
+			if (this.string() === undefined) {
 				this.fail("The note text has no closing quote.", this.at);
 				return;
 			}
@@ -521,7 +494,7 @@ export class StateParser extends SourceParser<StateDiagramAST> {
 				this.fail("Expected as and an id after the note text.", this.at);
 				return;
 			}
-			this.caution("A floating note is not drawn.", start);
+			this.warn("A floating note is not drawn.", start);
 			return;
 		}
 		const side = this.keyword(/((left|right)[ \t]+of)[ \t]+/iy);
@@ -590,22 +563,6 @@ export class StateParser extends SourceParser<StateDiagramAST> {
 
 	// ─── Styling and links ───────────────────────────────────────────────────
 
-	/** `classDef name property:value,…` */
-	private parseClassDef(start: number): void {
-		const from = this.at;
-		const name = this.match(/(\w+)[ \t]+/y)?.[1];
-		if (name) this.mark(from, from + name.length, "type");
-		const styles = this.declarations();
-		if (!name || styles.length === 0) {
-			this.fail(
-				"classDef needs a name and at least one property:value.",
-				start,
-			);
-			return;
-		}
-		this.classDefs[name] = [...(this.classDefs[name] ?? []), ...styles];
-	}
-
 	/** `class id[, id] name`. The ids are words: letters, digits, `_`. */
 	private parseClass(start: number): void {
 		const from = this.at;
@@ -627,7 +584,8 @@ export class StateParser extends SourceParser<StateDiagramAST> {
 	private parseStyle(start: number): void {
 		const from = this.at;
 		const ids = this.match(/(\w+(?:,\w+)*)[ \t]+(?=\S)/y)?.[1];
-		const styles = ids ? this.declarations() : [];
+		const styles = ids ? this.readDeclarations() : [];
+		if (!styles) return;
 		if (!ids || styles.length === 0) {
 			this.fail(
 				"style needs state ids and at least one property:value.",
@@ -641,12 +599,6 @@ export class StateParser extends SourceParser<StateDiagramAST> {
 		}
 	}
 
-	/** The style declarations that end a statement. Mermaid drops every
-	 * `;` from them. */
-	private declarations(): string[] {
-		return splitStyles(this.rest("data").replace(/;/g, ""));
-	}
-
 	/** `click id "url" "tooltip"` or `click id href "url"`. */
 	private parseClick(start: number): void {
 		const id = this.id();
@@ -656,9 +608,9 @@ export class StateParser extends SourceParser<StateDiagramAST> {
 		}
 		this.skipSpaces();
 		const named = this.keyword(/(href)[ \t]+/iy);
-		const href = this.quoted();
+		const href = this.string();
 		this.skipSpaces();
-		const tooltip = named ? undefined : this.quoted();
+		const tooltip = named ? undefined : this.string();
 		if (href === undefined || (!named && tooltip === undefined)) {
 			this.fail(
 				'click takes href "link", or "link" "tooltip", each in quotes.',
@@ -704,7 +656,7 @@ export class StateParser extends SourceParser<StateDiagramAST> {
 		for (const { id, click, at } of this.pendingClicks) {
 			const node = this.byId.get(id);
 			if (node) node.click = click;
-			else this.caution(`click names ${id}, which is not a state.`, at);
+			else this.warn(`click names ${id}, which is not a state.`, at);
 		}
 	}
 
@@ -759,22 +711,10 @@ export class StateParser extends SourceParser<StateDiagramAST> {
 		this.failures += 1;
 		super.fail(message, offset);
 	}
-
-	/** Report something valid that this library does not draw. */
-	private caution(message: string, offset: number): void {
-		super.fail(message, offset);
-		const warning = this.errors[this.errors.length - 1];
-		if (warning) warning.severity = "warning";
-	}
 }
 
 function isId(text: string): boolean {
 	ID.lastIndex = 0;
 	const m = ID.exec(text);
 	return m !== null && m.index === 0 && m[0].length === text.length;
-}
-
-function addClass(node: StateNode, name: string): void {
-	if (!node.classes) node.classes = [];
-	if (!node.classes.includes(name)) node.classes.push(name);
 }

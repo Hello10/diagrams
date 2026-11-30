@@ -69,8 +69,6 @@ export class SequenceParser extends SourceParser<SequenceDiagramAST> {
 	private boxOf = new Map<string, ParticipantBox>();
 	private boxes: ParticipantBox[] = [];
 	private title: string | undefined;
-	private accTitle: string | undefined;
-	private accDescr: string | undefined;
 	private wrap = false;
 	private mirrorActors = true;
 	/** Open activations per participant, for `deactivate` to close. */
@@ -262,37 +260,7 @@ export class SequenceParser extends SourceParser<SequenceDiagramAST> {
 			this.title = plainLabel(this.text("label", false).text) || undefined;
 			return;
 		}
-		if (this.keyword(/(accTitle)[ \t]*:[ \t]*/iy)) {
-			this.accTitle = this.labelToEndOfLine() || undefined;
-			return;
-		}
-		if (this.keyword(/(accDescr)[ \t]*:[ \t]*/iy)) {
-			this.accDescr = this.labelToEndOfLine() || undefined;
-			return;
-		}
-		if (this.keyword(/(accDescr)[ \t]*\{/iy)) {
-			const close = this.src.indexOf("}", this.at);
-			if (close === -1) {
-				this.fail("accDescr { has no closing }.", start);
-				return;
-			}
-			// Each line is text; the indentation around it is not.
-			for (let from = this.at; from < close;) {
-				const nl = this.src.indexOf("\n", from);
-				const to = nl === -1 || nl > close ? close : nl;
-				this.markTrimmed(from, "label", to);
-				from = to + 1;
-			}
-			this.accDescr =
-				this.src
-					.slice(this.at, close)
-					.split("\n")
-					.map((line) => line.trim())
-					.filter(Boolean)
-					.join("\n") || undefined;
-			this.at = close + 1;
-			return;
-		}
+		if (this.readAccessibility(true)) return;
 		const menu = this.keyword(
 			/(links|link|properties|details)(?=[ \t]+[^/\\+()<>:\n,;\s-])/iy,
 		);
@@ -981,15 +949,6 @@ export class SequenceParser extends SourceParser<SequenceDiagramAST> {
 			.map((line) => line.trim())
 			.join("\n");
 		return prefix ? { text, raw, wrap: !prefix[1] } : { text, raw };
-	}
-
-	/** The rest of the line as label text, whatever it holds: for
-	 * `accTitle` and `accDescr`. */
-	private labelToEndOfLine(): string {
-		const from = this.at;
-		const text = this.restOfLine().trim();
-		this.markTrimmed(from, "label");
-		return text;
 	}
 
 	/** After a statement that does not take the rest of its line. */

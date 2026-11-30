@@ -22,6 +22,12 @@ export interface Styled {
 /** `classDef` definitions: class name to its declarations. */
 export type ClassDefs = Record<string, string[]>;
 
+/** Give `target` a class, once. */
+export function addClass(target: Styled, name: string): void {
+	if (!target.classes) target.classes = [];
+	if (!target.classes.includes(name)) target.classes.push(name);
+}
+
 /** Stroke width of a node outline with no style of its own. */
 const NODE_STROKE_WIDTH = 1.2;
 
@@ -182,15 +188,24 @@ export function wrapClick(click: Click, parts: string[]): string {
 	return `<g${callback}>${tooltip}${parts.join("")}</g>`;
 }
 
-/** `fill:#f9f,stroke-dasharray: 5 5` as its declarations. A comma inside a
- * value is written `\\,`. */
+/** `fill:#f9f,stroke-dasharray: 5 5` as its declarations. A comma inside
+ * a value may be written `\\,`; written bare, as in `stroke-dasharray: 9,5`,
+ * the part after it has no property of its own and stays with the value. */
 export function splitStyles(text: string): string[] {
-	return text
+	const out: string[] = [];
+	for (const raw of text
 		.trim()
 		.replace(/;$/, "")
-		.split(/(?<!\\),/)
-		.map((part) => part.replace(/\\,/g, ",").trim())
-		.filter(Boolean);
+		.split(/(?<!\\),/)) {
+		const part = raw.replace(/\\,/g, ",").trim();
+		if (!part) continue;
+		if (!part.includes(":") && out.length > 0) {
+			out[out.length - 1] = `${out[out.length - 1]},${part}`;
+		} else {
+			out.push(part);
+		}
+	}
+	return out;
 }
 
 // ─── Colours ─────────────────────────────────────────────────────────────────

@@ -127,7 +127,7 @@ describe("class diagram highlighting comes from the parse", () => {
 		expect(line("classDef hot,cold fill:#f96;")).toEqual([
 			"keyword:classDef",
 			"type:hot,cold",
-			"data:fill:#f96;",
+			"data:fill:#f96",
 		]);
 		expect(line('cssClass "Animal,Zebra" hot')).toEqual([
 			"keyword:cssClass",

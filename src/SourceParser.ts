@@ -1,4 +1,6 @@
 import type { HighlightKind, HighlightRange } from "./highlight.ts";
+import { type ClassDefs, splitStyles } from "./styling.ts";
+import { readQuoted, type Text } from "./text.ts";
 import type { DiagramAST, ParseError, ParseResult } from "./types.ts";
 
 /**
@@ -17,6 +19,10 @@ export abstract class SourceParser<AST extends DiagramAST> {
 	/** Where the scan is. */
 	protected at = 0;
 	protected readonly errors: ParseError[] = [];
+	/** `accTitle` and `accDescr`, which every Mermaid diagram reads the
+	 * same way (see `readAccessibility`). */
+	protected accTitle: string | undefined;
+	protected accDescr: string | undefined;
 	private readonly marks: Array<{
 		from: number;
 		to: number;
@@ -120,13 +126,123 @@ export abstract class SourceParser<AST extends DiagramAST> {
 
 	/** Record an error at an offset. */
 	protected fail(message: string, offset: number): void {
+		this.report(message, offset, "error");
+	}
+
+	/** Record a warning at an offset: something to tell the author that
+	 * does not stop the diagram from being read. */
+	protected warn(message: string, offset: number): void {
+		this.report(message, offset, "warning");
+	}
+
+	private report(
+		message: string,
+		offset: number,
+		severity: ParseError["severity"],
+	): void {
 		const before = this.src.slice(0, Math.max(0, offset));
 		this.errors.push({
 			message,
 			line: before.split("\n").length,
 			col: offset - before.lastIndexOf("\n"),
-			severity: "error",
+			severity,
 		});
+	}
+
+	// ─── What every Mermaid diagram reads the same way ───────────────────────
+
+	/** `accTitle: …`, `accDescr: …`, or `accDescr { … }` at the position:
+	 * the diagram's accessible name and description. Says which form it
+	 * read, the one-line or the block, or false when neither starts here. */
+	protected readAccessibility(ignoreCase = false): "line" | "block" | false {
+		const flags = ignoreCase ? "iy" : "y";
+		if (this.keyword(new RegExp("(accTitle)[ \\t]*:[ \\t]*", flags))) {
+			this.accTitle = this.labelToEndOfLine() || undefined;
+			return "line";
+		}
+		if (this.keyword(new RegExp("(accDescr)[ \\t]*:[ \\t]*", flags))) {
+			this.accDescr = this.labelToEndOfLine() || undefined;
+			return "line";
+		}
+		const start = this.at;
+		if (!this.keyword(new RegExp("(accDescr)[ \\t]*\\{", flags))) return false;
+		const close = this.src.indexOf("}", this.at);
+		if (close === -1) {
+			this.fail("accDescr { has no closing }.", start);
+			this.at = this.src.length;
+			return "block";
+		}
+		const lines: string[] = [];
+		while (this.at < close) {
+			const from = this.at;
+			this.at = Math.min(this.lineEnd(), close);
+			this.markTrimmed(from, "label");
+			const line = this.src.slice(from, this.at).trim();
+			if (line) lines.push(line);
+			if (this.at < close) this.at += 1;
+		}
+		this.accDescr = lines.join("\n") || undefined;
+		this.at = close + 1;
+		return "block";
+	}
+
+	/** The rest of the line as label text. */
+	protected labelToEndOfLine(): string {
+		const from = this.at;
+		const text = this.restOfLine().trim();
+		this.markTrimmed(from, "label");
+		return text;
+	}
+
+	/** `"string"` or `` "`markdown`" `` at the position, which may span
+	 * lines. Undefined, with the position unmoved, when neither starts
+	 * here. */
+	protected quoted(): Text | undefined {
+		const found = readQuoted(this.src, this.at);
+		if (!found) return undefined;
+		this.at = found.end;
+		return found.text;
+	}
+
+	/** The style declarations that end a statement:
+	 * `fill:#f9f,stroke:#333`. A `;` closing the line goes with them.
+	 * Undefined, with the error recorded, when what is there is not
+	 * `property:value`. */
+	protected readDeclarations(): string[] | undefined {
+		const from = this.at;
+		const styles = splitStyles(this.restOfStatement());
+		this.markTrimmed(from, "data");
+		if (/^;[ \t]*$/.test(this.peekLine())) this.at += 1;
+		const bad = styles.find((style) => !/^[\w-]+\s*:\s*\S/.test(style));
+		if (bad !== undefined) {
+			this.fail(`"${bad}" is not a property:value.`, from);
+			return undefined;
+		}
+		return styles;
+	}
+
+	/** The rest of `classDef name[,name] property:value,…`, after the
+	 * keyword at `start`, added to `classDefs`. A second definition of a
+	 * name adds to the first, as in Mermaid. */
+	protected readClassDef(classDefs: ClassDefs, start: number): void {
+		const from = this.at;
+		const names = (this.match(/[^\s;]+/y)?.[0] ?? "")
+			.split(",")
+			.filter(Boolean);
+		this.mark(from, this.at, "type");
+		this.skipSpaces();
+		const styles = this.readDeclarations();
+		if (!styles) return;
+		if (names.length === 0 || styles.length === 0) {
+			this.fail(
+				"classDef needs a name and at least one property:value.",
+				start,
+			);
+			return;
+		}
+		for (const name of names) {
+			classDefs[name] = [...(classDefs[name] ?? []), ...styles];
+		}
 	}
 
 	// ─── Scanning ────────────────────────────────────────────────────────────
