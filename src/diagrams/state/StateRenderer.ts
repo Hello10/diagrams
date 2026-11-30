@@ -17,6 +17,7 @@ import {
 	insertVirtualNodes,
 	reorderRanksByMedian,
 } from "../../layout.ts";
+import { clamp } from "../../numbers.ts";
 import {
 	type Box as Rect,
 	type FlowAxis,
@@ -1329,7 +1330,7 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 						b.y - CROSS_MIN_DROP,
 						entered ? entered.y - CROSS_CLEARANCE : Number.POSITIVE_INFINITY,
 					);
-					const jog = Math.max(minJog, Math.min(maxJog, b.y - 28));
+					const jog = clamp(b.y - 28, minJog, maxJog);
 					const jogged = [
 						{ x: a.cx, y: a.bottom },
 						{ x: a.cx, y: jog },
@@ -1350,7 +1351,7 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 				const mid = (x1 + x2) / 2;
 				const stepped =
 					lo <= hi
-						? across(Math.max(lo, Math.min(hi, a.cy)), x1, x2)
+						? across(clamp(a.cy, lo, hi), x1, x2)
 						: [
 								{ x: x1, y: a.cy },
 								{ x: mid, y: a.cy },

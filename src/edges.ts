@@ -1,3 +1,5 @@
+import { clamp } from "./numbers.ts";
+
 /**
  * Shared edge-routing helpers usable across diagram renderers.
  *
@@ -81,7 +83,7 @@ export function computeFanLanes<E>(input: FanLaneInput<E>): Map<E, number> {
 
 		const annotated = group.map((e) => {
 			const aim = input.aimAt(e) ?? anchor.cx;
-			const x = Math.max(minX, Math.min(maxX, aim));
+			const x = clamp(aim, minX, maxX);
 			return { edge: e, x };
 		});
 		annotated.sort((a, b) => a.x - b.x);

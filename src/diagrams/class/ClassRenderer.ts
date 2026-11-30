@@ -20,6 +20,7 @@ import {
 	insertVirtualNodes,
 	reorderRanksByMedian,
 } from "../../layout.ts";
+import { clamp } from "../../numbers.ts";
 import { type Frame, frameOf, isHorizontal } from "../../orientation.ts";
 import {
 	buildContainmentMap,
@@ -299,7 +300,7 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 		// where ranks run down the page whatever `direction` says, and are
 		// then turned onto the screen like the boxes were.
 		this.frame = frameOf(ast.direction, this.layout.width, this.layout.height);
-		const lanes = this.computeFanLanes();
+		const lanes = this.fanLanes();
 		this.fanOutX = lanes.out;
 		this.fanInX = lanes.in;
 		this.screenObstacles = this.collectObstacles(this.layout, 0, 0);
@@ -500,7 +501,7 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 		candidates.push({ x: fallbackX, y: fallbackY, w: NOTE_WIDTH, h });
 
 		for (const c of candidates) {
-			if (!overlapsAny(c, occupied)) return c;
+			if (!occupied.some((o) => rectsOverlap(c, o))) return c;
 		}
 		// Last resort — use the final fallback even if it overlaps, so the
 		// note still renders somewhere.
@@ -513,7 +514,7 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 	 * alongside same-scope edges — without this, a target with both
 	 * in-scope and cross-scope inbound arrows would collide their entry X's
 	 * at the target's center. */
-	private computeFanLanes(): {
+	private fanLanes(): {
 		out: Map<ClassRelationship, number>;
 		in: Map<ClassRelationship, number>;
 	} {
@@ -1363,9 +1364,10 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 		// Each channel enters the target at its own point, so two back
 		// edges into one box do not land their arrowheads together.
 		const count = this.channelCount.get(scope) ?? 1;
-		const entryY = Math.max(
+		const entryY = clamp(
+			to.cy + (k - (count - 1) / 2) * 8,
 			to.y + 8,
-			Math.min(to.cy + (k - (count - 1) / 2) * 8, to.y + to.node.height - 8),
+			to.y + to.node.height - 8,
 		);
 		const toRight = { x: to.x + to.node.width, y: entryY };
 		if (this.blockers({ x: channelX, y: entryY }, toRight, r).length === 0) {
@@ -1467,7 +1469,7 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 				}
 			}
 			const preferredJogY = ey - 28;
-			const jogY = Math.max(minJogY, Math.min(maxJogY, preferredJogY));
+			const jogY = clamp(preferredJogY, minJogY, maxJogY);
 			const route = (x: number, y: number) =>
 				this.routeAround(lPath(sx, sy, x, ey, y), r, y);
 			let path = route(ex, jogY);
@@ -2473,20 +2475,6 @@ function rangesOverlap(
 	return a0 < b1 && b0 < a1;
 }
 
-function overlapsAny(rect: Rect, others: ReadonlyArray<Rect>): boolean {
-	for (const o of others) {
-		if (
-			rect.x < o.x + o.w &&
-			rect.x + rect.w > o.x &&
-			rect.y < o.y + o.h &&
-			rect.y + rect.h > o.y
-		) {
-			return true;
-		}
-	}
-	return false;
-}
-
 /** Nearest-edge connection points between two non-overlapping rects. The
  * returned `start`/`end` sit on the rect borders, picked along the axis
  * with the largest separation so the connecting line is mostly straight. */
@@ -2528,8 +2516,4 @@ function nearestEdges(
 		start: { x: clamp(bCx, a.x, aRight), y: a.y },
 		end: { x: clamp(aCx, b.x, bRight), y: bBottom },
 	};
-}
-
-function clamp(v: number, lo: number, hi: number): number {
-	return Math.max(lo, Math.min(hi, v));
 }

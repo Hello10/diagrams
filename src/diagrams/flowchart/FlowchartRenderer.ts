@@ -15,12 +15,13 @@ import {
 	insertVirtualNodes,
 	reorderRanksByMedian,
 } from "../../layout.ts";
+import { clamp } from "../../numbers.ts";
 import {
 	type Frame,
 	frameOf,
 	isHorizontal,
+	labelAlong,
 	mapPath,
-	pathVertices,
 } from "../../orientation.ts";
 import {
 	buildContainmentMap,
@@ -208,50 +209,6 @@ const BRACKET_LITERALS = new Map<FlowShape, [string, string]>(
 		]),
 	),
 );
-
-/** Where an edge's label goes when the diagram flows sideways: above the
- * longest level stretch of the edge if it fits there, otherwise beside its
- * longest upright stretch. */
-function labelAlong(
-	d: string,
-	text: string,
-): { x: number; y: number; text: string; anchor: "start" | "middle" } {
-	const points = pathVertices(d);
-	const width = estimateTextWidth(text, FONT_SIZE_LABEL);
-	let level: { x: number; y: number; length: number } | undefined;
-	let upright: { x: number; y: number; length: number } | undefined;
-	for (let i = 1; i < points.length; i++) {
-		const a = points[i - 1] as { x: number; y: number };
-		const b = points[i] as { x: number; y: number };
-		const dx = Math.abs(b.x - a.x);
-		const dy = Math.abs(b.y - a.y);
-		if (dy < 0.5 && dx > (level?.length ?? 0)) {
-			level = { x: (a.x + b.x) / 2, y: a.y, length: dx };
-		}
-		if (dx < 0.5 && dy > (upright?.length ?? 0)) {
-			upright = { x: a.x, y: (a.y + b.y) / 2, length: dy };
-		}
-	}
-	if (level && (level.length >= width + 8 || !upright)) {
-		return { x: level.x, y: level.y - 5, text, anchor: "middle" };
-	}
-	if (upright) {
-		return {
-			x: upright.x + EDGE_LABEL_OFFSET,
-			y: upright.y + 4,
-			text,
-			anchor: "start",
-		};
-	}
-	const first = points[0] ?? { x: 0, y: 0 };
-	const last = points[points.length - 1] ?? first;
-	return {
-		x: (first.x + last.x) / 2,
-		y: (first.y + last.y) / 2 - 5,
-		text,
-		anchor: "middle",
-	};
-}
 
 /** One element of a cross-scope edge, drawn in a frame's flow space, as it
  * goes on the screen: its line turned with the frame, and its label put
@@ -1461,7 +1418,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		// enclosing compound — rather than at the target's X, which may pass
 		// through nodes that sit above the target.
 		const preferredJogY = ey - 28;
-		const jogY = Math.max(minJogY, Math.min(maxJogY, preferredJogY));
+		const jogY = clamp(preferredJogY, minJogY, maxJogY);
 
 		if (Math.abs(sx - ex) < 1) {
 			out.push(
@@ -1764,7 +1721,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 	): { x: number; y: number } {
 		const ry = CYLINDER_CAP_RY;
 		const halfW = w / 2;
-		const dx = Math.max(-halfW, Math.min(halfW, desiredX - cx));
+		const dx = clamp(desiredX - cx, -halfW, halfW);
 		const t = Math.abs(dx) / halfW;
 		// Bezier control points at ±ry*0.55 produce a peak 0.1625*ry past the
 		// bbox edge — total ellipse depth from the shoulder is therefore
@@ -1790,7 +1747,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 	): { x: number; y: number } {
 		const halfW = w / 2;
 		const halfH = h / 2;
-		const dx = Math.max(-halfW, Math.min(halfW, desiredX - cx));
+		const dx = clamp(desiredX - cx, -halfW, halfW);
 		const t = Math.abs(dx) / halfW; // 0 at center point, 1 at side point
 		const cy = topY + halfH;
 		const peakY = side === "top" ? topY : topY + h;
