@@ -7,7 +7,6 @@ export {
 	toPlaintext,
 } from "./api.ts";
 export { Diagram } from "./Diagram.ts";
-export { DiagramParser } from "./DiagramParser.ts";
 export { DiagramRenderer } from "./DiagramRenderer.ts";
 export { SourceParser } from "./SourceParser.ts";
 export type { ClassDiagramAST } from "./diagrams/class/classTypes.ts";
@@ -49,6 +48,4 @@ export type {
 	DiagramAST,
 	ParseError,
 	ParseResult,
-	Token,
-	TokenType,
 } from "./types.ts";

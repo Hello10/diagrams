@@ -80,14 +80,14 @@ export class StateParser extends SourceParser<StateDiagramAST> {
 
 		const ast: StateDiagramAST = {
 			type: "stateDiagram",
+			direction: this.direction ?? "TB",
 			states: this.states,
 			transitions: this.transitions,
 			notes: this.notes,
+			classDefs: this.classDefs,
 		};
 		if (this.accTitle) ast.accTitle = this.accTitle;
 		if (this.accDescr) ast.accDescr = this.accDescr;
-		if (this.direction) ast.direction = this.direction;
-		if (Object.keys(this.classDefs).length > 0) ast.classDefs = this.classDefs;
 		return ast;
 	}
 

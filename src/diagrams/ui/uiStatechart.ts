@@ -40,6 +40,8 @@ export function statechartAst(
 ): StateDiagramAST {
 	return {
 		type: "stateDiagram",
+		direction: "TB",
+		classDefs: {},
 		states: component.modes.map((m) => ({ id: m.name, kind: "state" })),
 		// Transitions between the same pair, in the same direction, draw as
 		// one edge with the labels joined.

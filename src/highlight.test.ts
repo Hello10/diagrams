@@ -9,7 +9,6 @@ import {
 	getRegisteredDiagrams,
 	registerDiagram,
 } from "./registry.ts";
-import { tokenize } from "./tokenizer.ts";
 
 const examples = resolve(
 	dirname(fileURLToPath(import.meta.url)),
@@ -53,29 +52,6 @@ function expectWellFormed(source: string) {
 		previous = s.to;
 	}
 }
-
-describe("token end positions", () => {
-	const ends = (source: string, type: string) =>
-		tokenize(source)
-			.filter((t) => t.type === type)
-			.map((t) => source.slice(t.col - 1, t.endCol - 1));
-
-	test("each token's range is its source text, not its stripped value", () => {
-		expect(ends('Text "hi there"', "string")).toEqual(['"hi there"']);
-		expect(ends('Text "unclosed', "string")).toEqual(['"unclosed']);
-		expect(ends("%% a note  ", "comment")).toEqual(["%% a note"]);
-		expect(ends("%%{theme ink=#fff}%%", "directive")).toEqual([
-			"%%{theme ink=#fff}%%",
-		]);
-		expect(ends('a placeholder="x y" b=c', "attribute")).toEqual([
-			'placeholder="x y"',
-			"b=c",
-		]);
-		expect(ends("Input #query", "hash")).toEqual(["#query"]);
-		expect(ends("in ~band.error", "tilde")).toEqual(["~band.error"]);
-		expect(ends("A -->|yes| B", "labeled-arrow")).toEqual(["-->|yes|"]);
-	});
-});
 
 describe("highlight", () => {
 	test("ui: keywords, names, sigils, flags, and data", () => {
@@ -276,16 +252,19 @@ describe("highlight", () => {
 		for (const name of NAMES) {
 			const src = read(name);
 			expectWellFormed(src);
-			// No word that means something is left unclassified, apart from
-			// punctuation the grammars read structurally.
+			// No word is left unclassified: every run of word characters
+			// lies inside some span.
 			const covered = highlight(src);
-			for (const t of tokenize(src)) {
-				if (t.type !== "identifier" || /^[{}:;,-]$/.test(t.value)) continue;
-				const hit = covered.some(
-					(s) => s.line === t.line && s.col <= t.col && s.endCol >= t.endCol,
-				);
-				expect(hit, `${name} L${t.line}:${t.col} ${t.value}`).toBe(true);
-			}
+			src.split("\n").forEach((text, index) => {
+				for (const m of text.matchAll(/[A-Za-z_$][\w$]*/g)) {
+					const col = m.index + 1;
+					const endCol = col + m[0].length;
+					const hit = covered.some(
+						(s) => s.line === index + 1 && s.col <= col && s.endCol >= endCol,
+					);
+					expect(hit, `${name} L${index + 1}:${col} ${m[0]}`).toBe(true);
+				}
+			});
 		}
 	});
 

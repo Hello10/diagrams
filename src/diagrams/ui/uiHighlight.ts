@@ -1,7 +1,7 @@
 import type { HighlightRange } from "../../highlight.ts";
-import { isWord, mark, metaLine, statements } from "../../tokenHighlight.ts";
-import type { Token } from "../../types.ts";
 import { KEYWORDS } from "./UiParser.ts";
+import { isWord, mark, metaLine, statements } from "./uiTokenHighlight.ts";
+import type { Token } from "./uiTokens.ts";
 import { UI_IO_MODES } from "./uiTypes.ts";
 
 const PUNCTUATION = new Set(["{", "}", ";", ":", ","]);

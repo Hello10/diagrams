@@ -1,16 +1,11 @@
-import type {
-	DiagramAST,
-	ParseError,
-	ParseResult,
-	Token,
-	TokenType,
-} from "./types.ts";
+import type { DiagramAST, ParseError, ParseResult } from "../../types.ts";
+import type { Token, TokenType } from "./uiTokens.ts";
 
 /**
- * Base class for all diagram parsers.
- * Subclasses implement a recursive descent parser over the token stream.
+ * Base for the ui diagram's parser: a recursive descent over the token
+ * stream of `uiTokenizer.ts`.
  */
-export abstract class DiagramParser<AST extends DiagramAST> {
+export abstract class UiTokenParser<AST extends DiagramAST> {
 	protected tokens: Token[];
 	protected pos: number;
 	protected errors: ParseError[];

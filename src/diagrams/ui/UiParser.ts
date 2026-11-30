@@ -1,6 +1,7 @@
-import { DiagramParser } from "../../DiagramParser.ts";
-import type { ParseError, ParseResult, Token } from "../../types.ts";
+import type { ParseError, ParseResult } from "../../types.ts";
 import { getUiLibraryAdapter } from "./uiAdapters.ts";
+import { UiTokenParser } from "./UiTokenParser.ts";
+import type { Token } from "./uiTokens.ts";
 import {
 	UI_DATA_ATTRIBUTES,
 	UI_IO_MODES,
@@ -84,7 +85,7 @@ type ModuleKind =
 	| { kind: "document"; ast: UiAST }
 	| { kind: "unresolved" };
 
-export class UiParser extends DiagramParser<UiAST> {
+export class UiParser extends UiTokenParser<UiAST> {
 	constructor(tokens: Token[]) {
 		super(tokens, { semicolons: true });
 	}

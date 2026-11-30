@@ -1,6 +1,6 @@
-import { tokenize } from "../../tokenizer.ts";
 import type { ParseError, ParseResult } from "../../types.ts";
 import { UiParser } from "./UiParser.ts";
+import { tokenize } from "./uiTokenizer.ts";
 import type { UiAppAST, UiAST } from "./uiTypes.ts";
 
 /**

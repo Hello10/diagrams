@@ -1,11 +1,11 @@
 import { Diagram } from "../../Diagram.ts";
 import type { HighlightRange } from "../../highlight.ts";
-import { tokenHighlight } from "../../tokenHighlight.ts";
-import { tokenize } from "../../tokenizer.ts";
 import type { ParseResult } from "../../types.ts";
 import { uiHighlight } from "./uiHighlight.ts";
 import { UiParser } from "./UiParser.ts";
 import { UiStoryboardRenderer } from "./UiStoryboardRenderer.ts";
+import { tokenHighlight } from "./uiTokenHighlight.ts";
+import { tokenize } from "./uiTokenizer.ts";
 import { uiToPlaintext } from "./uiToPlaintext.ts";
 import type { UiAST } from "./uiTypes.ts";
 

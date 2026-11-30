@@ -16,15 +16,15 @@ export type StateDirection = FlowAxis;
  */
 export type StateDiagramAST = DiagramAST & {
 	type: "stateDiagram";
-	/** `direction LR` at the top level; top to bottom when unset. */
-	direction?: StateDirection;
+	/** `direction LR` at the top level; top to bottom unless it says. */
+	direction: StateDirection;
 	/** The states at the top level; a composite holds its own in `children`.
 	 * `[*]` is not a state: it appears only as a transition's `from` or `to`. */
 	states: StateNode[];
 	transitions: Transition[];
 	notes: StateNote[];
 	/** `classDef name property:value,…`: the declarations of each class. */
-	classDefs?: ClassDefs;
+	classDefs: ClassDefs;
 };
 
 /** A state. Its `classes` come from `class` and `:::`, in order; its

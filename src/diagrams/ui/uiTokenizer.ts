@@ -1,4 +1,4 @@
-import type { Token, TokenType } from "./types.ts";
+import type { Token, TokenType } from "./uiTokens.ts";
 
 // Two-spaces or a tab count as one indent level.
 const INDENT_WIDTH = 2;

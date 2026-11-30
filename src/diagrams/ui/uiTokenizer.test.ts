@@ -1,4 +1,4 @@
-import { tokenize } from "./tokenizer.ts";
+import { tokenize } from "./uiTokenizer.ts";
 
 describe("tokenize", () => {
 	// ─── Basic token types ─────────────────────────────────────────────────
@@ -345,5 +345,28 @@ describe("tokenize", () => {
 		expect(values).toContain("identifier:results");
 		expect(values).toContain("identifier:hidden");
 		expect(values).toContain("identifier:}");
+	});
+});
+
+describe("token end positions", () => {
+	const ends = (source: string, type: string) =>
+		tokenize(source)
+			.filter((t) => t.type === type)
+			.map((t) => source.slice(t.col - 1, t.endCol - 1));
+
+	test("each token's range is its source text, not its stripped value", () => {
+		expect(ends('Text "hi there"', "string")).toEqual(['"hi there"']);
+		expect(ends('Text "unclosed', "string")).toEqual(['"unclosed']);
+		expect(ends("%% a note  ", "comment")).toEqual(["%% a note"]);
+		expect(ends("%%{theme ink=#fff}%%", "directive")).toEqual([
+			"%%{theme ink=#fff}%%",
+		]);
+		expect(ends('a placeholder="x y" b=c', "attribute")).toEqual([
+			'placeholder="x y"',
+			"b=c",
+		]);
+		expect(ends("Input #query", "hash")).toEqual(["#query"]);
+		expect(ends("in ~band.error", "tilde")).toEqual(["~band.error"]);
+		expect(ends("A -->|yes| B", "labeled-arrow")).toEqual(["-->|yes|"]);
 	});
 });

@@ -1,6 +1,6 @@
-import type { HighlightKind, HighlightRange } from "./highlight.ts";
-import { tokenize } from "./tokenizer.ts";
-import type { Token } from "./types.ts";
+import type { HighlightKind, HighlightRange } from "../../highlight.ts";
+import { tokenize } from "./uiTokenizer.ts";
+import type { Token } from "./uiTokens.ts";
 
 /**
  * Highlighting for a diagram that reads its source through the tokenizer:

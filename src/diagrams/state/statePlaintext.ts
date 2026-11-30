@@ -31,7 +31,7 @@ export function statePlaintext(ast: StateDiagramAST): string {
 		lines.push("---", `title: ${quoted ? `"${ast.title}"` : ast.title}`, "---");
 	}
 	lines.push("stateDiagram-v2");
-	if (ast.direction) lines.push(`  direction ${ast.direction}`);
+	if (ast.direction !== "TB") lines.push(`  direction ${ast.direction}`);
 	if (ast.accTitle) lines.push(`  accTitle: ${ast.accTitle}`);
 	if (ast.accDescr) {
 		if (ast.accDescr.includes("\n")) {
@@ -42,7 +42,7 @@ export function statePlaintext(ast: StateDiagramAST): string {
 			lines.push(`  accDescr: ${ast.accDescr}`);
 		}
 	}
-	for (const [name, styles] of Object.entries(ast.classDefs ?? {})) {
+	for (const [name, styles] of Object.entries(ast.classDefs)) {
 		lines.push(`  classDef ${name} ${styleList(styles)}`);
 	}
 

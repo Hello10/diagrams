@@ -361,7 +361,7 @@ describe("state ids", () => {
 		const ast = body("  direction --> x\n  direction : heading");
 		expect(placed(ast.states)).toEqual(["direction", "x"]);
 		expect(find(ast, "direction")?.label).toBe("heading");
-		expect(ast.direction).toBeUndefined();
+		expect(ast.direction).toBe("TB");
 	});
 
 	test("state, note, class, and style open statements, as in Mermaid", () => {
@@ -772,7 +772,7 @@ describe("styling", () => {
   classDef __proto__ fill:green
   [*] --> constructor
   class constructor constructor`);
-		expect(Object.keys(ast.classDefs ?? {})).toEqual([
+		expect(Object.keys(ast.classDefs)).toEqual([
 			"default",
 			"constructor",
 			"__proto__",
