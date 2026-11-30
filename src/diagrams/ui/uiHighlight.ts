@@ -1,25 +1,17 @@
 import type { HighlightRange } from "../../highlight.ts";
 import { KEYWORDS } from "./UiParser.ts";
-import { isWord, mark, metaLine, statements } from "./uiTokenHighlight.ts";
+import { isWord, mark, statements } from "./uiTokenHighlight.ts";
 import type { Token } from "./uiTokens.ts";
 import { UI_IO_MODES } from "./uiTypes.ts";
 
-const PUNCTUATION = new Set(["{", "}", ";", ":", ","]);
+const PUNCTUATION = new Set(["{", "}", ";", ","]);
 const IO_MODES = new Set<string>(UI_IO_MODES);
 
-export function uiHighlight(
-	tokens: Token[],
-	lines: string[],
-): HighlightRange[] {
+export function uiHighlight(tokens: Token[]): HighlightRange[] {
 	const out: HighlightRange[] = [];
 	for (const statement of statements(tokens)) {
 		const first = statement[0];
 		if (!first) continue;
-		const meta = metaLine(statement, lines);
-		if (meta) {
-			out.push(...meta);
-			continue;
-		}
 		for (const [i, t] of statement.entries()) {
 			out.push(...classify(t, statement, i, first));
 		}

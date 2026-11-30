@@ -19,9 +19,13 @@ export function uiToPlaintext(ast: UiAST): string {
 		const pairs = Object.entries(ast.theme).map(([k, v]) => `${k}=${v}`);
 		lines.push(`  %%{theme ${pairs.join(" ")}}%%`);
 	}
-	if (ast.title) lines.push(`  title ${ast.title}`);
-	if (ast.accTitle) lines.push(`  accTitle ${ast.accTitle}`);
-	if (ast.accDescr) lines.push(`  accDescr ${ast.accDescr}`);
+	// The text is the rest of the line. One that starts with `:` is written
+	// after the optional colon, so that colon is not read as its own.
+	const textLine = (keyword: string, text: string) =>
+		`  ${keyword}${text.startsWith(":") ? ":" : ""} ${text}`;
+	if (ast.title) lines.push(textLine("title", ast.title));
+	if (ast.accTitle) lines.push(textLine("accTitle", ast.accTitle));
+	if (ast.accDescr) lines.push(textLine("accDescr", ast.accDescr));
 	for (const use of ast.uses) {
 		lines.push(
 			use.kind === "namespace"

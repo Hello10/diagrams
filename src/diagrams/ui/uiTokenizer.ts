@@ -3,28 +3,36 @@ import type { Token, TokenType } from "./uiTokens.ts";
 // Two-spaces or a tab count as one indent level.
 const INDENT_WIDTH = 2;
 
+/** `=>` is the ui arrow. Any other run of dashes or equals signs that ends
+ * in `>`, and two or more dashes, is an arrow as well (`-->`, `->`, `==>`,
+ * `--`): not the language's, but one token, so where the parser wants `=>`
+ * it can say which arrow it got. A lone `-` is punctuation. */
+const ARROW = /[-=]+>|--+/y;
+
+/** A line that is `title`, `accTitle`, or `accDescr`, then text: the
+ * keyword, an optional `:`, and the rest of the line as it is written. */
+const TEXT_LINE = /^(title|accTitle|accDescr)(?![\w$.=])\s*:?\s*(.*)$/s;
+
 type LexState = {
-	source: string;
-	lines: string[];
 	tokens: Token[];
 	currentIndent: number;
 };
 
 /**
- * Tokenize a plaintext diagram source string into a flat Token[].
+ * Tokenize a ui document into a flat Token[].
  *
- * The tokenizer operates at the syntax level only — it recognises strings,
- * attributes, arrows, hooks, brackets, comments, and directives. Semantic
- * keyword classification is left to each diagram type's parser.
+ * The tokenizer works at the lexical level only: words, strings,
+ * attributes, the arrow, the sigils, argument lists, comments,
+ * directives, and the text of a title line. It knows the three words
+ * whose line is text and no other keyword: which word is one, and what a
+ * statement is, are `UiParser`'s to say. Every character of a line is
+ * whitespace or part of a token, but for the colon a text line may have
+ * after its keyword: one the language has no use for is an `unknown`
+ * token, which the parser reports.
  */
 export function tokenize(source: string): Token[] {
-	const lines = source.split("\n");
-	const state: LexState = {
-		source,
-		lines,
-		tokens: [],
-		currentIndent: 0,
-	};
+	const lines = source.split(/\r?\n/);
+	const state: LexState = { tokens: [], currentIndent: 0 };
 
 	for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
 		const line = lines[lineIdx] ?? "";
@@ -95,6 +103,20 @@ function lexLine(state: LexState, line: string, lineNum: number): void {
 		return;
 	}
 
+	// Title and accessibility text: the keyword, then one text token.
+	const textLine = TEXT_LINE.exec(raw);
+	if (textLine) {
+		const keyword = textLine[1] ?? "";
+		const text = (textLine[2] ?? "").trimEnd();
+		emit(state, "identifier", keyword, lineNum, col + 1, indentLevel);
+		if (text) {
+			const end = line.trimEnd().length + 1;
+			emit(state, "text", text, lineNum, end - text.length, indentLevel, end);
+		}
+		emit(state, "newline", "", lineNum, line.length + 1, indentLevel);
+		return;
+	}
+
 	// Tokenize the content of the line
 	lexContent(state, raw, lineNum, col, indentLevel);
 	emit(state, "newline", "", lineNum, line.length + 1, indentLevel);
@@ -118,72 +140,11 @@ function lexContent(
 
 		const col = colOffset + pos + 1; // 1-indexed
 
-		// All arrow variants the parsers care about. Order matters: longer
-		// prefixes must come first so the longest-match wins (e.g. `-->>` is
-		// tried before `-->`). The tokenizer doesn't know which diagram it's
-		// scanning — every parser gets the same `arrow` tokens and interprets
-		// them in context. Grouped by the diagram type that originated each
-		// entry so the table stays readable as more land.
-		const ARROWS = [
-			// Sequence + state: standard message / transition arrows.
-			"-.->",
-			"-->>",
-			"-->",
-			"->>",
-			"->",
-			"--x",
-			"-x",
-			"--)",
-			"-)",
-			// Flowchart: thick + dotted-line + plain-line variants.
-			"==>",
-			// UI: `=>` joins an event or a condition to what follows.
-			"=>",
-			"-.-",
-			"---",
-			// Class diagram relationships (longer prefixes first; `--` and
-			// `..` are last so the longer dashed-arrow forms win).
-			"<|--",
-			"--|>",
-			"<|..",
-			"..|>",
-			"*--",
-			"--*",
-			"o--",
-			"--o",
-			"<..",
-			"..>",
-			"<--",
-			"--",
-			"..",
-		] as const;
-		let matchedArrow: string | undefined;
-		for (const a of ARROWS) {
-			if (raw.startsWith(a, pos)) {
-				matchedArrow = a;
-				break;
-			}
-		}
-		if (matchedArrow) {
-			const afterArrow = pos + matchedArrow.length;
-			// Labeled arrow: arrow followed by |label|
-			if (raw[afterArrow] === "|") {
-				const closeBar = raw.indexOf("|", afterArrow + 1);
-				if (closeBar !== -1) {
-					emit(
-						state,
-						"labeled-arrow",
-						raw.slice(pos, closeBar + 1),
-						lineNum,
-						col,
-						indentLevel,
-					);
-					pos = closeBar + 1;
-					continue;
-				}
-			}
-			emit(state, "arrow", matchedArrow, lineNum, col, indentLevel);
-			pos += matchedArrow.length;
+		ARROW.lastIndex = pos;
+		const arrow = ARROW.exec(raw)?.[0];
+		if (arrow) {
+			emit(state, "arrow", arrow, lineNum, col, indentLevel);
+			pos += arrow.length;
 			continue;
 		}
 
@@ -217,65 +178,8 @@ function lexContent(
 			continue;
 		}
 
-		// Flowchart compound shape literals — checked before single-char
-		// bracket / paren / brace handlers. The bracket token's value carries
-		// the full literal (e.g. "([Incoming])") so the parser can decode
-		// shape kind from the opener.
-		const shape = matchShapeLiteral(raw, pos);
-		if (shape) {
-			emit(state, "bracket", shape.literal, lineNum, col, indentLevel);
-			pos += shape.literal.length;
-			continue;
-		}
-
-		// Bracket: [...]
-		if (raw[pos] === "[") {
-			const closeBracket = raw.indexOf("]", pos + 1);
-			if (closeBracket !== -1) {
-				emit(
-					state,
-					"bracket",
-					raw.slice(pos, closeBracket + 1),
-					lineNum,
-					col,
-					indentLevel,
-				);
-				pos = closeBracket + 1;
-			} else {
-				// Unclosed bracket — consume to end of line
-				emit(state, "bracket", raw.slice(pos), lineNum, col, indentLevel);
-				pos = raw.length;
-			}
-			continue;
-		}
-
-		// Brace shape literal: `{label}` only when immediately adjacent to the
-		// previous identifier (no space gap, prior char is identifier-like).
-		// A space-separated `{` is treated as a block opener and falls through
-		// to the punctuation branch — this preserves `state Foo {` block syntax.
-		// `@{...}` is reserved for the Mermaid v11 flowchart shape decorator
-		// and is handled by interior token parsing, not as a shape literal.
-		if (raw[pos] === "{" && pos > 0 && isIdentChar(raw[pos - 1] ?? "")) {
-			// Double-brace `{{...}}` is already handled by matchShapeLiteral;
-			// here we capture single-brace `{...}` diamond shapes.
-			const closeBrace = raw.indexOf("}", pos + 1);
-			if (closeBrace !== -1) {
-				emit(
-					state,
-					"bracket",
-					raw.slice(pos, closeBrace + 1),
-					lineNum,
-					col,
-					indentLevel,
-				);
-				pos = closeBrace + 1;
-				continue;
-			}
-		}
-
-		// Round shape `(label)` — only when directly attached to a preceding
-		// identifier character. The double-paren `((...))` circle shape is
-		// already caught by matchShapeLiteral above.
+		// A list in parens, directly after a name: parameters, arguments, or
+		// the one value of a mode or an event. `Card(band)`, `@playing(picked)`.
 		if (raw[pos] === "(" && pos > 0 && isIdentChar(raw[pos - 1] ?? "")) {
 			const closeParen = raw.indexOf(")", pos + 1);
 			if (closeParen !== -1) {
@@ -292,9 +196,8 @@ function lexContent(
 			}
 		}
 
-		// Handle: #id — an instance handle in the UI diagram. `#` followed by
-		// anything else falls through (class-diagram members read `#` from the
-		// source line, not from tokens).
+		// Handle: #id, an instance in a tree, with dotted segments
+		// (`#qty.value`).
 		if (raw[pos] === "#" && isIdentStart(raw[pos + 1] ?? "")) {
 			const start = pos;
 			pos++;
@@ -311,8 +214,7 @@ function lexContent(
 			continue;
 		}
 
-		// Io operation: ~name, with dotted segments (`~signIn.error`) — the UI
-		// diagram's operation sigil.
+		// Io operation: ~name, with dotted segments (`~signIn.error`).
 		if (raw[pos] === "~" && isIdentStart(raw[pos + 1] ?? "")) {
 			const start = pos;
 			pos++;
@@ -329,9 +231,8 @@ function lexContent(
 			continue;
 		}
 
-		// Hook: @identifier, or module path-like identifier: @scope/pkg.
-		// `@` must be followed by an identifier-start char; sequences like
-		// `@{shape: rect}` (flowchart shape decorator) fall through.
+		// Mode: @name. A module path written bare, `@scope/pkg`, has a `/` in it
+		// and is an identifier. An `@` with no name after it is not a token.
 		if (raw[pos] === "@" && isIdentStart(raw[pos + 1] ?? "")) {
 			const start = pos;
 			pos++; // skip @
@@ -413,10 +314,8 @@ function lexContent(
 			continue;
 		}
 
-		// Numeric run — emit as identifier so that column positions for
-		// `consumeRestOfLine`-style slicing stay accurate (otherwise labels
-		// like `200 OK + token` lose their leading number when the parser
-		// reads from the first surviving token's column).
+		// A run of digits is a word: a number a `when` case matches, or one
+		// in a title's text.
 		if (raw[pos] !== undefined && /[0-9]/.test(raw[pos] as string)) {
 			const start = pos;
 			while (pos < raw.length && /[0-9]/.test(raw[pos] as string)) {
@@ -433,13 +332,14 @@ function lexContent(
 			continue;
 		}
 
-		// Punctuation tokens — used as structural elements
+		// Punctuation that is a token of its own. `{`, `}`, and `;` shape
+		// blocks, `,` separates the names of a `use` or an `api`, and the
+		// parser has a message for a lone `-`.
 		if (
-			raw[pos] === ":" ||
 			raw[pos] === "{" ||
 			raw[pos] === "}" ||
 			raw[pos] === ";" ||
-			raw[pos] === "&" ||
+			raw[pos] === "," ||
 			raw[pos] === "-"
 		) {
 			const punctuation = raw[pos];
@@ -457,7 +357,18 @@ function lexContent(
 			continue;
 		}
 
-		// Unknown character — skip it
+		// A character the language has no use for. A run of them is one token.
+		const last = state.tokens[state.tokens.length - 1];
+		if (
+			last?.type === "unknown" &&
+			last.line === lineNum &&
+			last.endCol === col
+		) {
+			last.value += raw[pos];
+			last.endCol++;
+		} else {
+			emit(state, "unknown", raw[pos] ?? "", lineNum, col, indentLevel);
+		}
 		pos++;
 	}
 }
@@ -480,54 +391,4 @@ function isIdentStart(ch: string): boolean {
 
 function isIdentChar(ch: string): boolean {
 	return /[a-zA-Z0-9_$.]/.test(ch);
-}
-
-/** Compound shape openers used by flowchart node syntax. The tokenizer emits
- * a single `bracket` token for the full literal and the flowchart parser
- * decodes which shape kind from the opener / closer pair. Order matters:
- * longer or more-specific openers must come before shorter ones (e.g. `(((`
- * before `((`). Each entry lists every acceptable closer — `[/` accepts both
- * `/]` for parallelogram and `\]` for trapezoid because the closer
- * disambiguates between them. Returns the full literal text for the bracket
- * token, or null if no shape matches at this position. */
-const SHAPE_OPENERS: { open: string; closes: string[] }[] = [
-	// Rectangular family: subroutine, cylinder, parallelogram, trapezoid.
-	{ open: "[[", closes: ["]]"] },
-	{ open: "[(", closes: [")]"] },
-	{ open: "[/", closes: ["/]", "\\]"] },
-	{ open: "[\\", closes: ["\\]", "/]"] },
-	// Stadium (pill).
-	{ open: "([", closes: ["])"] },
-	// Round / circle / double-circle. Triple-paren must come before "((" so
-	// the longest match wins.
-	{ open: "(((", closes: [")))"] },
-	{ open: "((", closes: ["))"] },
-	// Hexagon.
-	{ open: "{{", closes: ["}}"] },
-	// Asymmetric flag shape: `>text]` — only meaningful when adjacent to the
-	// preceding identifier, which is enforced by the bracket-emit path before
-	// this generic matcher.
-	{ open: ">", closes: ["]"] },
-];
-
-function matchShapeLiteral(
-	raw: string,
-	pos: number,
-): { literal: string } | null {
-	for (const { open, closes } of SHAPE_OPENERS) {
-		if (!raw.startsWith(open, pos)) continue;
-		let closeIdx = -1;
-		let closeLen = 0;
-		for (const close of closes) {
-			const idx = raw.indexOf(close, pos + open.length);
-			if (idx !== -1 && (closeIdx === -1 || idx < closeIdx)) {
-				closeIdx = idx;
-				closeLen = close.length;
-			}
-		}
-		if (closeIdx !== -1) {
-			return { literal: raw.slice(pos, closeIdx + closeLen) };
-		}
-	}
-	return null;
 }

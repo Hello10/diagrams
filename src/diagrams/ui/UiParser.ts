@@ -86,10 +86,6 @@ type ModuleKind =
 	| { kind: "unresolved" };
 
 export class UiParser extends UiTokenParser<UiAST> {
-	constructor(tokens: Token[]) {
-		super(tokens, { semicolons: true });
-	}
-
 	private uses: UiImport[] = [];
 	private apis: UiApi[] = [];
 	private io: UiIo[] = [];
@@ -281,16 +277,18 @@ export class UiParser extends UiTokenParser<UiAST> {
 		this.theme = theme;
 	}
 
+	/** `title Text`: the rest of the line is the text, as written. */
 	private parseMeta(field: "title" | "accTitle" | "accDescr"): void {
-		this.consumeIf("identifier", ":");
-		const parts: string[] = [];
-		while (!this.atStatementEnd()) {
-			const t = this.consume();
-			parts.push(t.type === "string" ? `"${t.value}"` : t.value);
+		const text = this.consumeIf("text");
+		if (text) this.meta[field] = text.value;
+		if (!this.atStatementEnd()) {
+			this.error(
+				`${field} is a line of its own: \`${field} Text\``,
+				this.peek(),
+			);
+			this.skipStatement();
 		}
 		this.endStatement();
-		const value = parts.join(" ").trim();
-		if (value) this.meta[field] = value;
 	}
 
 	/** `use "<module>" A, B` or `use "<module>" as X`. The module is a
@@ -327,6 +325,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 		const names: string[] = [];
 		while (!this.atStatementEnd()) {
 			const t = this.consume();
+			if (t.type === "identifier" && t.value === ",") continue;
 			if (t.type === "identifier" && isPascal(t.value)) names.push(t.value);
 			else
 				this.error(
@@ -354,6 +353,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 		const names: string[] = [];
 		while (!this.atStatementEnd()) {
 			const t = this.consume();
+			if (t.type === "identifier" && t.value === ",") continue;
 			if (t.type === "identifier" && isLower(t.value)) names.push(t.value);
 			else if (t.type === "tilde")
 				this.error(
