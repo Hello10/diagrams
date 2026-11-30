@@ -83,15 +83,17 @@ describe("routeEdges", () => {
 		expect(r.bounds.x1).toBeLessThan(0);
 	});
 
-	it("draws a same-column pair as two arcs bowing apart", () => {
+	it("draws a same-column pair as two arcs bowing apart, clockwise", () => {
 		const r = routeEdges(place(box("a", 0, 0), box("b", 0, 100)), [
 			edge("1", "a", "b", { label: "start" }),
 			edge("2", "b", "a", { isBack: true, label: "stop" }),
 		]);
 		expect(r.edges.every((e) => e.kind === "twin")).toBe(true);
+		// Down on the right, back up on the left; each label on its arc's
+		// outer side.
 		const [down, up] = r.edges;
-		expect(down?.label?.anchor).toBe("end");
-		expect(up?.label?.anchor).toBe("start");
+		expect(down?.label?.anchor).toBe("start");
+		expect(up?.label?.anchor).toBe("end");
 	});
 
 	it("treats a diagonal pair as a forward edge and a back edge", () => {

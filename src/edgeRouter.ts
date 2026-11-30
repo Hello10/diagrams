@@ -9,7 +9,8 @@ import { estimateTextWidth } from "./svg.ts";
  * dashes, arrowheads) and emit the geometry this returns.
  *
  * Routing, by edge kind:
- *   straight  source bottom to target top in one column
+ *   straight  source bottom to target top in one line, wherever the two
+ *             boxes overlap and nothing stands between them
  *   jog       down, across in the rank gap, down; every segment in a gap
  *             gets its own jog line so horizontals never overlap
  *   chain     the same through the virtual nodes of a multi-rank edge
@@ -92,6 +93,12 @@ const JOG_STEP = 12;
 const CHANNEL_STEP = 14;
 const SELF_BULGE = 16;
 const MIN_FAN_WIDTH = 48;
+/** A straight drop keeps this far inside both boxes' corners… */
+const STRAIGHT_INSET = 10;
+/** …this far from any box it passes… */
+const STRAIGHT_CLEARANCE = 8;
+/** …and this far from the other edges on the same side of either box. */
+const STRAIGHT_GAP = 12;
 
 type Pt = { x: number; y: number };
 
@@ -181,6 +188,72 @@ export function routeEdges(
 		minGap: 24,
 	});
 
+	// Straight where it fits. A forward edge whose two boxes overlap
+	// horizontally, with nothing between them at that x, drops in one line
+	// rather than leaving on its fan lane and jogging to the target. An edge
+	// spanning several ranks drops past its waypoints the same way.
+	const boxes = [...placements.values()].filter((p) => !p.virtual);
+	const straight = new Map<RouteEdge, number>();
+	const laned = [...forward, ...twinsDown];
+	const exitAt = (e: RouteEdge) =>
+		straight.get(e) ?? exitLanes.get(e) ?? placements.get(e.from)?.cx ?? 0;
+	const entryAt = (e: RouteEdge) =>
+		straight.get(e) ?? entryLanes.get(e) ?? placements.get(e.to)?.cx ?? 0;
+	// A side with more edges than it has room for gets no lanes: its edges
+	// all meet at the centre, and a straight drop has to meet there too.
+	const sharing = (side: "from" | "to", id: string) =>
+		laned.filter((o) => o[side] === id).length > 1;
+	for (const e of forward) {
+		const from = placements.get(e.from);
+		const to = placements.get(e.to);
+		if (!from || !to || from.virtual || to.virtual) continue;
+		if (Math.abs(exitAt(e) - entryAt(e)) < 1) continue;
+		const exitPinned = sharing("from", e.from) && !exitLanes.has(e);
+		const entryPinned = sharing("to", e.to) && !entryLanes.has(e);
+		if (exitPinned && entryPinned) continue;
+		const inset = (p: RoutePlacement) => Math.min(STRAIGHT_INSET, p.width / 4);
+		const lo = Math.max(from.x + inset(from), to.x + inset(to));
+		const hi = Math.min(
+			from.x + from.width - inset(from),
+			to.x + to.width - inset(to),
+		);
+		if (lo > hi) continue;
+		const top = from.y + from.height;
+		const bottom = to.y;
+		const blocked = (x: number) =>
+			boxes.some(
+				(p) =>
+					p.id !== from.id &&
+					p.id !== to.id &&
+					x > p.x - STRAIGHT_CLEARANCE &&
+					x < p.x + p.width + STRAIGHT_CLEARANCE &&
+					p.y < bottom &&
+					p.y + p.height > top,
+			);
+		const crowded = (x: number) =>
+			laned.some(
+				(o) =>
+					o !== e &&
+					((!exitPinned &&
+						o.from === e.from &&
+						Math.abs(exitAt(o) - x) < STRAIGHT_GAP) ||
+						(!entryPinned &&
+							o.to === e.to &&
+							Math.abs(entryAt(o) - x) < STRAIGHT_GAP)),
+			);
+		const wanted = entryPinned
+			? [to.cx]
+			: exitPinned
+				? [from.cx]
+				: [entryAt(e), exitAt(e), (lo + hi) / 2].map((c) =>
+						Math.max(lo, Math.min(hi, c)),
+					);
+		const x = wanted.find(
+			(c) => c >= lo && c <= hi && !blocked(c) && !crowded(c),
+		);
+		if (x !== undefined) straight.set(e, x);
+	}
+
 	// Rank bands, from the placements themselves: nodes sharing a centre
 	// line are a rank; the gap below rank i gets jog slots.
 	const rows = rankRows(placements);
@@ -188,10 +261,14 @@ export function routeEdges(
 	rows.forEach((row, i) => {
 		for (const id of row.ids) rankOf.set(id, i);
 	});
-	const jogs = assignJogSlots(forward, placements, rows, rankOf);
+	const jogs = assignJogSlots(
+		forward.filter((e) => !straight.has(e)),
+		placements,
+		rows,
+		rankOf,
+	);
 
 	// Back-edge channels, one per back edge, right of everything.
-	const boxes = [...placements.values()].filter((p) => !p.virtual);
 	const rightEdge = Math.max(0, ...boxes.map((p) => p.x + p.width));
 	const leftEdge = Math.min(0, ...boxes.map((p) => p.x));
 	const channelOffset = options.channelOffset ?? DEFAULTS.channelOffset;
@@ -262,8 +339,9 @@ export function routeEdges(
 			const dx = bx - ax;
 			const dy = by - ay;
 			const len = Math.hypot(dx, dy) || 1;
-			// Each arc bows to the left of its own direction of travel.
-			const side = goingDown ? 1 : -1;
+			// The pair reads as a clockwise loop: the arc going down bows to
+			// the right, the arc coming back up bows to the left.
+			const side = goingDown ? -1 : 1;
 			const nx = (-dy / len) * side;
 			const ny = (dx / len) * side;
 			const mx = (ax + bx) / 2;
@@ -392,15 +470,18 @@ export function routeEdges(
 		}
 
 		// Forward: straight, jogged, or chained through virtual nodes.
-		const chain = e.chain && e.chain.length > 2 ? e.chain : [e.from, e.to];
+		const chain =
+			e.chain && e.chain.length > 2 && !straight.has(e)
+				? e.chain
+				: [e.from, e.to];
 		const points = chain
 			.map((id) => placements.get(id))
 			.filter((p): p is RoutePlacement => p !== undefined);
 		if (points.length < 2) continue;
 		const first = points[0] as RoutePlacement;
 		const last = points[points.length - 1] as RoutePlacement;
-		const start = anchor(first, "source", exitLanes.get(e) ?? first.cx);
-		const end = anchor(last, "target", entryLanes.get(e) ?? last.cx);
+		const start = anchor(first, "source", exitAt(e));
+		const end = anchor(last, "target", entryAt(e));
 
 		const parts: string[] = [`M ${n(start.x)} ${n(start.y)}`];
 		const pts: Pt[] = [{ x: start.x, y: start.y }];
@@ -417,13 +498,23 @@ export function routeEdges(
 			} else {
 				if (kind === "straight") kind = "jog";
 				const fallback = (prevY + targetY) / 2;
-				const jogY = jogs.get(`${e.key}:${i - 1}`) ?? fallback;
+				// The two corners share the horizontal run and the drop, so
+				// the radius shrinks to fit both, and the jog line stays
+				// between the point above and the point below.
+				const cr = Math.max(
+					0,
+					Math.min(r, Math.abs(cx - prevX) / 2, (targetY - prevY) / 2),
+				);
+				const jogY = Math.max(
+					prevY + cr,
+					Math.min(targetY - cr, jogs.get(`${e.key}:${i - 1}`) ?? fallback),
+				);
 				const dir = cx > prevX ? 1 : -1;
 				parts.push(
-					`L ${n(prevX)} ${n(jogY - r)}`,
-					`Q ${n(prevX)} ${n(jogY)} ${n(prevX + dir * r)} ${n(jogY)}`,
-					`L ${n(cx - dir * r)} ${n(jogY)}`,
-					`Q ${n(cx)} ${n(jogY)} ${n(cx)} ${n(jogY + r)}`,
+					`L ${n(prevX)} ${n(jogY - cr)}`,
+					`Q ${n(prevX)} ${n(jogY)} ${n(prevX + dir * cr)} ${n(jogY)}`,
+					`L ${n(cx - dir * cr)} ${n(jogY)}`,
+					`Q ${n(cx)} ${n(jogY)} ${n(cx)} ${n(jogY + cr)}`,
 					`L ${n(cx)} ${n(targetY)}`,
 				);
 				pts.push({ x: prevX, y: jogY }, { x: cx, y: jogY });
