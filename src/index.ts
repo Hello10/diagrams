@@ -26,14 +26,22 @@ export {
 	renderUiAscii,
 	renderUiFlow,
 	renderUiStoryboard,
+	UI_STANDARD_ELEMENTS,
+	UI_STANDARD_MODULE,
 	UiDiagram,
 } from "./diagrams/ui/index.ts";
 export type {
 	UiAppAST,
+	UiAsciiRenderContext,
 	UiAST,
 	UiComponent,
+	UiElementAdapter,
+	UiElementContract,
 	UiImportedDecl,
+	UiLibraryAdapter,
 	UiNode,
+	UiRenderType,
+	UiSvgRenderContext,
 	UiTheme,
 } from "./diagrams/ui/uiTypes.ts";
 export { diagramExtensions, isDiagramPath } from "./extensions.ts";

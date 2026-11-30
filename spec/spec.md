@@ -1382,15 +1382,16 @@ These are **renderer-layer vocabulary**: what an adapter maps a project's elemen
 ### 7.3 Registration
 
 ```ts
-import { registerUiLibraryAdapter } from '@hello10/diagrams';
+import { registerUiLibraryAdapter, type UiLibraryAdapter } from '@hello10/diagrams';
 
-registerUiLibraryAdapter({
+const adapter: UiLibraryAdapter = {
   module: '@my-org/ui',
   elements: {
     PrimaryButton: { type: 'button' },
     Hero:          { renderSvg: ctx => `...` },
   },
-});
+};
+registerUiLibraryAdapter(adapter);
 ```
 
 ### 7.4 The standard library
@@ -1430,11 +1431,14 @@ parseUiApp, renderUiApp
 registerUiLibraryAdapter
 clearUiLibraryAdapters
 getUiLibraryAdapter
+UI_STANDARD_MODULE, UI_STANDARD_ELEMENTS
 
 // Types
 BaseElementNode, DiagramAST, ParseError, ParseResult
 HighlightKind, HighlightRange, HighlightSpan
 UiAST, UiAppAST, UiComponent, UiImportedDecl, UiNode, UiTheme
+UiLibraryAdapter, UiElementAdapter, UiRenderType, UiElementContract
+UiSvgRenderContext, UiAsciiRenderContext
 FlowchartAST, StateDiagramAST, SequenceDiagramAST, ClassDiagramAST
 ```
 
