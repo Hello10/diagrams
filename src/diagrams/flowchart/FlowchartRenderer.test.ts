@@ -1,0 +1,210 @@
+/**
+ * flowchart/FlowchartRenderer.test.ts
+ *
+ * What the Mermaid 12 flowchart syntax draws: assertions on the SVG, through
+ * the public `parse` and `render`.
+ */
+
+import { parse, render, toPlaintext } from "../../api.ts";
+import { assertOk } from "../../testUtils.ts";
+import type { FlowchartAST } from "./flowchartTypes.ts";
+
+function draw(body: string): string {
+	return render(assertOk(parse(`flowchart TD\n${body}`)));
+}
+
+function count(svg: string, needle: string): number {
+	return svg.split(needle).length - 1;
+}
+
+describe("link ends", () => {
+	test("a plain arrow keeps the shared arrowhead", () => {
+		const svg = draw("  A --> B");
+		expect(svg).toContain('marker-end="url(#flow-arr)"');
+		expect(svg).not.toContain("marker-start");
+	});
+
+	test("circle, cross, and two-way ends each get a marker", () => {
+		const svg = draw("  A --o B\n  B --x C\n  C <--> D");
+		expect(svg).toContain('marker-end="url(#flow-circle-end-333)"');
+		expect(svg).toContain('marker-end="url(#flow-cross-end-333)"');
+		expect(svg).toContain('marker-start="url(#flow-arrow-start-333)"');
+		expect(svg).toContain('<marker id="flow-circle-end-333"');
+		expect(svg).toContain('<marker id="flow-arrow-start-333"');
+	});
+
+	test("open links have no arrowhead", () => {
+		const svg = draw("  A --- B\n  B === C\n  C -.- D");
+		expect(svg).not.toContain("marker-end");
+		expect(svg).toContain('stroke-dasharray="2,3"');
+	});
+
+	test("an invisible link draws nothing but still ranks its nodes", () => {
+		const svg = draw("  A ~~~ B");
+		expect(svg).not.toContain('fill="none" stroke=');
+		const ys = [...svg.matchAll(/<rect x="[^"]*" y="([^"]*)"/g)].map((m) =>
+			Number(m[1]),
+		);
+		expect(ys).toHaveLength(2);
+		expect(ys[1]).toBeGreaterThan(ys[0] as number);
+	});
+
+	test("a longer link pushes its target further down", () => {
+		const y = (svg: string) =>
+			Number(/<text x="[^"]*" y="([^"]*)"[^>]*>B</.exec(svg)?.[1]);
+		expect(y(draw("  A ----> B"))).toBeGreaterThan(y(draw("  A --> B")));
+	});
+});
+
+describe("labels", () => {
+	test("a line break gives the label a line each", () => {
+		const svg = draw('  A["one<br/>two"]');
+		expect(count(svg, "<tspan x=")).toBe(2);
+		expect(svg).toContain(">one</tspan>");
+		expect(svg).not.toContain("&lt;br");
+	});
+
+	test("markdown bold and italic are drawn, not printed", () => {
+		const svg = draw('  A["`**bold** and *slanted*`"]');
+		expect(svg).toContain('<tspan font-weight="bold">bold</tspan>');
+		expect(svg).toContain('<tspan font-style="italic">slanted</tspan>');
+		expect(svg).not.toContain("**");
+	});
+
+	test("quotes and entity codes do not show", () => {
+		const svg = draw('  A["say #quot;hi#quot;"]');
+		expect(svg).toContain(">say &quot;hi&quot;</text>");
+	});
+});
+
+describe("styling", () => {
+	test("style and classDef paint the node and its text", () => {
+		const svg = draw(
+			"  A:::hot --> B\n  style B fill:#f9f,stroke:#333,stroke-width:4px\n  classDef hot fill:#f96,color:#fff",
+		);
+		expect(svg).toContain('fill="#f9f" stroke="#333" stroke-width="4"');
+		expect(svg).toContain('fill="#f96"');
+		expect(svg).toContain('text-anchor="middle" fill="#fff">A</text>');
+	});
+
+	test("the default class paints nodes with no class of their own", () => {
+		const svg = draw("  A --> B\n  classDef default fill:#eef");
+		expect(count(svg, 'fill="#eef"')).toBe(2);
+	});
+
+	test("linkStyle colours the line and its arrowhead", () => {
+		const svg = draw("  A --> B\n  linkStyle 0 stroke:#f00,stroke-width:3px");
+		expect(svg).toContain('stroke="#f00" stroke-width="3"');
+		expect(svg).toContain('marker-end="url(#flow-arrow-end-f00)"');
+	});
+
+	test("click wraps the node in a link with a tooltip", () => {
+		const svg = draw(
+			'  A --> B\n  click A href "https://example.com" "Open it" _blank\n  click B callback',
+		);
+		expect(svg).toContain(
+			'<a href="https://example.com" target="_blank"><title>Open it</title>',
+		);
+		expect(svg).toContain('<g data-callback="callback">');
+	});
+
+	test("a script link is not written out", () => {
+		const svg = draw('  A\n  click A href "javascript:alert(1)"');
+		expect(svg).not.toContain("javascript:");
+	});
+});
+
+describe("shapes and structure", () => {
+	test("a shape with no bracket form is drawn, with its label", () => {
+		const svg = draw('  A@{ shape: docs, label: "Papers" }');
+		expect(svg).toContain(">Papers</text>");
+		expect(svg).toContain("<path");
+	});
+
+	test("a collapsed subgraph is one node, and edges end on it", () => {
+		const ast = assertOk<FlowchartAST>(
+			parse(`flowchart TD
+  Start --> one
+  subgraph one [My Group]
+    A --> B
+  end
+  one --> End
+  one@{ view: collapsed }`),
+		);
+		const svg = render(ast);
+		expect(svg).toContain(">My Group</text>");
+		expect(svg).not.toContain(">A</text>");
+		expect(count(svg, "marker-end")).toBe(2);
+	});
+
+	test("a fork is one arrow that branches, with one label", () => {
+		const forked = draw("  A -->|out| B & C");
+		const apart = draw("  A -->|out| B\n  A -->|out| C");
+		expect(count(forked, ">out</text>")).toBe(1);
+		expect(count(apart, ">out</text>")).toBe(2);
+		const starts = (svg: string) =>
+			[...svg.matchAll(/<path d="M ([\d.]+) [^"]*" fill="none"/g)].map(
+				(m) => m[1],
+			);
+		expect(new Set(starts(forked)).size).toBe(1);
+		expect(new Set(starts(apart)).size).toBe(2);
+	});
+
+	test("an animated edge marches its dashes", () => {
+		const svg = draw("  A e1@--> B\n  e1@{ animation: fast }");
+		expect(svg).toContain('stroke-dasharray="9,5"');
+		expect(svg).toContain('<animate attributeName="stroke-dashoffset"');
+	});
+});
+
+describe("around the diagram", () => {
+	test("accTitle and accDescr name the SVG and are not drawn", () => {
+		const svg = draw("  accTitle: Name\n  accDescr: What it shows\n  A --> B");
+		expect(svg).toContain(
+			'role="img"><title>Name</title><desc>What it shows</desc>',
+		);
+		expect(svg).not.toContain(">Name</text>");
+	});
+
+	test("a front-matter title is drawn", () => {
+		const svg = render(
+			assertOk(parse("---\ntitle: Shown\n---\nflowchart TD\n  A --> B")),
+		);
+		expect(svg).toContain(">Shown</text>");
+	});
+});
+
+describe("toPlaintext", () => {
+	test("what it writes parses back to the same diagram", () => {
+		const source = `flowchart LR
+  A([Start]) -- go --> B{"Is it?"}
+  B --o C@{ shape: docs, label: "Papers" }
+  C <-.-> D
+  D ====> E
+  A e1@--> F:::hot & G
+  subgraph S [Group one]
+    direction TB
+    X --> Y
+  end
+  E ~~~ S
+  e1@{ animation: fast }
+  classDef hot fill:#f96,stroke-dasharray:5\\,5
+  style B fill:#f9f
+  linkStyle 1 stroke:#f00
+  click A href "https://example.com" "Tip" _blank`;
+		const first = assertOk<FlowchartAST>(parse(source));
+		const second = assertOk<FlowchartAST>(parse(toPlaintext(first)));
+		const shape = (ast: FlowchartAST) => ({
+			nodes: [...ast.nodes].sort((a, b) => a.id.localeCompare(b.id)),
+			edges: ast.edges
+				.map(({ fork: _fork, ...edge }) => edge)
+				.sort((a, b) => `${a.from}>${a.to}`.localeCompare(`${b.from}>${b.to}`)),
+			subgraphs: ast.subgraphs,
+			classDefs: ast.classDefs,
+		});
+		expect(shape(second)).toEqual(shape(first));
+		const forked = (ast: FlowchartAST) =>
+			ast.edges.filter((e) => e.fork !== undefined).map((e) => e.to);
+		expect(forked(second)).toEqual(forked(first));
+	});
+});

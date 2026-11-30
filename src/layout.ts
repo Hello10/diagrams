@@ -35,6 +35,8 @@ export type EdgeLike = {
 	to: string;
 	isBack: boolean;
 	chain?: string[];
+	/** Ranks the edge must span at least. Default 1. */
+	minLength?: number;
 };
 
 /** Single-step edge between two adjacent ranks. Used by within-rank ordering
@@ -106,18 +108,19 @@ export function assignRanks<N extends LayoutNodeLike, E extends EdgeLike>(
 		for (const e of forwardEdges) {
 			const f = ranks.get(e.from) ?? 0;
 			const target = ranks.get(e.to) ?? 0;
-			if (f + 1 > target) {
-				ranks.set(e.to, f + 1);
+			const span = Math.max(1, e.minLength ?? 1);
+			if (f + span > target) {
+				ranks.set(e.to, f + span);
 				changed = true;
 			}
 		}
 		if (!changed) break;
 	}
 
-	const successors = new Map<string, string[]>();
+	const successors = new Map<string, Array<{ id: string; span: number }>>();
 	for (const e of forwardEdges) {
 		const list = successors.get(e.from) ?? [];
-		list.push(e.to);
+		list.push({ id: e.to, span: Math.max(1, e.minLength ?? 1) });
 		successors.set(e.from, list);
 	}
 	for (let i = 0; i < maxIter; i++) {
@@ -127,11 +130,13 @@ export function assignRanks<N extends LayoutNodeLike, E extends EdgeLike>(
 			if (succs.length === 0) continue;
 			let minSucc = Number.POSITIVE_INFINITY;
 			for (const s of succs) {
-				const r = ranks.get(s);
-				if (r !== undefined && r < minSucc) minSucc = r;
+				const r = ranks.get(s.id);
+				// The highest rank this node may take and still leave the
+				// edge its span.
+				if (r !== undefined && r - s.span < minSucc) minSucc = r - s.span;
 			}
 			if (!Number.isFinite(minSucc)) continue;
-			const maxAllowed = minSucc - 1;
+			const maxAllowed = minSucc;
 			const current = ranks.get(n.id) ?? 0;
 			if (maxAllowed > current) {
 				ranks.set(n.id, maxAllowed);

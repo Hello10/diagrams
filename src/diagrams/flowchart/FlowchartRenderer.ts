@@ -22,10 +22,13 @@ import {
 	type ScopePhantom,
 } from "../../scope.ts";
 import {
+	COLOR_COMPOUND_HEADER_FILL,
 	COLOR_EDGE,
 	COLOR_EDGE_THICK,
+	COLOR_LABEL,
 	FONT_SIZE_LABEL,
 	PADDING_OUTER,
+	STROKE_EMPHASIZED,
 } from "../../style.ts";
 import {
 	arrowMarker,
@@ -35,10 +38,29 @@ import {
 	renderTitle,
 	svgEsc,
 } from "../../svg.ts";
+import {
+	type MermaidShape,
+	renderShape,
+	shapeHidesLabel,
+	shapeLabelCenter,
+	shapeSize,
+} from "./flowchartShapes.ts";
+import { edgeLook, isStyled, shapeLook } from "./flowchartStyle.ts";
+import {
+	LABEL_LINE_HEIGHT,
+	labelLines,
+	linesHeight,
+	linesWidth,
+	plainLabel,
+	renderLines,
+	type TextLine,
+} from "./flowchartText.ts";
 import type {
+	FlowBracketShape,
 	FlowchartAST,
 	FlowEdge,
 	FlowEdgeKind,
+	FlowMarker,
 	FlowNode,
 	FlowShape,
 	FlowSubgraph,
@@ -61,6 +83,18 @@ const CYLINDER_HEIGHT = 64;
  * make the cylinder read more as a "database" shape rather than a rounded
  * rectangle. */
 const CYLINDER_ELLIPSE_RY = 10;
+
+/** Side of an image node with no size of its own, and of an icon node. */
+const IMAGE_SIZE = 60;
+const ICON_SIZE = 48;
+/** Gap between an icon or image and its label. */
+const MEDIA_LABEL_GAP = 4;
+/** Dash pattern of an animated edge, and the seconds one pattern takes to
+ * pass at each speed. */
+const ANIMATION_DASH = "9,5";
+const ANIMATION_SECONDS = { fast: 0.5, slow: 1.5 };
+/** Seconds each step of a step-by-step flow lasts. */
+const STEP_SECONDS = 1;
 
 const RANK_GAP_Y = 56;
 const NODE_GAP_X = 32;
@@ -130,6 +164,8 @@ interface InternalEdge {
 	kind: FlowEdgeKind;
 	isBack: boolean;
 	chain?: string[];
+	/** Ranks the edge asks to span. */
+	minLength?: number;
 	/** Reference back to the originating AST edge. */
 	original: FlowEdge;
 	/** Phantom edges represent cross-scope connections at their LCA scope so
@@ -146,6 +182,133 @@ interface LayoutResult {
 	routed: { edge: FlowEdge; route: RoutedEdge }[];
 	width: number;
 	height: number;
+}
+
+/** How one edge is drawn. */
+interface EdgePen {
+	/** An invisible link: it shapes the layout and draws nothing. */
+	hidden: boolean;
+	stroke: string;
+	strokeWidth: number;
+	/** Dash and other line attributes, each with a leading space. */
+	dashAttr: string;
+	markerStart: string;
+	markerEnd: string;
+	/** Recolour a rendered label when a style gives the edge a colour. */
+	label: (text: string) => string;
+}
+
+const BRACKET_LITERALS: Record<FlowBracketShape, [string, string]> = {
+	rect: ["[", "]"],
+	round: ["(", ")"],
+	stadium: ["([", "])"],
+	subroutine: ["[[", "]]"],
+	cylinder: ["[(", ")]"],
+	circle: ["((", "))"],
+	"double-circle": ["(((", ")))"],
+	diamond: ["{", "}"],
+	hexagon: ["{{", "}}"],
+	parallelogram: ["[/", "/]"],
+	"parallelogram-alt": ["[\\", "\\]"],
+	trapezoid: ["[/", "\\]"],
+	"trapezoid-alt": ["[\\", "/]"],
+	asymmetric: [">", "]"],
+	ellipse: ["(-", "-)"],
+};
+
+function isBracketShape(shape: FlowShape): shape is FlowBracketShape {
+	return shape in BRACKET_LITERALS;
+}
+
+/** A link or image address, unless it would run script. */
+function safeUrl(url: string): string {
+	return /^\s*(javascript|vbscript|data:text\/html)/i.test(url) ? "#" : url;
+}
+
+/** A node's elements inside the link, tooltip, and callback its `click`
+ * statement gives it. */
+function wrapClick(
+	click: NonNullable<FlowNode["click"]>,
+	parts: string[],
+): string {
+	const tooltip = click.tooltip
+		? `<title>${svgEsc(click.tooltip)}</title>`
+		: "";
+	const callback = click.callback
+		? ` data-callback="${svgEsc(click.callback)}"${click.callbackArgs ? ` data-callback-args="${svgEsc(click.callbackArgs)}"` : ""}`
+		: "";
+	if (click.href) {
+		const target = click.target ? ` target="${click.target}"` : "";
+		return `<a href="${svgEsc(safeUrl(click.href))}"${target}${callback}>${tooltip}${parts.join("")}</a>`;
+	}
+	return `<g${callback}>${tooltip}${parts.join("")}</g>`;
+}
+
+/** The diagram with each collapsed subgraph (`id@{ view: collapsed }`)
+ * drawn as one node: what it holds is hidden, an edge crossing its border
+ * ends on it, and an edge wholly inside it goes. A collapsed subgraph inside
+ * another folds into the outermost. */
+function collapseSubgraphs(ast: FlowchartAST): FlowchartAST {
+	if (!ast.subgraphs.some((sg) => sg.collapsed)) return ast;
+	const parent = new Map<string, string>();
+	for (const sg of ast.subgraphs) {
+		for (const child of sg.children) parent.set(child, sg.id);
+	}
+	const byId = new Map(ast.subgraphs.map((sg) => [sg.id, sg]));
+	/** The outermost collapsed subgraph at or above `id`. */
+	const fold = (id: string): string | undefined => {
+		let found: string | undefined;
+		for (let at: string | undefined = id; at; at = parent.get(at)) {
+			if (byId.get(at)?.collapsed) found = at;
+		}
+		return found;
+	};
+	const nodes: FlowNode[] = ast.nodes.filter((n) => !fold(n.id));
+	const subgraphs: FlowSubgraph[] = [];
+	for (const sg of ast.subgraphs) {
+		const into = fold(sg.id);
+		if (!into) {
+			subgraphs.push(sg);
+		} else if (into === sg.id) {
+			const node: FlowNode = { id: sg.id, label: sg.label, shape: "rect" };
+			if (sg.labelType) node.labelType = sg.labelType;
+			if (sg.classes) node.classes = sg.classes;
+			if (sg.styles) node.styles = sg.styles;
+			nodes.push(node);
+		}
+	}
+	const edges: FlowEdge[] = [];
+	for (const edge of ast.edges) {
+		const from = fold(edge.from) ?? edge.from;
+		const to = fold(edge.to) ?? edge.to;
+		if (from === to && (fold(edge.from) || fold(edge.to))) continue;
+		edges.push(
+			from === edge.from && to === edge.to ? edge : { ...edge, from, to },
+		);
+	}
+	return {
+		...ast,
+		nodes,
+		edges,
+		subgraphs: subgraphs.map((sg) => ({
+			...sg,
+			children: sg.children.filter(
+				(child) => !fold(child) || fold(child) === child,
+			),
+		})),
+	};
+}
+
+/** Label text as source: bare when it is plain words, otherwise quoted,
+ * with markdown in backticks. */
+function labelSource(label: string, markdown: boolean): string {
+	if (markdown) return `"\`${label}\`"`;
+	if (/^[\w .,!?'-]+$/.test(label) && label.trim() === label) return label;
+	const escaped = label
+		.replace(/#/g, "#35;")
+		.replace(/"/g, "#quot;")
+		.replace(/\n/g, "<br/>");
+	return `"${escaped}"`;
 }
 
 // ─── Edge rendering ──────────────────────────────────────────────────────────
@@ -185,8 +348,17 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 	protected readonly width: number;
 	protected readonly height: number;
 
-	constructor(ast: FlowchartAST) {
-		super(ast);
+	/** The diagram as written. `this.ast` is what is drawn: the same, with
+	 * each collapsed subgraph folded into one node. */
+	private readonly source: FlowchartAST;
+	/** Marker definitions used so far, by id. Filled while the body is
+	 * rendered and written out by `renderDefs`, which runs after it. */
+	private readonly markers = new Map<string, string>();
+
+	constructor(source: FlowchartAST) {
+		super(collapseSubgraphs(source));
+		this.source = source;
+		const ast = this.ast;
 		this.containing = buildContainmentMap(ast.subgraphs);
 		const partitioned = partitionEdgesByScope(
 			ast.edges,
@@ -236,8 +408,9 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 					underY - this.layout.height,
 				);
 			}
-			const labelRoom = e.label
-				? EDGE_LABEL_OFFSET + estimateTextWidth(e.label, FONT_SIZE_LABEL)
+			const text = this.edgeText(e);
+			const labelRoom = text
+				? EDGE_LABEL_OFFSET + estimateTextWidth(text, FONT_SIZE_LABEL)
 				: 0;
 			channelRoom = Math.max(channelRoom, offset + labelRoom + 4);
 		}
@@ -254,7 +427,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 	}
 
 	protected override renderDefs(): string {
-		return `${arrowMarker("flow-arr")}${arrowMarker("flow-arr-thick", COLOR_EDGE_THICK)}`;
+		return `${arrowMarker("flow-arr")}${arrowMarker("flow-arr-thick", COLOR_EDGE_THICK)}${[...this.markers.values()].join("")}`;
 	}
 
 	protected renderBody(): string {
@@ -286,62 +459,191 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 	}
 
 	toPlaintext(): string {
-		const ast = this.ast;
+		const ast = this.source;
 		const lines: string[] = [`flowchart ${ast.direction}`];
 		if (ast.title) lines.push(`  title ${ast.title}`);
 		if (ast.accTitle) lines.push(`  accTitle: ${ast.accTitle}`);
-		if (ast.accDescr) lines.push(`  accDescr: ${ast.accDescr}`);
+		if (ast.accDescr?.includes("\n")) {
+			lines.push(
+				"  accDescr {",
+				...ast.accDescr.split("\n").map((l) => `    ${l}`),
+				"  }",
+			);
+		} else if (ast.accDescr) {
+			lines.push(`  accDescr: ${ast.accDescr}`);
+		}
 
 		const memberOf = new Map<string, string>();
 		for (const sg of ast.subgraphs) {
 			for (const c of sg.children) memberOf.set(c, sg.id);
 		}
-
-		const emitted = new Set<string>();
+		const subgraphs = new Map(ast.subgraphs.map((sg) => [sg.id, sg]));
+		const nodes = new Map(ast.nodes.map((n) => [n.id, n]));
+		const emittedNodes = new Set<string>();
+		/** Edges in the order written, which is what `linkStyle` counts. */
+		const emittedEdges: FlowEdge[] = [];
 
 		const nodeDecl = (node: FlowNode): string => {
-			const label = node.label ?? node.id;
-			return `${node.id}${this.openerFor(node.shape)}${label}${this.closerFor(node.shape)}`;
+			const text = labelSource(
+				node.label ?? node.id,
+				node.labelType === "markdown",
+			);
+			if (node.icon || node.image) {
+				const props: string[] = [];
+				if (node.icon) {
+					props.push(`icon: "${node.icon.name}"`);
+					if (node.icon.form) props.push(`form: "${node.icon.form}"`);
+					if (node.icon.h !== undefined) props.push(`h: ${node.icon.h}`);
+				}
+				if (node.image) {
+					props.push(`img: "${node.image.src}"`);
+					if (node.image.w !== undefined) props.push(`w: ${node.image.w}`);
+					if (node.image.h !== undefined) props.push(`h: ${node.image.h}`);
+					if (node.image.constraint) {
+						props.push(`constraint: "${node.image.constraint}"`);
+					}
+				}
+				const pos = node.icon?.pos ?? node.image?.pos;
+				if (pos) props.push(`pos: "${pos}"`);
+				if (node.label) props.push(`label: ${quoted(node)}`);
+				return `${node.id}@{ ${props.join(", ")} }`;
+			}
+			if (isBracketShape(node.shape)) {
+				// A plain box with no text of its own is just its id.
+				if (node.shape === "rect" && node.label === undefined) return node.id;
+				const [open, close] = BRACKET_LITERALS[node.shape];
+				return `${node.id}${open}${text}${close}`;
+			}
+			return `${node.id}@{ shape: ${node.shape}, label: ${quoted(node)} }`;
 		};
-		const emitNode = (id: string, indent: string): void => {
-			if (emitted.has(id)) return;
-			const node = ast.nodes.find((n) => n.id === id);
-			if (!node) return;
-			emitted.add(id);
-			lines.push(`${indent}${nodeDecl(node)}`);
+		const quoted = (node: FlowNode): string => {
+			const text = labelSource(
+				node.label ?? node.id,
+				node.labelType === "markdown",
+			);
+			return text.startsWith('"') ? text : `"${text}"`;
 		};
 		const emitEdge = (e: FlowEdge, indent: string): void => {
-			const labelPart = e.label ? `|${e.label}|` : "";
-			lines.push(
-				`${indent}${e.from} ${this.arrowFor(e.kind)}${labelPart} ${e.to}`,
+			if (emittedEdges.includes(e)) return;
+			const text = e.label
+				? `|${labelSource(e.label, e.labelType === "markdown")}|`
+				: "";
+			// A fork goes out as the one statement it came in as, so it is
+			// still a fork when read back. An edge id names its last edge.
+			const group =
+				e.fork === undefined
+					? [e]
+					: ast.edges.filter((o) => o.from === e.from && o.fork === e.fork);
+			const here = group.filter(
+				(o) => memberOf.get(o.to) === memberOf.get(e.to) || o === e,
 			);
+			const together = here.length === group.length ? group : [e];
+			const id = together.find((o) => o.id)?.id;
+			lines.push(
+				`${indent}${e.from} ${id ? `${id}@` : ""}${arrowLiteral(e)}${text} ${together.map((o) => o.to).join(" & ")}`,
+			);
+			emittedEdges.push(...together);
 		};
-
-		for (const sg of ast.subgraphs) {
-			const header = sg.label
-				? `subgraph ${sg.id}[${sg.label}]`
-				: `subgraph ${sg.id}`;
-			lines.push(`  ${header}`);
-			if (sg.direction) lines.push(`    direction ${sg.direction}`);
-			for (const childId of sg.children) emitNode(childId, "    ");
-			for (const e of ast.edges) {
-				if (memberOf.get(e.from) === sg.id && memberOf.get(e.to) === sg.id) {
-					emitEdge(e, "    ");
+		const emitScope = (scope: string | undefined, indent: string): void => {
+			for (const sg of ast.subgraphs) {
+				if (memberOf.get(sg.id) !== scope) continue;
+				const title = sg.label
+					? `[${labelSource(sg.label, sg.labelType === "markdown")}]`
+					: "";
+				lines.push(`${indent}subgraph ${sg.id}${title}`);
+				if (sg.direction) lines.push(`${indent}  direction ${sg.direction}`);
+				for (const childId of sg.children) {
+					const node = nodes.get(childId);
+					if (!node || emittedNodes.has(childId)) continue;
+					emittedNodes.add(childId);
+					lines.push(`${indent}  ${nodeDecl(node)}`);
 				}
+				emitScope(sg.id, `${indent}  `);
+				for (const e of ast.edges) {
+					if (memberOf.get(e.from) === sg.id && memberOf.get(e.to) === sg.id) {
+						emitEdge(e, `${indent}  `);
+					}
+				}
+				lines.push(`${indent}end`);
 			}
-			lines.push(`  end`);
-		}
+		};
+		emitScope(undefined, "  ");
 
 		for (const node of ast.nodes) {
 			if (memberOf.has(node.id)) continue;
-			emitNode(node.id, "  ");
+			emittedNodes.add(node.id);
+			lines.push(`  ${nodeDecl(node)}`);
 		}
-
 		for (const e of ast.edges) {
 			const fromSg = memberOf.get(e.from);
 			const toSg = memberOf.get(e.to);
 			if (fromSg && fromSg === toSg) continue;
 			emitEdge(e, "  ");
+		}
+
+		for (const e of ast.edges) {
+			if (!e.id) continue;
+			const props: string[] = [];
+			if (e.animation) props.push(`animation: ${e.animation}`);
+			if (e.curve) props.push(`curve: ${e.curve}`);
+			if (e.step !== undefined) props.push(`step: ${e.step}`);
+			if (props.length > 0) lines.push(`  ${e.id}@{ ${props.join(", ")} }`);
+		}
+		for (const sg of ast.subgraphs) {
+			if (sg.collapsed) lines.push(`  ${sg.id}@{ view: collapsed }`);
+		}
+		const styleList = (styles: string[]) =>
+			styles.map((style) => style.replace(/,/g, "\\,")).join(",");
+		for (const [name, styles] of Object.entries(ast.classDefs ?? {})) {
+			lines.push(`  classDef ${name} ${styleList(styles)}`);
+		}
+		const styled = [
+			...ast.nodes,
+			...ast.subgraphs,
+			...ast.edges.filter((e) => e.id),
+		] as Array<{ id: string; classes?: string[]; styles?: string[] }>;
+		for (const target of styled) {
+			for (const name of target.classes ?? []) {
+				lines.push(`  class ${target.id} ${name}`);
+			}
+			if (target.styles?.length && subgraphs.has(target.id) === false) {
+				if (nodes.has(target.id)) {
+					lines.push(`  style ${target.id} ${styleList(target.styles)}`);
+				}
+			} else if (target.styles?.length) {
+				lines.push(`  style ${target.id} ${styleList(target.styles)}`);
+			}
+		}
+		if (ast.defaultLinkStyle || ast.defaultInterpolate) {
+			const curve = ast.defaultInterpolate
+				? ` interpolate ${ast.defaultInterpolate}`
+				: "";
+			const styles = ast.defaultLinkStyle
+				? ` ${styleList(ast.defaultLinkStyle)}`
+				: "";
+			lines.push(`  linkStyle default${curve}${styles}`);
+		}
+		emittedEdges.forEach((e, index) => {
+			if (e.styles?.length) {
+				lines.push(`  linkStyle ${index} ${styleList(e.styles)}`);
+			}
+		});
+		for (const node of ast.nodes) {
+			const click = node.click;
+			if (!click) continue;
+			const tooltip = click.tooltip ? ` "${click.tooltip}"` : "";
+			const target = click.target ? ` ${click.target}` : "";
+			if (click.href) {
+				lines.push(
+					`  click ${node.id} href "${click.href}"${tooltip}${target}`,
+				);
+			} else if (click.callback && click.callbackArgs !== undefined) {
+				lines.push(
+					`  click ${node.id} call ${click.callback}(${click.callbackArgs})${tooltip}`,
+				);
+			} else if (click.callback) {
+				lines.push(`  click ${node.id} ${click.callback}${tooltip}`);
+			}
 		}
 
 		return lines.join("\n");
@@ -367,11 +669,12 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 
 		for (const n of allNodes) {
 			if ((this.containing.get(n.id) ?? ROOT_SCOPE) !== scopeId) continue;
+			const size = this.nodeSize(n);
 			layoutNodes.push({
 				id: n.id,
 				kind: "node",
-				width: this.shapeWidth(n),
-				height: this.shapeHeight(n),
+				width: size.width,
+				height: size.height,
 				node: n,
 			});
 		}
@@ -379,7 +682,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		for (const sg of allSubgraphs) {
 			if ((this.containing.get(sg.id) ?? ROOT_SCOPE) !== scopeId) continue;
 			const innerLayout = this.layoutScope(sg.id, allNodes, allSubgraphs);
-			const labelText = sg.label ?? sg.id;
+			const labelText = plainLabel(sg.label ?? sg.id, sg.labelType);
 			const labelW =
 				Math.ceil(estimateTextWidth(labelText)) + COMPOUND_SIDE_PAD * 2;
 			const innerW = Math.max(innerLayout.width, labelW);
@@ -403,9 +706,10 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		const internalEdges: InternalEdge[] = scopeEdges.map((e) => ({
 			from: e.from,
 			to: e.to,
-			label: e.label,
+			label: this.edgeText(e),
 			kind: e.kind,
 			isBack: false,
+			minLength: e.length,
 			original: e,
 		}));
 		// Phantoms for cross-scope edges whose LCA is this scope. They feed
@@ -512,17 +816,26 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		const originals: FlowEdge[] = [];
 		const seen = new Set<FlowEdge>();
 		const edges: RouteEdge[] = [];
+		// A fork carries its label once, on its first edge.
+		const labelled = new Set<string>();
 		for (const e of internalEdges) {
 			if (e.phantom || seen.has(e.original)) continue;
 			seen.add(e.original);
 			originals.push(e.original);
+			const fork =
+				e.original.fork === undefined || e.isBack
+					? undefined
+					: String(e.original.fork);
+			const repeat = fork !== undefined && labelled.has(`${e.from}\n${fork}`);
+			if (fork !== undefined) labelled.add(`${e.from}\n${fork}`);
 			edges.push({
 				key: String(originals.length - 1),
 				from: e.from,
 				to: e.to,
-				label: e.label,
+				label: repeat ? undefined : e.label,
 				isBack: e.isBack,
 				chain: e.chain,
+				fork,
 			});
 		}
 		const result = routeEdges(nodes, edges, {
@@ -628,6 +941,15 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 			if (p.node.kind !== "compound") continue;
 			const x = p.x + offsetX;
 			const y = p.y + offsetY;
+			const subgraph = this.ast.subgraphs.find((sg) => sg.id === p.node.id);
+			const look =
+				subgraph && isStyled(this.ast, subgraph)
+					? shapeLook(this.ast, subgraph, {
+							fill: "white",
+							stroke: COLOR_COMPOUND_HEADER_FILL,
+							strokeWidth: STROKE_EMPHASIZED,
+						})
+					: undefined;
 			out.push(
 				renderCompoundFrame({
 					x,
@@ -636,6 +958,11 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 					height: p.node.height,
 					headerHeight: COMPOUND_HEADER,
 					label: p.node.label ?? p.node.id,
+					fill: look?.fill,
+					stroke: look?.stroke,
+					strokeWidth: look?.strokeWidth,
+					extra: look?.extra,
+					labelAttrs: look?.text,
 				}),
 			);
 			if (p.node.innerLayout) {
@@ -701,23 +1028,22 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 			}
 		}
 		for (const { edge, route } of layout.routed) {
-			const stroke = edge.kind === "thick" ? COLOR_EDGE_THICK : COLOR_EDGE;
-			const strokeWidth = edge.kind === "thick" ? 2 : 1;
-			const dashAttr = edge.kind === "dotted" ? ' stroke-dasharray="2,3"' : "";
-			const marker =
-				edge.kind === "line"
-					? ""
-					: ` marker-end="url(#flow-arr${edge.kind === "thick" ? "-thick" : ""})"`;
+			const pen = this.edgePen(edge);
+			if (pen.hidden) continue;
+			const first = out.length;
 			out.push(
-				`<path d="${translatePath(route.d, offsetX, offsetY)}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}${marker}/>`,
+				`<path d="${translatePath(route.d, offsetX, offsetY)}" fill="none" stroke="${pen.stroke}" stroke-width="${pen.strokeWidth}"${pen.dashAttr}${pen.markerStart}${pen.markerEnd}/>`,
 			);
+			this.animateEdge(edge, pen, out, first);
 			if (route.label) {
 				out.push(
-					edgeLabel(
-						route.label.x + offsetX,
-						route.label.y + offsetY,
-						route.label.text,
-						route.label.anchor,
+					pen.label(
+						edgeLabel(
+							route.label.x + offsetX,
+							route.label.y + offsetY,
+							route.label.text,
+							route.label.anchor,
+						),
 					),
 				);
 			}
@@ -729,7 +1055,14 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 	 * positions and draw a single path that crosses any compound boundaries. */
 	private renderCrossScopeEdges(out: string[]): void {
 		for (const e of this.crossScopeEdges) {
+			const pen = this.edgePen(e);
+			if (pen.hidden) continue;
+			const first = out.length;
 			this.renderCrossScopeEdge(e, out);
+			for (let i = first; i < out.length; i++) {
+				if (out[i]?.startsWith("<text")) out[i] = pen.label(out[i] as string);
+			}
+			this.animateEdge(e, pen, out, first);
 		}
 	}
 
@@ -748,13 +1081,12 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		const toP = this.findPlacement(this.layout, orig.to, 0, 0);
 		if (!fromP || !toP) return;
 
-		const stroke = orig.kind === "thick" ? COLOR_EDGE_THICK : COLOR_EDGE;
-		const strokeWidth = orig.kind === "thick" ? 2 : 1;
-		const dashAttr = orig.kind === "dotted" ? ' stroke-dasharray="2,3"' : "";
-		const marker =
-			orig.kind === "line"
-				? ""
-				: ` marker-end="url(#flow-arr${orig.kind === "thick" ? "-thick" : ""})"`;
+		const pen = this.edgePen(orig);
+		const stroke = pen.stroke;
+		const strokeWidth = pen.strokeWidth;
+		const dashAttr = pen.dashAttr;
+		const marker = pen.markerEnd;
+		const label = this.edgeText(orig);
 
 		const twinX = this.crossTwins.get(orig);
 		if (twinX !== undefined) {
@@ -771,15 +1103,16 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 					this.headerBands(orig.from, orig.to),
 					`stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}`,
 					marker,
+					pen.markerStart,
 				),
 			);
-			if (orig.label) {
+			if (label) {
 				const lower = goingDown ? orig.to : orig.from;
 				const labelY = this.enclosingTop(lower) - CROSS_LABEL_GAP;
 				out.push(
 					goingDown
-						? edgeLabel(x + EDGE_LABEL_OFFSET, labelY, orig.label)
-						: edgeLabel(x - EDGE_LABEL_OFFSET, labelY, orig.label, "end"),
+						? edgeLabel(x + EDGE_LABEL_OFFSET, labelY, label)
+						: edgeLabel(x - EDGE_LABEL_OFFSET, labelY, label, "end"),
 				);
 			}
 			return;
@@ -819,14 +1152,14 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 					`L ${toP.cx} ${toP.y}`,
 				].join(" ");
 				out.push(
-					`<path d="${overPath}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}${marker}/>`,
+					`<path d="${overPath}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}${pen.markerStart}${marker}/>`,
 				);
-				if (orig.label) {
+				if (label) {
 					out.push(
 						edgeLabel(
 							channelX + EDGE_LABEL_OFFSET,
 							(startY + overY) / 2 + 4,
-							orig.label,
+							label,
 						),
 					);
 				}
@@ -840,14 +1173,14 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 				`L ${endX} ${endY}`,
 			].join(" ");
 			out.push(
-				`<path d="${path}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}${marker}/>`,
+				`<path d="${path}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}${pen.markerStart}${marker}/>`,
 			);
-			if (orig.label) {
+			if (label) {
 				out.push(
 					edgeLabel(
 						channelX + EDGE_LABEL_OFFSET,
 						(startY + endY) / 2 + 4,
-						orig.label,
+						label,
 					),
 				);
 			}
@@ -906,6 +1239,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 					this.headerBands(orig.from, orig.to),
 					`stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}`,
 					marker,
+					pen.markerStart,
 				),
 			);
 		} else {
@@ -920,11 +1254,11 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 				`L ${ex} ${ey}`,
 			].join(" ");
 			out.push(
-				`<path d="${path}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}${marker}/>`,
+				`<path d="${path}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}${pen.markerStart}${marker}/>`,
 			);
 		}
 
-		if (orig.label) {
+		if (label) {
 			// Same source-side descent positioning as in-scope L-shape edges,
 			// kept above the box the edge enters.
 			const labelY = Math.min(
@@ -932,9 +1266,9 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 				this.enclosingTop(orig.to) - CROSS_LABEL_GAP,
 			);
 			if (ex >= sx) {
-				out.push(edgeLabel(ex - EDGE_LABEL_OFFSET, labelY, orig.label, "end"));
+				out.push(edgeLabel(ex - EDGE_LABEL_OFFSET, labelY, label, "end"));
 			} else {
-				out.push(edgeLabel(ex + EDGE_LABEL_OFFSET, labelY, orig.label));
+				out.push(edgeLabel(ex + EDGE_LABEL_OFFSET, labelY, label));
 			}
 		}
 	}
@@ -1021,7 +1355,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 
 	/** A vertical line from `y1` to `y2` that passes behind each band, so it
 	 * never runs through a compound's title. The arrowhead goes on the last
-	 * stretch. */
+	 * stretch, and a marker at the source end on the first. */
 	private verticalRun(
 		x: number,
 		y1: number,
@@ -1029,6 +1363,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		bands: Array<[number, number]>,
 		style: string,
 		marker: string,
+		markerStart = "",
 	): string[] {
 		const lo = Math.min(y1, y2);
 		const hi = Math.max(y1, y2);
@@ -1044,7 +1379,8 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		return shown.map(([top, bottom], i) => {
 			const [start, end] = y2 < y1 ? [bottom, top] : [top, bottom];
 			const head = i === shown.length - 1 ? marker : "";
-			return `<line x1="${x}" y1="${start}" x2="${x}" y2="${end}" ${style}${head}/>`;
+			const tail = i === 0 ? markerStart : "";
+			return `<line x1="${x}" y1="${start}" x2="${x}" y2="${end}" ${style}${tail}${head}/>`;
 		});
 	}
 
@@ -1212,11 +1548,171 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 	// ─── Node rendering ──────────────────────────────────────────────────────────
 
 	private shapeWidth(node: FlowNode): number {
-		const label = node.label ?? node.id;
 		const min = node.shape === "circle" ? NODE_HEIGHT + 8 : 60;
 		return Math.max(
 			min,
-			Math.ceil(estimateTextWidth(label)) + NODE_HORIZONTAL_PAD * 2,
+			Math.ceil(linesWidth(this.linesOf(node))) + NODE_HORIZONTAL_PAD * 2,
+		);
+	}
+
+	/** A node's label as lines of runs. */
+	private linesOf(node: FlowNode): TextLine[] {
+		return labelLines(node.label ?? node.id, node.labelType);
+	}
+
+	/** The box a node takes in the layout. */
+	private nodeSize(node: FlowNode): { width: number; height: number } {
+		const lines = this.linesOf(node);
+		const labelled = Boolean(node.label);
+		const labelW = labelled ? Math.ceil(linesWidth(lines)) : 0;
+		const labelH = labelled ? linesHeight(lines) + MEDIA_LABEL_GAP : 0;
+		if (node.image) {
+			const side = node.image.h ?? node.image.w ?? IMAGE_SIZE;
+			const width = node.image.w ?? side;
+			return {
+				width: Math.max(width, labelW),
+				height: (node.image.h ?? side) + labelH,
+			};
+		}
+		if (node.icon) {
+			const side = Math.max(ICON_SIZE, node.icon.h ?? ICON_SIZE);
+			return { width: Math.max(side, labelW), height: side + labelH };
+		}
+		if (!isBracketShape(node.shape)) {
+			return shapeSize(
+				node.shape as MermaidShape,
+				Math.ceil(linesWidth(lines)),
+				linesHeight(lines),
+			);
+		}
+		// Further lines of a label make the box taller by a line each.
+		const extra = (lines.length - 1) * LABEL_LINE_HEIGHT;
+		return {
+			width: this.shapeWidth(node),
+			height: this.shapeHeight(node) + extra,
+		};
+	}
+
+	/** An edge's label as the one line of plain text the router places. An
+	 * invisible edge has none. */
+	private edgeText(edge: FlowEdge): string | undefined {
+		if (!edge.label || edge.kind === "invisible") return undefined;
+		return plainLabel(edge.label, edge.labelType) || undefined;
+	}
+
+	/** How an edge is drawn: its stroke, dashes, and the markers at its
+	 * ends, after `linkStyle`, classes, and `style`. */
+	private edgePen(edge: FlowEdge): EdgePen {
+		const look = edgeLook(this.ast, edge);
+		const dash = look.dashed
+			? ""
+			: edge.kind === "dotted"
+				? ' stroke-dasharray="2,3"'
+				: edge.animation
+					? ` stroke-dasharray="${ANIMATION_DASH}"`
+					: "";
+		const end: FlowMarker =
+			edge.endMarker ??
+			(edge.kind === "line" || edge.kind === "invisible" ? "none" : "arrow");
+		const start: FlowMarker = edge.startMarker ?? "none";
+		const thick = edge.kind === "thick";
+		const labelFill = look.labelFill;
+		return {
+			hidden: edge.kind === "invisible",
+			stroke: look.stroke,
+			strokeWidth: look.strokeWidth,
+			dashAttr: `${dash}${look.extra}`,
+			markerStart:
+				start === "none"
+					? ""
+					: ` marker-start="url(#${this.marker(start, "start", look.stroke, thick)})"`,
+			markerEnd:
+				end === "none"
+					? ""
+					: ` marker-end="url(#${this.marker(end, "end", look.stroke, thick)})"`,
+			label: (text) =>
+				labelFill
+					? text.replace(`fill="${COLOR_LABEL}"`, `fill="${labelFill}"`)
+					: text,
+		};
+	}
+
+	/** The id of the marker for one end of an edge, defining it on first
+	 * use. The plain arrowheads are always defined. */
+	private marker(
+		kind: Exclude<FlowMarker, "none">,
+		end: "start" | "end",
+		color: string,
+		thick: boolean,
+	): string {
+		if (kind === "arrow" && end === "end") {
+			if (!thick && color === COLOR_EDGE) return "flow-arr";
+			if (thick && color === COLOR_EDGE_THICK) return "flow-arr-thick";
+		}
+		const id = `flow-${kind}-${end}-${color.replace(/[^a-zA-Z0-9]/g, "")}`;
+		if (!this.markers.has(id)) {
+			// The marker's tip, or its edge, sits on the end of the line.
+			const ref = end === "end" ? 10 : 0;
+			const shape =
+				kind === "arrow"
+					? end === "end"
+						? `<path d="M 0 0 L 10 5 L 0 10 z" fill="${color}"/>`
+						: `<path d="M 10 0 L 0 5 L 10 10 z" fill="${color}"/>`
+					: kind === "circle"
+						? `<circle cx="5" cy="5" r="4" fill="${color}"/>`
+						: `<path d="M 1.5 1.5 L 8.5 8.5 M 8.5 1.5 L 1.5 8.5" stroke="${color}" stroke-width="1.5" fill="none"/>`;
+			this.markers.set(
+				id,
+				`<marker id="${id}" markerWidth="10" markerHeight="10" refX="${kind === "arrow" ? ref : end === "end" ? 9 : 1}" refY="5" orient="auto" markerUnits="strokeWidth">${shape}</marker>`,
+			);
+		}
+		return id;
+	}
+
+	/** Add what moves to an edge already drawn as `out[first…]`: marching
+	 * dashes for `animation`, and a dot that travels it on its `step`. */
+	private animateEdge(
+		edge: FlowEdge,
+		pen: EdgePen,
+		out: string[],
+		first: number,
+	): void {
+		if (!edge.animation && edge.step === undefined) return;
+		const paths: string[] = [];
+		for (let i = first; i < out.length; i++) {
+			const el = out[i] as string;
+			const d = /^<path d="([^"]*)"/.exec(el)?.[1];
+			const line =
+				/^<line x1="([^"]*)" y1="([^"]*)" x2="([^"]*)" y2="([^"]*)"/.exec(el);
+			if (d) paths.push(d);
+			else if (line)
+				paths.push(`M ${line[1]} ${line[2]} L ${line[3]} ${line[4]}`);
+			else continue;
+			if (!edge.animation) continue;
+			const tag = d ? "path" : "line";
+			const period = edge.kind === "dotted" ? 5 : 14;
+			const child = `<animate attributeName="stroke-dashoffset" from="${period}" to="0" dur="${ANIMATION_SECONDS[edge.animation]}s" repeatCount="indefinite"/>`;
+			out[i] = `${el.slice(0, -2)}>${child}</${tag}>`;
+		}
+		if (edge.step === undefined || paths.length === 0) return;
+		const total = Math.max(
+			...this.ast.edges.map((e) => e.step ?? 0),
+			edge.step,
+		);
+		const from = (edge.step - 1) / total;
+		const to = edge.step / total;
+		const dur = `${total * STEP_SECONDS}s`;
+		// Shown only during its own step of the cycle.
+		const shown =
+			total === 1
+				? ""
+				: from === 0
+					? `<animate attributeName="opacity" values="1;0" keyTimes="0;${to}" calcMode="discrete" dur="${dur}" repeatCount="indefinite"/>`
+					: to === 1
+						? `<animate attributeName="opacity" values="0;1" keyTimes="0;${from}" calcMode="discrete" dur="${dur}" repeatCount="indefinite"/>`
+						: `<animate attributeName="opacity" values="0;1;0" keyTimes="0;${from};${to}" calcMode="discrete" dur="${dur}" repeatCount="indefinite"/>`;
+		out.push(
+			`<circle r="3.5" fill="${pen.stroke}"><animateMotion path="${paths.join(" ")}" dur="${dur}" keyPoints="0;0;1;1" keyTimes="0;${from};${to};1" calcMode="linear" repeatCount="indefinite"/>${shown}</circle>`,
 		);
 	}
 
@@ -1244,40 +1740,59 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		}
 	}
 
+	/** Draw a node, inside its link when a `click` gives it one. */
 	private renderNode(p: Placement, out: string[]): void {
 		const node = p.node.node;
 		if (!node) return;
+		if (!node.click) {
+			this.drawNode(p, node, out);
+			return;
+		}
+		const parts: string[] = [];
+		this.drawNode(p, node, parts);
+		out.push(wrapClick(node.click, parts));
+	}
+
+	private drawNode(p: Placement, node: FlowNode, out: string[]): void {
 		const x = p.x;
 		const y = p.y;
 		const w = p.node.width;
 		const h = p.node.height;
 		const cx = p.cx;
 		const cy = p.cy;
-		const label = node.label ?? node.id;
-		const stroke = "#1f2937";
-		const fill = "#ffffff";
+		const look = shapeLook(this.ast, node);
+		const stroke = look.stroke;
+		const fill = look.fill;
+		const sw = look.strokeWidth;
+		const extra = look.extra;
+		const lines = this.linesOf(node);
+
+		if (node.image || node.icon) {
+			this.renderMedia(node, p, look.text, out);
+			return;
+		}
 
 		switch (node.shape) {
 			case "rect":
 				out.push(
-					`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
+					`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
 				);
 				break;
 			case "round":
 				out.push(
-					`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" ry="8" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
+					`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" ry="8" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
 				);
 				break;
 			case "stadium":
 				out.push(
-					`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" ry="${h / 2}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
+					`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" ry="${h / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
 				);
 				break;
 			case "subroutine":
 				out.push(
-					`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
-					`<line x1="${x + 6}" y1="${y}" x2="${x + 6}" y2="${y + h}" stroke="${stroke}" stroke-width="1.2"/>`,
-					`<line x1="${x + w - 6}" y1="${y}" x2="${x + w - 6}" y2="${y + h}" stroke="${stroke}" stroke-width="1.2"/>`,
+					`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+					`<line x1="${x + 6}" y1="${y}" x2="${x + 6}" y2="${y + h}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+					`<line x1="${x + w - 6}" y1="${y}" x2="${x + w - 6}" y2="${y + h}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
 				);
 				break;
 			case "cylinder": {
@@ -1300,23 +1815,23 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 					`C ${x} ${y + ry * 2.55}, ${x + w} ${y + ry * 2.55}, ${x + w} ${y + ry}`,
 				].join(" ");
 				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
-					`<path d="${horizon}" fill="none" stroke="${stroke}" stroke-width="1.2"/>`,
+					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+					`<path d="${horizon}" fill="none" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
 				);
 				break;
 			}
 			case "circle": {
 				const r = Math.max(w, h) / 2;
 				out.push(
-					`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
+					`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
 				);
 				break;
 			}
 			case "double-circle": {
 				const r = Math.max(w, h) / 2;
 				out.push(
-					`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
-					`<circle cx="${cx}" cy="${cy}" r="${r - 5}" fill="none" stroke="${stroke}" stroke-width="1.2"/>`,
+					`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+					`<circle cx="${cx}" cy="${cy}" r="${r - 5}" fill="none" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
 				);
 				break;
 			}
@@ -1332,7 +1847,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 					`Z`,
 				].join(" ");
 				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
+					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
 				);
 				break;
 			}
@@ -1345,7 +1860,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 					`Z`,
 				].join(" ");
 				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
+					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
 				);
 				break;
 			}
@@ -1361,7 +1876,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 					`Z`,
 				].join(" ");
 				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
+					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
 				);
 				break;
 			}
@@ -1375,7 +1890,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 					`Z`,
 				].join(" ");
 				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
+					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
 				);
 				break;
 			}
@@ -1389,7 +1904,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 					`Z`,
 				].join(" ");
 				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
+					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
 				);
 				break;
 			}
@@ -1403,7 +1918,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 					`Z`,
 				].join(" ");
 				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
+					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
 				);
 				break;
 			}
@@ -1417,9 +1932,26 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 					`Z`,
 				].join(" ");
 				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
+					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
 				);
 				break;
+			}
+			case "ellipse":
+				out.push(
+					`<ellipse cx="${cx}" cy="${cy}" rx="${w / 2}" ry="${h / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+				);
+				break;
+			default: {
+				// Every shape with no bracket form, by its Mermaid name.
+				const shape = node.shape as MermaidShape;
+				const box = { x, y, width: w, height: h };
+				out.push(
+					...renderShape(shape, box, { fill, stroke, strokeWidth: sw, extra }),
+				);
+				if (shapeHidesLabel(shape)) return;
+				const at = shapeLabelCenter(shape, box);
+				out.push(renderLines(lines, at.cx, at.cy, look.text));
+				return;
 			}
 		}
 		// Cylinder text sits between the horizon line and the bottom ellipse,
@@ -1427,89 +1959,82 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		// the top cap.
 		const textYOffset =
 			node.shape === "cylinder" ? CYLINDER_ELLIPSE_RY * 0.6 : 0;
-		out.push(
-			`<text x="${cx}" y="${cy + 4 + textYOffset}" text-anchor="middle">${svgEsc(label)}</text>`,
-		);
+		out.push(renderLines(lines, cx, cy + textYOffset, look.text));
 	}
 
-	// ─── toPlaintext helpers ─────────────────────────────────────────────────────
-
-	private openerFor(shape: FlowShape): string {
-		switch (shape) {
-			case "rect":
-				return "[";
-			case "round":
-				return "(";
-			case "stadium":
-				return "([";
-			case "subroutine":
-				return "[[";
-			case "cylinder":
-				return "[(";
-			case "circle":
-				return "((";
-			case "double-circle":
-				return "(((";
-			case "diamond":
-				return "{";
-			case "hexagon":
-				return "{{";
-			case "parallelogram":
-				return "[/";
-			case "parallelogram-alt":
-				return "[\\";
-			case "trapezoid":
-				return "[/";
-			case "trapezoid-alt":
-				return "[\\";
-			case "asymmetric":
-				return ">";
+	/** An image or icon node: the picture, with its label above or below.
+	 * There is no icon font to draw an icon from, so an icon is its frame
+	 * with the icon's name inside. */
+	private renderMedia(
+		node: FlowNode,
+		p: Placement,
+		textAttrs: string,
+		out: string[],
+	): void {
+		const lines = this.linesOf(node);
+		const labelled = Boolean(node.label);
+		const labelH = labelled ? linesHeight(lines) + MEDIA_LABEL_GAP : 0;
+		const above = (node.image?.pos ?? node.icon?.pos) === "t";
+		const top = above ? p.y + labelH : p.y;
+		const side = p.node.height - labelH;
+		if (node.image) {
+			const width = node.image.w ?? side;
+			const fit = node.image.constraint === "on" ? "xMidYMid meet" : "none";
+			out.push(
+				`<image href="${svgEsc(safeUrl(node.image.src))}" x="${p.cx - width / 2}" y="${top}" width="${width}" height="${side}" preserveAspectRatio="${fit}"/>`,
+			);
+		} else if (node.icon) {
+			const left = p.cx - side / 2;
+			const form = node.icon.form;
+			const frame = `fill="none" stroke="${COLOR_EDGE}" stroke-width="1"`;
+			if (form === "circle") {
+				out.push(
+					`<circle cx="${p.cx}" cy="${top + side / 2}" r="${side / 2}" ${frame}/>`,
+				);
+			} else if (form) {
+				const r = form === "rounded" ? 8 : 0;
+				out.push(
+					`<rect x="${left}" y="${top}" width="${side}" height="${side}" rx="${r}" ry="${r}" ${frame}/>`,
+				);
+			}
+			const name = node.icon.name.replace(/^[a-z]+:(fa-)?/, "");
+			out.push(
+				`<text x="${p.cx}" y="${top + side / 2 + 4}" text-anchor="middle" font-size="${FONT_SIZE_LABEL}" fill="${COLOR_LABEL}">${svgEsc(name)}</text>`,
+			);
 		}
+		if (!labelled) return;
+		const labelCy = above
+			? p.y + (labelH - MEDIA_LABEL_GAP) / 2
+			: p.y + p.node.height - (labelH - MEDIA_LABEL_GAP) / 2;
+		out.push(renderLines(lines, p.cx, labelCy, textAttrs));
 	}
+}
 
-	private closerFor(shape: FlowShape): string {
-		switch (shape) {
-			case "rect":
-				return "]";
-			case "round":
-				return ")";
-			case "stadium":
-				return "])";
-			case "subroutine":
-				return "]]";
-			case "cylinder":
-				return ")]";
-			case "circle":
-				return "))";
-			case "double-circle":
-				return ")))";
-			case "diamond":
-				return "}";
-			case "hexagon":
-				return "}}";
-			case "parallelogram":
-				return "/]";
-			case "parallelogram-alt":
-				return "\\]";
-			case "trapezoid":
-				return "\\]";
-			case "trapezoid-alt":
-				return "/]";
-			case "asymmetric":
-				return "]";
-		}
-	}
-
-	private arrowFor(kind: FlowEdgeKind): string {
-		switch (kind) {
-			case "arrow":
-				return "-->";
-			case "line":
-				return "---";
-			case "thick":
-				return "==>";
-			case "dotted":
-				return "-.->";
-		}
+/** The link literal for an edge: its stroke, its length, and the markers
+ * at its ends. */
+function arrowLiteral(edge: FlowEdge): string {
+	const length = Math.max(1, edge.length ?? 1);
+	const sign = (marker: FlowMarker, arrow: string): string =>
+		marker === "arrow"
+			? arrow
+			: marker === "circle"
+				? "o"
+				: marker === "cross"
+					? "x"
+					: "";
+	const end: FlowMarker =
+		edge.endMarker ??
+		(edge.kind === "line" || edge.kind === "invisible" ? "none" : "arrow");
+	const head = sign(end, ">");
+	const tail = sign(edge.startMarker ?? "none", "<");
+	switch (edge.kind) {
+		case "invisible":
+			return "~".repeat(length + 2);
+		case "dotted":
+			return `${tail}-${".".repeat(length)}-${head}`;
+		case "thick":
+			return `${tail}${"=".repeat(length + 1)}${head || "="}`;
+		default:
+			return `${tail}${"-".repeat(length + 1)}${head || "-"}`;
 	}
 }

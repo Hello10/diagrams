@@ -33,6 +33,8 @@ export abstract class DiagramRenderer<AST extends DiagramAST = DiagramAST> {
 			body: this.renderBody(),
 			defs: this.renderDefs(),
 			extraTextStyles: this.extraTextStyles(),
+			accTitle: this.ast.accTitle,
+			accDescr: this.ast.accDescr,
 		});
 	}
 
@@ -57,14 +59,15 @@ export abstract class DiagramRenderer<AST extends DiagramAST = DiagramAST> {
 
 	// ─── Shared AST-coupled helpers ──────────────────────────────────────────
 
-	/** True if the AST carries a renderable title. */
+	/** True if the AST carries a title to draw. `accTitle` is not one: it
+	 * is the SVG's accessible name and stays out of the picture. */
 	protected hasTitle(): boolean {
-		return Boolean(this.ast.title || this.ast.accTitle);
+		return Boolean(this.ast.title);
 	}
 
-	/** Effective title text — `title` falls back to `accTitle` for accessibility. */
+	/** The title drawn above the diagram. */
 	protected titleText(): string | undefined {
-		return this.ast.title || this.ast.accTitle;
+		return this.ast.title;
 	}
 
 	/** Standard top offset for placing diagram content below the optional

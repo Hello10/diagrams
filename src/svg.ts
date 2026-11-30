@@ -58,6 +58,10 @@ export interface SvgRootOptions {
 	 * E.g. `"fill: #000; cursor: default;"` for diagrams that need their own
 	 * text styling on top of the shared defaults. */
 	extraTextStyles?: string;
+	/** Accessible name, written as the SVG's `<title>`. */
+	accTitle?: string;
+	/** Accessible description, written as the SVG's `<desc>`. */
+	accDescr?: string;
 }
 
 /** Build the standard SVG document envelope. Every renderer uses the same
@@ -65,11 +69,14 @@ export interface SvgRootOptions {
  * append additional CSS to the `text` rule. Diagram-type-specific defs
  * (e.g. arrow markers) go in `defs`. */
 export function svgRoot(opts: SvgRootOptions): string {
-	const { width, height, body, defs, extraTextStyles } = opts;
+	const { width, height, body, defs, extraTextStyles, accTitle, accDescr } =
+		opts;
 	const textRule = `text { font-family: ${FONT_SANS}; font-size: ${FONT_SIZE_BODY}px;${extraTextStyles ? ` ${extraTextStyles}` : ""} }`;
 	const defsBlock = defs ? `<defs>${defs}</defs>` : "";
+	const described = accTitle || accDescr ? ' role="img"' : "";
+	const access = `${accTitle ? `<title>${svgEsc(accTitle)}</title>` : ""}${accDescr ? `<desc>${svgEsc(accDescr)}</desc>` : ""}`;
 	return [
-		`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">`,
+		`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"${described}>${access}`,
 		`<style>${textRule}</style>`,
 		defsBlock,
 		body,
@@ -118,6 +125,17 @@ export interface CompoundFrameOptions {
 	/** Corner radius for both the outer body and the header strip's top
 	 * corners. Defaults to `RADIUS_COMPOUND`. */
 	radius?: number;
+	/** Body fill. Defaults to white. */
+	fill?: string;
+	/** Border and header colour. Defaults to `COLOR_COMPOUND_HEADER_FILL`. */
+	stroke?: string;
+	/** Border width. Defaults to `STROKE_EMPHASIZED`. */
+	strokeWidth?: number;
+	/** Further attributes for the body, each with a leading space. */
+	extra?: string;
+	/** Further attributes for the label, each with a leading space; a
+	 * `fill` here replaces the white. */
+	labelAttrs?: string;
 }
 
 /** Render the "card" frame for a compound container (state-diagram substate,
@@ -136,10 +154,13 @@ export function renderCompoundFrame(opts: CompoundFrameOptions): string {
 		`h -${width}`,
 		`z`,
 	].join(" ");
+	const stroke = opts.stroke ?? COLOR_COMPOUND_HEADER_FILL;
+	const labelAttrs = opts.labelAttrs ?? "";
+	const labelFill = labelAttrs.includes(" fill=") ? "" : ' fill="white"';
 	return [
-		`<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${radius}" ry="${radius}" fill="white" stroke="${COLOR_COMPOUND_HEADER_FILL}" stroke-width="${STROKE_EMPHASIZED}"/>`,
-		`<path d="${header}" fill="${COLOR_COMPOUND_HEADER_FILL}"/>`,
-		`<text x="${x + width / 2}" y="${y + headerHeight / 2 + 4}" text-anchor="middle" fill="white" font-weight="600">${svgEsc(label)}</text>`,
+		`<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${radius}" ry="${radius}" fill="${opts.fill ?? "white"}" stroke="${stroke}" stroke-width="${opts.strokeWidth ?? STROKE_EMPHASIZED}"${opts.extra ?? ""}/>`,
+		`<path d="${header}" fill="${stroke}"/>`,
+		`<text x="${x + width / 2}" y="${y + headerHeight / 2 + 4}" text-anchor="middle"${labelFill} font-weight="600"${labelAttrs}>${svgEsc(label)}</text>`,
 	].join("");
 }
 

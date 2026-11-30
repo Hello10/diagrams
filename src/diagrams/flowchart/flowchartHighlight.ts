@@ -43,8 +43,13 @@ export function flowchartHighlight(
 			}
 			continue;
 		}
+		if (isWord(first, "style", "classDef", "class", "linkStyle", "click")) {
+			out.push(mark(first, "keyword"));
+			out.push(...restOfLine(lines, first.line, first.endCol, "label"));
+			continue;
+		}
 		for (const t of statement) {
-			if (t.type === "identifier" && t.value !== ":" && t.value !== "-") {
+			if (t.type === "identifier" && !/^[:\-&;]$/.test(t.value)) {
 				out.push(mark(t, "type"));
 			}
 		}

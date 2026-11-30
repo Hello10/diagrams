@@ -43,6 +43,9 @@ export interface RouteEdge {
 	isBack: boolean;
 	/** `[from, …virtual ids…, to]` for edges spanning several ranks. */
 	chain?: string[];
+	/** Edges from one node that share a fork key are one arrow that
+	 * branches: they leave the node at one point and part further on. */
+	fork?: string;
 }
 
 export type RouteKind = "straight" | "jog" | "chain" | "twin" | "back" | "self";
@@ -168,8 +171,18 @@ export function routeEdges(
 		const to = placements.get(e.to);
 		return !!from && !!to && from.cy < to.cy;
 	});
+	// A fork leaves its node as one line: its first edge takes the lane and
+	// the others follow it.
+	const forkLeads = new Map<string, RouteEdge>();
+	const leadOf = (e: RouteEdge): RouteEdge => {
+		if (e.fork === undefined) return e;
+		const key = `${e.from}\n${e.fork}`;
+		const lead = forkLeads.get(key) ?? e;
+		forkLeads.set(key, lead);
+		return lead;
+	};
 	const exitLanes = computeFanLanes<RouteEdge>({
-		edges: [...forward, ...twinsDown],
+		edges: [...forward, ...twinsDown].filter((e) => leadOf(e) === e),
 		groupBy: (e) => e.from,
 		anchor: laneAnchor,
 		aimAt: (e) => placements.get(e.chain?.[1] ?? e.to)?.cx,
@@ -187,6 +200,11 @@ export function routeEdges(
 		},
 		minGap: 24,
 	});
+
+	for (const e of forward) {
+		const lane = exitLanes.get(leadOf(e));
+		if (lane !== undefined) exitLanes.set(e, lane);
+	}
 
 	// Straight where it fits. A forward edge whose two boxes overlap
 	// horizontally, with nothing between them at that x, drops in one line
@@ -208,7 +226,8 @@ export function routeEdges(
 		const to = placements.get(e.to);
 		if (!from || !to || from.virtual || to.virtual) continue;
 		if (Math.abs(exitAt(e) - entryAt(e)) < 1) continue;
-		const exitPinned = sharing("from", e.from) && !exitLanes.has(e);
+		const exitPinned =
+			e.fork !== undefined || (sharing("from", e.from) && !exitLanes.has(e));
 		const entryPinned = sharing("to", e.to) && !entryLanes.has(e);
 		if (exitPinned && entryPinned) continue;
 		const inset = (p: RoutePlacement) => Math.min(STRAIGHT_INSET, p.width / 4);
@@ -244,7 +263,7 @@ export function routeEdges(
 		const wanted = entryPinned
 			? [to.cx]
 			: exitPinned
-				? [from.cx]
+				? [exitAt(e)]
 				: [entryAt(e), exitAt(e), (lo + hi) / 2].map((c) =>
 						Math.max(lo, Math.min(hi, c)),
 					);

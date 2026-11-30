@@ -439,6 +439,7 @@ function lexContent(
 			raw[pos] === "{" ||
 			raw[pos] === "}" ||
 			raw[pos] === ";" ||
+			raw[pos] === "&" ||
 			raw[pos] === "-"
 		) {
 			const punctuation = raw[pos];

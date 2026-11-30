@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="818.4999999691693" height="1248" viewBox="0 0 818.4999999691693 1248">
+<svg xmlns="http://www.w3.org/2000/svg" width="818.4999999691693" height="1218" viewBox="0 0 818.4999999691693 1218" role="img"><title>Order processing lifecycle</title>
 <style>text { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 12px; }</style>
 <defs><marker id="state-arr" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto" markerUnits="strokeWidth"><path d="M 0 0 L 10 5 L 0 10 z" fill="#333"/></marker></defs>
-<g transform="translate(174, 70)">
-<text x="258.85" y="-42" text-anchor="middle" font-weight="bold" font-size="14" fill="#333">Order processing lifecycle</text>
+<g transform="translate(174, 40)">
+
 <rect x="2" y="164" width="365" height="808" rx="6" ry="6" fill="white" stroke="#1f2937" stroke-width="1.5"/><path d="M 2 170 a 6 6 0 0 1 6 -6 h 353 a 6 6 0 0 1 6 6 v 20 h -365 z" fill="#1f2937"/><text x="184.5" y="181" text-anchor="middle" fill="white" font-weight="600">Active</text>
 <rect x="54" y="368" width="261" height="422" rx="6" ry="6" fill="white" stroke="#1f2937" stroke-width="1.5"/><path d="M 54 374 a 6 6 0 0 1 6 -6 h 249 a 6 6 0 0 1 6 6 v 20 h -261 z" fill="#1f2937"/><text x="184.5" y="385" text-anchor="middle" fill="white" font-weight="600">Working</text>
 <path d="M 292 16 L 292 72" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>

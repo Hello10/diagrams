@@ -22,8 +22,10 @@ registerDiagram(new UiDiagram());
  * Returns a ParseResult — never throws.
  */
 export function parse<AST extends DiagramAST = DiagramAST>(
-	source: string,
+	original: string,
 ): ParseResult<AST> {
+	const { body, title } = splitFrontMatter(original);
+	const source = body;
 	const firstLine = getFirstMeaningfulLine(source);
 	if (!firstLine) {
 		return {
@@ -50,7 +52,10 @@ export function parse<AST extends DiagramAST = DiagramAST>(
 	}
 
 	const tokens = tokenize(source);
-	return diagram.parse(tokens, source) as ParseResult<AST>;
+	const result = diagram.parse(tokens, source) as ParseResult<AST>;
+	// A front-matter title names the diagram unless the diagram names itself.
+	if (title && result.ok && !result.ast.title) result.ast.title = title;
+	return result;
 }
 
 /**
@@ -108,6 +113,20 @@ export function toPlaintext(ast: DiagramAST): string {
 }
 
 // ─── Internal helpers ─────────────────────────────────────────────────────────
+
+/** Mermaid front matter: a `---` block before the diagram, holding a
+ * `title` and `config`. The title is kept; the config is settings for
+ * Mermaid's own renderer. The block is blanked, not removed, so every line
+ * of the diagram keeps its number. */
+function splitFrontMatter(source: string): { body: string; title?: string } {
+	const m = /^(\s*)---[ \t]*\n([\s\S]*?)\n[ \t]*---[ \t]*(?=\n|$)/.exec(source);
+	if (!m) return { body: source };
+	const titleLine = /^[ \t]*title[ \t]*:[ \t]*(.*)$/m.exec(m[2] ?? "");
+	const raw = titleLine?.[1]?.trim();
+	const title = raw && /^(".*"|'.*')$/.test(raw) ? raw.slice(1, -1) : raw;
+	const body = m[0].replace(/[^\n]/g, " ") + source.slice(m[0].length);
+	return title ? { body, title } : { body };
+}
 
 function getFirstMeaningfulLine(source: string): string | undefined {
 	for (const line of source.split("\n")) {

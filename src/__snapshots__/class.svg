@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1771" height="1452" viewBox="0 0 1771 1452">
+<svg xmlns="http://www.w3.org/2000/svg" width="1771" height="1422" viewBox="0 0 1771 1422" role="img"><title>Order processing domain model</title>
 <style>text { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 12px; }</style>
 <defs><marker id="class-arrow" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto" markerUnits="strokeWidth"><path d="M 0 0 L 10 5 L 0 10 z" fill="#333"/></marker><marker id="class-triangle" markerWidth="14" markerHeight="14" refX="14" refY="7" orient="auto" markerUnits="strokeWidth"><path d="M 0 0 L 14 7 L 0 14 z" fill="white" stroke="#333" stroke-width="1.2"/></marker><marker id="class-diamond-filled" markerWidth="16" markerHeight="10" refX="0" refY="5" orient="auto" markerUnits="strokeWidth"><path d="M 0 5 L 8 0 L 16 5 L 8 10 z" fill="#333" stroke="#333" stroke-width="1.2"/></marker><marker id="class-diamond-hollow" markerWidth="16" markerHeight="10" refX="0" refY="5" orient="auto" markerUnits="strokeWidth"><path d="M 0 5 L 8 0 L 16 5 L 8 10 z" fill="#ffffff" stroke="#333" stroke-width="1.2"/></marker></defs>
-<g transform="translate(40, 70)">
-<text x="726.5" y="-42" text-anchor="middle" font-weight="bold" font-size="14" fill="#333">Order processing domain model</text>
+<g transform="translate(40, 40)">
+
 <rect x="0" y="196" width="367" height="634" rx="6" ry="6" fill="white" stroke="#1f2937" stroke-width="1.5"/><path d="M 0 202 a 6 6 0 0 1 6 -6 h 355 a 6 6 0 0 1 6 6 v 20 h -367 z" fill="#1f2937"/><text x="183.5" y="213" text-anchor="middle" fill="white" font-weight="600">Ordering</text>
 <rect x="53" y="900" width="261" height="338" rx="6" ry="6" fill="white" stroke="#1f2937" stroke-width="1.5"/><path d="M 53 906 a 6 6 0 0 1 6 -6 h 249 a 6 6 0 0 1 6 6 v 20 h -261 z" fill="#1f2937"/><text x="183.5" y="917" text-anchor="middle" fill="white" font-weight="600">Catalog</text>
 <line x1="183.5" y1="620" x2="183.5" y2="690" stroke="#333" stroke-width="1.2" marker-start="url(#class-diamond-filled)"/>
