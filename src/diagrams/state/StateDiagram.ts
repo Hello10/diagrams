@@ -11,8 +11,9 @@ export class StateDiagram extends Diagram<StateDiagramAST> {
 	readonly name = "State Diagram";
 
 	detect(firstLine: string): boolean {
-		const l = firstLine.trim().toLowerCase();
-		return l === "statediagram-v2" || l === "statediagram" || l === "state";
+		// A statement may follow the header on its line.
+		const head = firstLine.trim().split(/\s+/)[0]?.toLowerCase();
+		return head === "statediagram-v2" || head === "statediagram";
 	}
 
 	parse(tokens: Token[], source?: string): ParseResult<StateDiagramAST> {

@@ -20,7 +20,7 @@ describe("stateDiagram detect()", () => {
 		expect(stateDiagram.detect("stateDiagram-v2")).toBe(true);
 	});
 
-	test("detects stateDiagram (v1 compat)", () => {
+	test("detects stateDiagram", () => {
 		expect(stateDiagram.detect("stateDiagram")).toBe(true);
 	});
 
@@ -28,9 +28,13 @@ describe("stateDiagram detect()", () => {
 		expect(stateDiagram.detect("STATEDIAGRAM-V2")).toBe(true);
 	});
 
-	test("detects short-form `state` alias", () => {
-		expect(stateDiagram.detect("state")).toBe(true);
-		expect(stateDiagram.detect("STATE")).toBe(true);
+	test("detects a header with a statement after it on the line", () => {
+		expect(stateDiagram.detect("stateDiagram-v2 a --> b")).toBe(true);
+	});
+
+	test("detects nothing but the two headers Mermaid has", () => {
+		expect(stateDiagram.detect("state")).toBe(false);
+		expect(stateDiagram.detect("stateDiagram-v3")).toBe(false);
 	});
 
 	test("does not detect other types", () => {
@@ -63,7 +67,7 @@ describe("stateDiagram render()", () => {
 	test("SVG contains state labels and titles", () => {
 		const ast = assertOk<StateDiagramAST>(
 			parse(
-				`stateDiagram-v2\n  title My Diagram\n  [*] --> Connected: MyLabel`,
+				`---\ntitle: My Diagram\n---\nstateDiagram-v2\n  [*] --> Connected: MyLabel`,
 			),
 		);
 		const svg = render(ast);
@@ -75,8 +79,10 @@ describe("stateDiagram render()", () => {
 
 describe("stateDiagram toPlaintext()", () => {
 	test("round-trip produces structurally equivalent AST with notes and titles", () => {
-		const src = `stateDiagram-v2
-  title Diagram Title
+		const src = `---
+title: Diagram Title
+---
+stateDiagram-v2
   note left of Idle: This is a note
   state "Active" as A
   A --> [*]: transition_label`;
@@ -109,11 +115,212 @@ describe("stateDiagram toPlaintext()", () => {
 		const text = toPlaintext(ast1);
 		const ast2 = assertOk<StateDiagramAST>(parse(text));
 
-		// Expected to have two top-level states ([*] and Active)
-		expect(ast2.states.length).toBe(2);
+		expect(ast2).toEqual(ast1);
+		expect(ast2.states.map((s) => s.id)).toEqual(["Active"]);
 		const activeState = ast2.states.find((s) => s.id === "Active");
 		expect(activeState).toBeDefined();
 		expect(activeState?.children?.length).toBe(2);
 		expect(ast2.transitions).toHaveLength(2);
+	});
+});
+
+describe("stateDiagram toPlaintext() writes what parses back to the same diagram", () => {
+	/** The source `src` is written back as; parsing it must give `src`'s AST. */
+	function rewrite(src: string): string {
+		const ast1 = assertOk<StateDiagramAST>(parse(src));
+		const text = toPlaintext(ast1);
+		const ast2 = assertOk<StateDiagramAST>(parse(text));
+		expect(ast2).toEqual(ast1);
+		// And writing that again changes nothing.
+		expect(toPlaintext(ast2)).toBe(text);
+		return text;
+	}
+
+	test("a transition goes back where its [*] means the same marker", () => {
+		expect(
+			rewrite(`stateDiagram-v2
+  [*] --> First
+  state First {
+    [*] --> second
+    second --> [*]
+  }
+  First --> [*]`),
+		).toBe(`stateDiagram-v2
+  [*] --> First
+  state First {
+    [*] --> second
+    second --> [*]
+  }
+  First --> [*]`);
+	});
+
+	test("descriptions, choice, fork, and join", () => {
+		expect(
+			rewrite(`stateDiagram-v2
+  s1 : A "quoted" name
+  s2 : Plain name
+  s2 : and a second line
+  state pick <<choice>>
+  state bar [[fork]]
+  s1 --> pick
+  pick --> bar : go<br/>on`),
+		).toBe(`stateDiagram-v2
+  s1 : A "quoted" name
+  state "Plain name" as s2
+  s2 : and a second line
+  state pick <<choice>>
+  s1 --> pick
+  state bar <<fork>>
+  pick --> bar: go<br/>on`);
+	});
+
+	test("regions, and a state that only a note or a class names", () => {
+		expect(
+			rewrite(`stateDiagram-v2
+  state Active {
+    direction LR
+    [*] --> NumLockOff
+    NumLockOff --> NumLockOn : EvNumLockPressed
+    --
+    [*] --> CapsLockOff
+    --
+    Lonely
+  }
+  note right of Lonely : alone`),
+		).toBe(`stateDiagram-v2
+  state Active {
+    direction LR
+    [*] --> NumLockOff
+    NumLockOff --> NumLockOn: EvNumLockPressed
+    --
+    [*] --> CapsLockOff
+    --
+    Lonely
+  }
+  note right of Lonely: alone`);
+	});
+
+	test("a state keeps its composite when the top level names it first", () => {
+		const text = rewrite(`stateDiagram-v2
+  Inactive --> Idle: ACT
+  state Active {
+    Idle --> Busy
+  }
+  Busy --> Inactive`);
+		expect(text).toBe(`stateDiagram-v2
+  Inactive --> Idle: ACT
+  state Active {
+    Idle --> Busy
+  }
+  Busy --> Inactive`);
+	});
+
+	test("states keep their order when transitions name them out of turn", () => {
+		const text = rewrite(`stateDiagram-v2
+  c
+  b
+  a
+  a --> b
+  b --> c`);
+		// `a` needs no line of its own: by then it is next in turn.
+		expect(text).toBe(`stateDiagram-v2
+  c
+  b
+  a --> b
+  b --> c`);
+	});
+
+	test("direction, accessibility text, classes, styles, and links", () => {
+		expect(
+			rewrite(`stateDiagram
+  direction RL
+  accTitle: The title
+  accDescr {
+    two
+    lines
+  }
+  classDef hot fill:#f00,color:white
+  [*] --> A:::hot
+  A --> B/C
+  class A cold
+  B/C:::hot
+  style A stroke:#333, stroke-width:2px
+  click A "https://example.com" "Go"
+  click B/C href "https://example.org"`),
+		).toBe(`stateDiagram-v2
+  direction RL
+  accTitle: The title
+  accDescr {
+    two
+    lines
+  }
+  classDef hot fill:#f00,color:white
+  [*] --> A
+  A --> B/C
+  class A hot
+  class A cold
+  B/C:::hot
+  style A stroke:#333,stroke-width:2px
+  click A "https://example.com" "Go"
+  click B/C href "https://example.org"`);
+	});
+
+	test("a note goes on one line unless its text needs the block", () => {
+		expect(
+			rewrite(`stateDiagram-v2
+  A --> B
+  note left of A : short
+  note right of A
+    two
+    lines
+  end note
+  note right of B
+    see: the docs
+  end note`),
+		).toBe(`stateDiagram-v2
+  A --> B
+  note left of A: short
+  note right of A
+    two
+    lines
+  end note
+  note right of B
+    see: the docs
+  end note`);
+	});
+
+	test("a title goes back into front matter", () => {
+		expect(
+			rewrite(`---
+title: Simple sample
+---
+stateDiagram-v2
+  [*] --> Still`),
+		).toBe(`---
+title: Simple sample
+---
+stateDiagram-v2
+  [*] --> Still`);
+	});
+
+	test("nested composites with transitions between and across them", () => {
+		rewrite(`stateDiagram-v2
+  [*] --> First
+  First --> Second
+  state First {
+    [*] --> fir
+    state Deep {
+      [*] --> d1
+      d1 --> d2 : step
+      d2 --> [*]
+    }
+    fir --> Deep
+  }
+  state "The second" as Second {
+    [*] --> sec
+    sec --> [*]
+  }
+  d2 --> sec : jump
+  Second --> d1`);
 	});
 });
