@@ -4,54 +4,141 @@ import type { DiagramAST } from "../../types.ts";
 
 export type SequenceDiagramAST = DiagramAST & {
 	type: "sequenceDiagram";
-	/** Participants in declaration order. */
+	/** Participants in order of appearance, left to right. */
 	participants: Participant[];
+	/** `box … end` groups of participants, in source order. */
+	boxes: ParticipantBox[];
 	/** All statements (messages, notes, activations, groups) in order. */
 	statements: SequenceStatement[];
+	/** `%%{wrap}%%`: text wraps to its column unless a statement says
+	 * `nowrap:`. */
+	wrap: boolean;
+	/** Whether the participants are drawn again at the foot of the diagram.
+	 * True unless an init directive (`sequence.mirrorActors`) says not to. */
+	mirrorActors: boolean;
 };
+
+/** What a participant is, which is the symbol it is drawn with: a box, a
+ * stick figure, or one of the six shapes `@{ "type": … }` names. */
+export type ParticipantKind =
+	| "participant"
+	| "actor"
+	| "boundary"
+	| "control"
+	| "entity"
+	| "database"
+	| "collections"
+	| "queue";
+
+export const PARTICIPANT_KINDS: readonly ParticipantKind[] = [
+	"participant",
+	"actor",
+	"boundary",
+	"control",
+	"entity",
+	"database",
+	"collections",
+	"queue",
+];
 
 export type Participant = {
 	actor: string; // identifier used in the diagram source
-	alias?: string; // "as" alias label
-	kind: "participant" | "actor";
+	/** The label drawn, from `as …` or the config's `alias`. Line breaks
+	 * are `\n`. */
+	alias?: string;
+	/** From the keyword (`participant` or `actor`), or from
+	 * `@{ "type": … }` when the declaration has one. */
+	kind: ParticipantKind;
+	/** `link` and `links`: menu entries, label to URL. Parsed, not drawn. */
+	links?: Record<string, string>;
+	/** `properties`. Parsed, not drawn. */
+	properties?: Record<string, unknown>;
+	/** `details`: Mermaid reads it as the id of a page element. Parsed, not
+	 * drawn. */
+	details?: string;
+};
+
+export type ParticipantBox = {
+	/** A CSS colour as written (`Purple`, `rgb(33,66,99)`, `transparent`). */
+	color?: string;
+	label?: string;
+	/** Ids of the participants declared inside the box. */
+	participants: string[];
 };
 
 export type SequenceStatement =
 	| MessageStatement
 	| NoteStatement
 	| ActivationStatement
+	| CreateStatement
+	| DestroyStatement
+	| AutonumberStatement
+	| BlockStatement;
+
+/** The statements that hold other statements, up to their `end`. */
+export type BlockStatement =
 	| LoopStatement
+	| OptStatement
 	| AltStatement
 	| ParStatement
+	| CriticalStatement
 	| BreakStatement
-	| RectStatement
-	| AutonumberStatement;
+	| RectStatement;
 
 export type MessageStatement = {
 	kind: "message";
 	from: string;
 	to: string;
+	/** Message text as displayed: entity codes decoded, line breaks `\n`. */
 	label: string;
 	arrow: ArrowType;
-	/** If true, this is a nested sequence within a group. */
+	/** `()` central connection: which end sits on a lifeline dot. */
+	central?: "from" | "to" | "both";
+	/** `wrap:` (true) or `nowrap:` (false) before the text. */
+	wrap?: boolean;
 };
 
-/** All Mermaid-compatible sequence arrow variants. */
-export type ArrowType =
-	| "->" // solid line, open arrowhead
-	| "->>" // solid line, filled arrowhead
-	| "-->" // dashed line, open arrowhead
-	| "-->>" // dashed line, filled arrowhead
-	| "-x" // solid line, cross head
-	| "--x" // dashed line, cross head
-	| "-)" // solid line, async arrow
-	| "--)"; // dashed line, async arrow
+/** Every Mermaid sequence arrow, as written. Longer forms come before the
+ * forms they start with, so the first that matches a source is the arrow. */
+export const ARROW_TYPES = [
+	"<<-->>", // dotted line, arrowheads at both ends
+	"<<->>", // solid line, arrowheads at both ends
+	"-->>", // dotted line, arrowhead
+	"--|\\", // dotted line, top half arrowhead
+	"--|/", // dotted line, bottom half arrowhead
+	"--\\\\", // dotted line, top stick arrowhead
+	"--//", // dotted line, bottom stick arrowhead
+	"/|--", // dotted line, top half arrowhead at the sender
+	"\\|--", // dotted line, bottom half arrowhead at the sender
+	"//--", // dotted line, top stick arrowhead at the sender
+	"\\\\--", // dotted line, bottom stick arrowhead at the sender
+	"->>", // solid line, arrowhead
+	"-->", // dotted line, no arrowhead
+	"--x", // dotted line, cross
+	"--)", // dotted line, open (async) arrowhead
+	"-|\\", // solid line, top half arrowhead
+	"-|/", // solid line, bottom half arrowhead
+	"-\\\\", // solid line, top stick arrowhead
+	"-//", // solid line, bottom stick arrowhead
+	"/|-", // solid line, top half arrowhead at the sender
+	"\\|-", // solid line, bottom half arrowhead at the sender
+	"//-", // solid line, top stick arrowhead at the sender
+	"\\\\-", // solid line, bottom stick arrowhead at the sender
+	"->", // solid line, no arrowhead
+	"-x", // solid line, cross
+	"-)", // solid line, open (async) arrowhead
+] as const;
+
+export type ArrowType = (typeof ARROW_TYPES)[number];
 
 export type NoteStatement = {
 	kind: "note";
 	position: "over" | "left of" | "right of";
 	actors: string[]; // one or two actor names
+	/** Note text as displayed: entity codes decoded, line breaks `\n`. */
 	text: string;
+	/** `wrap:` (true) or `nowrap:` (false) before the text. */
+	wrap?: boolean;
 };
 
 export type ActivationStatement = {
@@ -60,8 +147,28 @@ export type ActivationStatement = {
 	active: boolean; // true = activate, false = deactivate
 };
 
+/** `create participant …`: the next message is the one that creates
+ * `actor`, whose declaration is in `participants`. Its symbol is drawn at
+ * that message, not in the row at the top. */
+export type CreateStatement = {
+	kind: "create";
+	actor: string;
+};
+
+/** `destroy …`: the next message to or from `actor` ends its lifeline. */
+export type DestroyStatement = {
+	kind: "destroy";
+	actor: string;
+};
+
 export type LoopStatement = {
 	kind: "loop";
+	label: string;
+	statements: SequenceStatement[];
+};
+
+export type OptStatement = {
+	kind: "opt";
 	label: string;
 	statements: SequenceStatement[];
 };
@@ -73,7 +180,18 @@ export type AltStatement = {
 
 export type ParStatement = {
 	kind: "par";
+	/** True when written `par_over`. Mermaid 12 draws it as it draws `par`. */
+	overlap: boolean;
 	branches: { label: string; statements: SequenceStatement[] }[];
+};
+
+/** `critical … option … end`: what must happen, then what is done in each
+ * circumstance that stops it. */
+export type CriticalStatement = {
+	kind: "critical";
+	label: string;
+	statements: SequenceStatement[];
+	options: { label: string; statements: SequenceStatement[] }[];
 };
 
 export type BreakStatement = {
@@ -88,6 +206,13 @@ export type RectStatement = {
 	statements: SequenceStatement[];
 };
 
+/** `autonumber`, `autonumber <start> [<step>]`, or `autonumber off`. The
+ * count runs whether or not it shows; this says whether it shows from here
+ * on, and where it and its step are set anew. */
 export type AutonumberStatement = {
 	kind: "autonumber";
+	/** False for `autonumber off`. */
+	visible: boolean;
+	start?: number;
+	step?: number;
 };

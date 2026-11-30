@@ -10,15 +10,16 @@ export class SequenceDiagram extends Diagram<SequenceDiagramAST> {
 	readonly type = "sequenceDiagram";
 	readonly name = "Sequence Diagram";
 
+	/** `sequenceDiagram`, as Mermaid's own detector reads it. The header may
+	 * share its line with statements: `sequenceDiagram;A->>B: hi`. */
 	detect(firstLine: string): boolean {
-		const l = firstLine.trim().toLowerCase();
-		return l === "sequencediagram" || l === "sequence";
+		return /^\s*sequenceDiagram(?![A-Za-z0-9_])/.test(firstLine);
 	}
 
-	parse(tokens: Token[], source?: string): ParseResult<SequenceDiagramAST> {
-		const parser = new SequenceParser(tokens);
-		if (source) parser.setSource(source.split("\n"));
-		return parser.parse();
+	/** The parser scans the source text; the shared token stream cannot
+	 * carry this grammar. */
+	parse(_tokens: Token[], source = ""): ParseResult<SequenceDiagramAST> {
+		return new SequenceParser(source).parse();
 	}
 
 	render(ast: SequenceDiagramAST): string {
