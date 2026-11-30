@@ -75,7 +75,8 @@ export interface CompoundPadding {
 	bottom: number;
 }
 
-/** A box in a scope's layout. */
+/** A box in a scope's layout. What a renderer adds to it is optional: a
+ * virtual node has none of it. */
 export interface ScopeNode<N extends LayoutNodeLike, R> {
 	id: string;
 	/** `"virtual"` is a waypoint of an edge that spans several ranks: it
@@ -166,8 +167,6 @@ export abstract class ScopedRenderer<
 	/** The boxes of a scope, at the size they are drawn. A compound is laid
 	 * out first (`layoutScope`) and sized around the result. */
 	protected abstract scopeNodes(scope: string, horizontal: boolean): N[];
-
-	protected abstract virtualNode(id: string): N;
 
 	/** The least gap between two ranks and between two boxes of a rank, and
 	 * what a sideways rank gap keeps beyond the longest text lying in it. */
@@ -358,7 +357,7 @@ export abstract class ScopedRenderer<
 		const virtualNodes = insertVirtualNodes<N, ScopeEdge<R>>(
 			edges,
 			ranks,
-			(id) => this.virtualNode(id),
+			(id) => ({ id, kind: "virtual", width: 1, height: 1 }) as N,
 		);
 		const allNodes = [...nodes, ...virtualNodes];
 		const segments = buildSegmentEdges(edges);

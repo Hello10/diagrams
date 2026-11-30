@@ -907,10 +907,6 @@ export class ClassRenderer extends ScopedRenderer<
 		return nodes;
 	}
 
-	protected virtualNode(id: string): LayoutNode {
-		return { id, kind: "virtual", width: 1, height: 1 };
-	}
-
 	protected gaps(): { rank: number; node: number; label: number } {
 		return { rank: RANK_GAP_Y, node: NODE_GAP_X, label: RANK_LABEL_PAD };
 	}

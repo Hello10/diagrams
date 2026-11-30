@@ -137,7 +137,6 @@ type SyntheticKind =
 
 interface LayoutNode extends ScopeNode<LayoutNode, ResolvedTx> {
 	kind: SyntheticKind;
-	originalId: string;
 	label?: string;
 	/** A state's name, and the description lines under it. */
 	lines?: TextLine[];
@@ -347,7 +346,6 @@ export class StateRenderer extends ScopedRenderer<
 			list.push({
 				id,
 				kind: `marker-${kind}`,
-				originalId: STAR,
 				width: MARKER_RADIUS * 2,
 				height: MARKER_RADIUS * 2,
 			});
@@ -388,10 +386,6 @@ export class StateRenderer extends ScopedRenderer<
 			),
 			...(this.markers.get(scope) ?? []).map((marker) => ({ ...marker })),
 		];
-	}
-
-	protected virtualNode(id: string): LayoutNode {
-		return { id, kind: "virtual", originalId: id, width: 1, height: 1 };
 	}
 
 	protected gaps(
@@ -452,7 +446,6 @@ export class StateRenderer extends ScopedRenderer<
 			const node: LayoutNode = {
 				id: regionKey(id, r),
 				kind: "region",
-				originalId: id,
 				width,
 				height,
 				innerLayout,
@@ -480,7 +473,7 @@ export class StateRenderer extends ScopedRenderer<
 
 	private buildLayoutNode(state: StateNode, horizontal: boolean): LayoutNode {
 		const lines = labelLines(state.label ?? state.id);
-		const base = { id: state.id, originalId: state.id, state };
+		const base = { id: state.id, state };
 
 		if (isComposite(state)) {
 			const label = lines.map(lineText).filter(Boolean).join(" ");
