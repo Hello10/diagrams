@@ -1,3 +1,4 @@
+import { parseCall } from "./UiParser.ts";
 import {
 	renderAction,
 	renderArgs,
@@ -124,10 +125,10 @@ export function renderNode(node: UiNode, indent: string): string[] {
 	if (node.content !== undefined) parts.push(`"${node.content}"`);
 	if (node.id !== undefined) parts.push(`#${node.id}`);
 	for (const [k, v] of Object.entries(node.attributes))
-		parts.push(`${k}=${quote(v)}`);
+		parts.push(`${k}=${pairValue(k, v)}`);
 	// Unresolved pairs/words (when the name did not resolve) still round-trip.
 	for (const [k, v] of Object.entries(node.pairs)) {
-		if (!(k in node.attributes)) parts.push(`${k}=${quote(v)}`);
+		if (!(k in node.attributes)) parts.push(`${k}=${pairValue(k, v)}`);
 	}
 	for (const w of node.words) if (!node.flags.includes(w)) parts.push(w);
 	parts.push(...node.flags);
@@ -166,7 +167,7 @@ function renderOverride(o: UiOverride): string {
 	const parts = [`#${o.handle}`];
 	if (o.content !== undefined) parts.push(`"${o.content}"`);
 	for (const [k, v] of Object.entries(o.attributes))
-		parts.push(`${k}=${quote(v)}`);
+		parts.push(`${k}=${pairValue(k, v)}`);
 	parts.push(...o.flags);
 	if (o.mode)
 		parts.push(
@@ -174,6 +175,12 @@ function renderOverride(o: UiOverride): string {
 		);
 	for (const h of o.handlers) parts.push(renderHandler(h));
 	return parts.join(" ");
+}
+
+/** A value after `key=`. A link's `to=` that is a call is written as one,
+ * its list after its name; quoted, it would be text. */
+function pairValue(key: string, value: string): string {
+	return key === "to" && parseCall(value)?.args ? value : quote(value);
 }
 
 function quote(value: string): string {

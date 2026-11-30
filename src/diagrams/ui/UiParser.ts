@@ -106,6 +106,11 @@ export class UiParser extends UiTokenParser<UiAST> {
 	private actionTokens = new Map<UiAction, Token>();
 	private componentTokens = new Map<UiComponent, Token>();
 	private layoutTokens = new Map<UiComponent, Token>();
+	/** The `to=` of a node or an override that is written as a call. */
+	private screenCalls = new Map<
+		UiNode | UiOverride,
+		{ name: string; list: ItemList }
+	>();
 	private modeTokens = new Map<UiMode, Token>();
 
 	/** Parse and check a document on its own: imports from other documents
@@ -323,16 +328,22 @@ export class UiParser extends UiTokenParser<UiAST> {
 			return;
 		}
 		const names: string[] = [];
-		while (!this.atStatementEnd()) {
-			const t = this.consume();
-			if (t.type === "identifier" && t.value === ",") continue;
-			if (t.type === "identifier" && isPascal(t.value)) names.push(t.value);
-			else
-				this.error(
-					`Expected an element or component name, got "${t.value}"`,
+		this.separated(
+			'`use "@mod" A, B`',
+			() => !this.atStatementEnd(),
+			() => {
+				const t = this.consume();
+				if (t.type === "identifier" && isPascal(t.value)) {
+					names.push(t.value);
+					return true;
+				}
+				this.unexpected(
 					t,
+					`Expected an element or component name, got "${t.value}"`,
 				);
-		}
+				return false;
+			},
+		);
 		this.endStatement();
 		if (names.length === 0) {
 			this.error(
@@ -351,17 +362,24 @@ export class UiParser extends UiTokenParser<UiAST> {
 		const module = this.parseModule(keyword);
 		if (module === undefined) return;
 		const names: string[] = [];
-		while (!this.atStatementEnd()) {
-			const t = this.consume();
-			if (t.type === "identifier" && t.value === ",") continue;
-			if (t.type === "identifier" && isLower(t.value)) names.push(t.value);
-			else if (t.type === "tilde")
-				this.error(
-					`Operations are listed bare in api: ${t.value}; the sigil goes where one is used`,
-					t,
-				);
-			else this.error(`Expected an operation name, got "${t.value}"`, t);
-		}
+		this.separated(
+			'`api "@mod" a, b`',
+			() => !this.atStatementEnd(),
+			() => {
+				const t = this.consume();
+				if (t.type === "identifier" && isLower(t.value)) {
+					names.push(t.value);
+					return true;
+				}
+				if (t.type === "tilde")
+					this.error(
+						`Operations are listed bare in api: ${t.value}; the sigil goes where one is used`,
+						t,
+					);
+				else this.unexpected(t, `Expected an operation name, got "${t.value}"`);
+				return false;
+			},
+		);
 		this.endStatement();
 		this.apis.push({ module, names });
 	}
@@ -394,16 +412,18 @@ export class UiParser extends UiTokenParser<UiAST> {
 		if (kind === "layout") component.isLayout = true;
 		this.componentTokens.set(component, nameToken);
 
-		const params = this.peek();
-		if (params?.type === "bracket" && params.value.startsWith("(")) {
-			this.consume();
-			component.params = splitList(params.value.slice(1, -1));
-			for (const param of component.params) {
-				if (!isLower(param))
-					this.error(`Parameters are lowercase names, got "${param}"`, params);
+		if (this.atList()) {
+			const list = this.parseItems();
+			component.params = list.items.map(written);
+			for (const item of list.items) {
+				if (item.key !== undefined || !isLower(item.text))
+					this.error(
+						`Parameters are lowercase names, got "${written(item)}"`,
+						item.token,
+					);
 			}
 			if (isScreen)
-				this.error("Screens take route params, not parameters", params);
+				this.error("Screens take route params, not parameters", list.open);
 		}
 
 		while (!this.atStatementEnd() && this.peek()?.value !== "{") {
@@ -414,20 +434,24 @@ export class UiParser extends UiTokenParser<UiAST> {
 				component.routeParams = [
 					...component.route.matchAll(/:([A-Za-z_][A-Za-z0-9_]*)/g),
 				].map((m) => m[1] ?? "");
+				this.rejectCall("route");
 				continue;
 			}
 			if (t.type === "attribute" && t.value.startsWith("layout=")) {
 				if (!isScreen) this.error("Only screens name a layout", t);
-				const call = parseCall(t.value.slice("layout=".length));
-				if (!call) {
+				const name = t.value.slice("layout=".length);
+				const list = this.atList()
+					? this.parseItems()
+					: { items: [], sound: true };
+				if (!isPascal(name)) {
 					this.error(
 						"layout= names a layout, with arguments in parens: `layout=AppShell(current=Search)`",
 						t,
 					);
 					continue;
 				}
-				component.layoutName = call.name;
-				component.layoutArgs = this.argList(call.args, t);
+				component.layoutName = name;
+				component.layoutArgs = this.args(list);
 				this.layoutTokens.set(component, t);
 				continue;
 			}
@@ -435,16 +459,12 @@ export class UiParser extends UiTokenParser<UiAST> {
 				const mode: UiMode = { name: t.value.slice(1) };
 				if (!isLower(mode.name))
 					this.error(`Mode names are lowercase: @${mode.name}`, t);
-				const param = this.peek();
-				if (param?.type === "bracket" && param.value.startsWith("(")) {
-					this.consume();
-					const names = splitList(param.value.slice(1, -1));
-					if (names.length !== 1 || !isLower(names[0] ?? ""))
-						this.error(
-							`A mode takes at most one parameter: @${mode.name}(name)`,
-							param,
-						);
-					else mode.param = names[0];
+				if (this.atList()) {
+					const param = this.one(
+						`A mode takes at most one parameter: @${mode.name}(name)`,
+						isLower,
+					);
+					if (param !== undefined) mode.param = param;
 				}
 				if (component.modes.some((m) => m.name === mode.name))
 					this.error(`Duplicate mode @${mode.name}`, t);
@@ -452,7 +472,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 				this.modeTokens.set(mode, t);
 				continue;
 			}
-			this.error(`Unexpected "${t.value}" on ${keyword.value} line`, t);
+			this.unexpected(t, `Unexpected "${t.value}" on ${keyword.value} line`);
 		}
 		if (isScreen && component.route === undefined) {
 			this.error(
@@ -617,11 +637,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 			outcomes: [],
 		};
 		this.ioTokens.set(io, nameToken);
-		const args = this.peek();
-		if (args?.type === "bracket" && args.value.startsWith("(")) {
-			this.consume();
-			io.args = this.argList(args.value.slice(1, -1), args);
-		}
+		if (this.atList()) io.args = this.args(this.parseItems());
 		while (!this.atStatementEnd() && this.peek()?.value !== "{") {
 			const t = this.consume();
 			if (t.type === "identifier" && t.value === "idle") {
@@ -631,7 +647,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 				);
 				continue;
 			}
-			this.error(`Unexpected "${t.value}" after ~${io.name}`, t);
+			this.unexpected(t, `Unexpected "${t.value}" after ~${io.name}`);
 		}
 		target.push(io);
 		if (this.peek()?.value === "{" || this.indentedBlockAhead()) {
@@ -762,11 +778,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 		const head = this.consume();
 		const node = this.newNode("instance", head);
 		node.name = head.value;
-		const args = this.peek();
-		if (args?.type === "bracket" && args.value.startsWith("(")) {
-			this.consume();
-			node.args = this.argList(args.value.slice(1, -1), args);
-		}
+		if (this.atList()) node.args = this.args(this.parseItems());
 		this.parseNodeTail(node);
 		this.parseChildren(node);
 		return node;
@@ -799,13 +811,14 @@ export class UiParser extends UiTokenParser<UiAST> {
 			if (t.type === "attribute") {
 				const eq = t.value.indexOf("=");
 				const key = t.value.slice(0, eq);
+				const value = this.pairValue(node, key, t.value.slice(eq + 1));
 				if (key === "id") this.error("Ids are written #name", t);
 				else if (key === "data")
 					this.error(
 						'data= is gone: content is `"{path}"`, media is `src=path`',
 						t,
 					);
-				else node.pairs[key] = t.value.slice(eq + 1);
+				else node.pairs[key] = value;
 				continue;
 			}
 			if (t.type === "arrow") {
@@ -823,8 +836,9 @@ export class UiParser extends UiTokenParser<UiAST> {
 				);
 				continue;
 			}
-			if (t.type === "bracket" && t.value.startsWith("(")) {
+			if (isPunctuation(t, "(")) {
 				this.error("Arguments go directly after the name: `Nav(current)`", t);
+				this.skipList();
 				continue;
 			}
 			if (
@@ -900,7 +914,9 @@ export class UiParser extends UiTokenParser<UiAST> {
 			const t = this.consume();
 			if (t.type === "attribute") {
 				const eq = t.value.indexOf("=");
-				node.pairs[t.value.slice(0, eq)] = t.value.slice(eq + 1);
+				const key = t.value.slice(0, eq);
+				node.pairs[key] = t.value.slice(eq + 1);
+				this.rejectCall(key);
 				continue;
 			}
 			if (t.type === "hash") {
@@ -910,7 +926,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 				);
 				continue;
 			}
-			this.error(`Unexpected "${t.value}" on list line`, t);
+			this.unexpected(t, `Unexpected "${t.value}" on list line`);
 		}
 		this.parseChildren(node);
 		if (node.children.length === 0)
@@ -923,7 +939,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 		const node = this.newNode("modal", head);
 		while (!this.atStatementEnd() && this.peek()?.value !== "{") {
 			const t = this.consume();
-			this.error(`Unexpected "${t.value}" on modal`, t);
+			this.unexpected(t, `Unexpected "${t.value}" on modal`);
 		}
 		this.parseChildren(node);
 		if (node.children.length === 0) this.error("modal needs a body", head);
@@ -1200,11 +1216,13 @@ export class UiParser extends UiTokenParser<UiAST> {
 				return { kind: "io", name, mode: mode as UiIoMode };
 			}
 			case "hook": {
-				if (this.peek()?.type === "bracket")
+				if (this.atList()) {
 					this.error(
 						`A mode condition takes no value: ${t.value}`,
 						this.consume(),
 					);
+					this.skipList();
+				}
 				if (hasSubject)
 					this.error("With a subject, cases are values, not conditions", t);
 				return { kind: "mode", mode: t.value.slice(1) };
@@ -1273,17 +1291,21 @@ export class UiParser extends UiTokenParser<UiAST> {
 			}
 			if (t.type === "attribute") {
 				const eq = t.value.indexOf("=");
-				override.attributes[t.value.slice(0, eq)] = t.value.slice(eq + 1);
+				const key = t.value.slice(0, eq);
+				override.attributes[key] = this.pairValue(
+					override,
+					key,
+					t.value.slice(eq + 1),
+				);
 				continue;
 			}
 			if (t.type === "hook") {
 				const mode: { mode: string; value?: string } = {
 					mode: t.value.slice(1),
 				};
-				const value = this.peek();
-				if (value?.type === "bracket" && value.value.startsWith("(")) {
-					this.consume();
-					mode.value = value.value.slice(1, -1).trim();
+				if (this.atList()) {
+					const value = this.one(`A mode takes one value: ${t.value}(value)`);
+					if (value !== undefined) mode.value = value;
 				}
 				override.mode = mode;
 				continue;
@@ -1304,9 +1326,9 @@ export class UiParser extends UiTokenParser<UiAST> {
 				override.flags.push(t.value);
 				continue;
 			}
-			this.error(
-				`Unexpected "${t.value}" in override of #${override.handle}`,
+			this.unexpected(
 				t,
+				`Unexpected "${t.value}" in override of #${override.handle}`,
 			);
 		}
 		this.endStatement();
@@ -1324,18 +1346,12 @@ export class UiParser extends UiTokenParser<UiAST> {
 			this.skipStatement();
 			return undefined;
 		}
-		let param: string | undefined;
-		const bracket = this.peek();
-		if (bracket?.type === "bracket" && bracket.value.startsWith("(")) {
-			this.consume();
-			const names = splitList(bracket.value.slice(1, -1));
-			if (names.length !== 1 || !isLower(names[0] ?? ""))
-				this.error(
+		const param = this.atList()
+			? this.one(
 					`A handler binds the event's one value to a name: $${event}(name)`,
-					bracket,
-				);
-			else param = names[0];
-		}
+					isLower,
+				)
+			: undefined;
 		const arrow = this.peek();
 		if (arrow?.type !== "arrow") {
 			this.error(
@@ -1368,13 +1384,11 @@ export class UiParser extends UiTokenParser<UiAST> {
 		switch (t.type) {
 			case "hook": {
 				action = { kind: "mode", mode: t.value.slice(1) };
-				const value = this.peek();
-				if (value?.type === "bracket" && value.value.startsWith("(")) {
-					this.consume();
-					const inner = value.value.slice(1, -1).trim();
-					if (inner.includes(",") || inner.includes("="))
-						this.error(`A mode takes one value: @${action.mode}(value)`, value);
-					else action.value = inner;
+				if (this.atList()) {
+					const value = this.one(
+						`A mode takes one value: @${action.mode}(value)`,
+					);
+					if (value !== undefined) action.value = value;
 				}
 				break;
 			}
@@ -1390,16 +1404,11 @@ export class UiParser extends UiTokenParser<UiAST> {
 			case "identifier":
 				if (t.value.startsWith("$")) {
 					action = { kind: "emit", event: t.value.slice(1) };
-					const value = this.peek();
-					if (value?.type === "bracket" && value.value.startsWith("(")) {
-						this.consume();
-						const inner = value.value.slice(1, -1).trim();
-						if (inner.includes(",") || inner.includes("="))
-							this.error(
-								`An event carries one value: $${action.event}(value)`,
-								value,
-							);
-						else action.value = inner;
+					if (this.atList()) {
+						const value = this.one(
+							`An event carries one value: $${action.event}(value)`,
+						);
+						if (value !== undefined) action.value = value;
 					}
 					break;
 				}
@@ -1415,11 +1424,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 					}
 					this.consume();
 					action = { kind: "go", screen: screen.value, args: {} };
-					const args = this.peek();
-					if (args?.type === "bracket" && args.value.startsWith("(")) {
-						this.consume();
-						action.args = this.argList(args.value.slice(1, -1), args);
-					}
+					if (this.atList()) action.args = this.args(this.parseItems());
 					break;
 				}
 				if (isPascal(t.value)) {
@@ -1459,25 +1464,200 @@ export class UiParser extends UiTokenParser<UiAST> {
 			this.error(`The ui arrow is =>, got ${arrow.value}`, arrow);
 	}
 
+	// ─── Lists ─────────────────────────────────────────────────────────────────
+
+	/** Is the next token the `(` that opens a list? */
+	private atList(): boolean {
+		return isPunctuation(this.peek(), "(");
+	}
+
+	/** Items with exactly one comma between each two, while `more` says
+	 * there are any: the names of a `use` or an `api`, and what a `(…)`
+	 * holds. `item` reads one, or reports what stands in its place and
+	 * returns false. A comma that is missing, doubled, leading, or trailing
+	 * is one error, which shows the form; the items around it are still
+	 * read. Returns whether the list was sound. */
+	private separated(
+		form: string,
+		more: () => boolean,
+		item: () => boolean,
+	): boolean {
+		let sound = true;
+		const misplaced = (at: Token) => {
+			if (sound)
+				this.error(`Items are separated by one comma each, as in ${form}`, at);
+			sound = false;
+		};
+		let last: "none" | "item" | "comma" = "none";
+		let comma: Token | undefined;
+		while (more()) {
+			const t = this.peek() as Token;
+			if (isPunctuation(t, ",")) {
+				if (last !== "item") misplaced(t);
+				comma = this.consume();
+				last = "comma";
+				continue;
+			}
+			if (!item()) sound = false;
+			else if (last === "item") misplaced(t);
+			last = "item";
+		}
+		if (last === "comma" && comma) misplaced(comma);
+		return sound;
+	}
+
+	/** `(item, item)`, from its `(` through its `)`. An item is a value, or
+	 * `name=value`. `sound` is false when the list itself was an error. */
+	private parseItems(): ItemList {
+		const open = this.consume();
+		const items: ListItem[] = [];
+		let given = false;
+		let sound = this.separated(
+			"`(a, b=c)`",
+			() =>
+				!given && !this.atStatementEnd() && !isPunctuation(this.peek(), ")"),
+			() => {
+				const item = this.parseItem();
+				if (item) items.push(item);
+				else {
+					// What stands there is no item, so what the rest is is unknown.
+					this.skipList();
+					given = true;
+				}
+				return item !== undefined;
+			},
+		);
+		if (given) return { open, items, sound: false };
+		if (isPunctuation(this.peek(), ")")) this.consume();
+		else {
+			this.error('"(" is never closed; a list ends with ")"', open);
+			sound = false;
+		}
+		return { open, items, sound };
+	}
+
+	/** One item, or an error where one should be, with nothing consumed
+	 * past what was read. */
+	private parseItem(): ListItem | undefined {
+		const first = this.peek() as Token;
+		if (!isValue(first)) {
+			this.error(
+				`Unexpected "${first.value}" in a list; an item is a value or name=value`,
+				first,
+			);
+			return undefined;
+		}
+		this.consume();
+		if (!isPunctuation(this.peek(), "=")) {
+			return { token: first, text: asWritten(first) };
+		}
+		this.consume();
+		const value = this.peek();
+		if (!value || !isValue(value)) {
+			const found =
+				!value ||
+				this.atStatementEnd() ||
+				isPunctuation(value, ")") ||
+				isPunctuation(value, ",")
+					? ""
+					: `, got "${value.value}"`;
+			this.error(
+				`Expected a value after ${asWritten(first)}=${found}`,
+				found && value ? value : first,
+			);
+			return undefined;
+		}
+		this.consume();
+		return { token: first, key: asWritten(first), text: asWritten(value) };
+	}
+
+	/** Give up on a list whose `(` is consumed: on to its `)`, or to the end
+	 * of the statement when it has none. */
+	private skipList(): void {
+		let depth = 1;
+		while (!this.atStatementEnd()) {
+			const t = this.consume();
+			if (isPunctuation(t, "(")) depth++;
+			if (isPunctuation(t, ")") && --depth === 0) return;
+		}
+	}
+
+	/** A list of exactly one value, for what takes one: a mode's or an
+	 * event's value, a handler's parameter. */
+	private one(
+		message: string,
+		accepts: (text: string) => boolean = () => true,
+	): string | undefined {
+		const list = this.parseItems();
+		if (!list.sound) return undefined;
+		const [only] = list.items;
+		if (
+			list.items.length !== 1 ||
+			!only ||
+			only.key !== undefined ||
+			!accepts(only.text)
+		) {
+			this.error(message, list.open);
+			return undefined;
+		}
+		return only.text;
+	}
+
 	/** `(a=b, c)` → { a: "b", c: "c" } */
-	private argList(inner: string, token: Token): Record<string, string> {
+	private args(
+		list: Pick<ItemList, "items" | "sound">,
+	): Record<string, string> {
 		const out: Record<string, string> = {};
-		for (const part of splitTopLevel(inner)) {
-			const eq = part.indexOf("=");
-			const key = eq === -1 ? part : part.slice(0, eq).trim();
-			const value = eq === -1 ? part : part.slice(eq + 1).trim();
+		for (const item of list.items) {
+			const key = item.key ?? item.text;
 			if (!isLower(key)) {
-				this.error(
-					`Arguments are named: (name=value), with name short for name=name; got "${part}"`,
-					token,
-				);
+				// In a list that is already an error, this may be its doing.
+				if (list.sound)
+					this.error(
+						`Arguments are named: (name=value), with name short for name=name; got "${written(item)}"`,
+						item.token,
+					);
 				continue;
 			}
 			if (out[key] !== undefined)
-				this.error(`Duplicate argument "${key}"`, token);
-			out[key] = value;
+				this.error(`Duplicate argument "${key}"`, item.token);
+			out[key] = item.text;
 		}
 		return out;
+	}
+
+	/** The value of a `key=value` on an element line or in an override. A
+	 * list directly after it makes it a call, which is what a link's `to=`
+	 * is: `to=Band(id=show.band.id)`. */
+	private pairValue(
+		owner: UiNode | UiOverride,
+		key: string,
+		value: string,
+	): string {
+		if (!this.atList()) return value;
+		if (key !== "to") {
+			this.rejectCall(key);
+			return value;
+		}
+		const list = this.parseItems();
+		this.screenCalls.set(owner, { name: value, list });
+		return `${value}(${list.items.map(written).join(", ")})`;
+	}
+
+	/** A list after a `key=value` that is not a call. */
+	private rejectCall(key: string): void {
+		if (!this.atList()) return;
+		this.error(
+			`${key}= takes a value, not a call; text with parens in it is quoted: ${key}="…"`,
+			this.consume(),
+		);
+		this.skipList();
+	}
+
+	/** A token nothing on its line takes. A list is given up whole. */
+	private unexpected(t: Token, message: string): void {
+		this.error(message, t);
+		if (isPunctuation(t, "(")) this.skipList();
 	}
 
 	// ─── Blocks and statements ─────────────────────────────────────────────────
@@ -1868,16 +2048,15 @@ export class UiParser extends UiTokenParser<UiAST> {
 			if (action.kind === "go") out.push(action.screen);
 		for (const node of this.allNodes(component)) {
 			const to = node.pairs.to ?? node.attributes.to;
-			const call = to === undefined ? undefined : parseCall(to);
-			if (call) out.push(call.name);
+			if (to !== undefined) out.push(this.screenCall(node, to).name);
 		}
 		for (const when of component.whens)
 			for (const kase of when.cases ?? [])
 				for (const o of kase.overrides) {
-					const call = o.attributes.to ? parseCall(o.attributes.to) : undefined;
-					if (call) out.push(call.name);
+					if (o.attributes.to)
+						out.push(this.screenCall(o, o.attributes.to).name);
 				}
-		return out;
+		return out.filter(isPascal);
 	}
 
 	private resolveNode(
@@ -2110,6 +2289,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 						for (const [key, value] of Object.entries(node.attributes)) {
 							if (key === "to")
 								this.checkScreenCall(
+									node,
 									value,
 									component,
 									locals,
@@ -2295,7 +2475,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 			if (contract && !contract.attributes.includes(key))
 				this.error(`${node.name} has no attribute "${key}"`, token);
 			else if (key === "to")
-				this.checkScreenCall(value, component, locals, handles, ast, token);
+				this.checkScreenCall(o, value, component, locals, handles, ast, token);
 			else if (
 				UI_DATA_ATTRIBUTES.has(key) ||
 				(key === "value" && isDataPath(value))
@@ -2433,8 +2613,23 @@ export class UiParser extends UiTokenParser<UiAST> {
 		}
 	}
 
+	/** What a `to=` names and passes, as its line was read: the value is
+	 * the name, and the items are the list that followed it. */
+	private screenCall(
+		owner: UiNode | UiOverride,
+		value: string,
+	): { name: string; list: Pick<ItemList, "items" | "sound"> } {
+		return (
+			this.screenCalls.get(owner) ?? {
+				name: value,
+				list: { items: [], sound: true },
+			}
+		);
+	}
+
 	/** `to=Band(id=show.band.id)` */
 	private checkScreenCall(
+		owner: UiNode | UiOverride,
 		value: string,
 		component: UiComponent,
 		locals: Set<string>,
@@ -2442,12 +2637,12 @@ export class UiParser extends UiTokenParser<UiAST> {
 		ast: UiAST,
 		token: Token | undefined,
 	): void {
-		const call = parseCall(value);
-		if (!call) {
+		const call = this.screenCall(owner, value);
+		if (!isPascal(call.name)) {
 			this.error(`to= names a screen: to=Band(id=…); got "${value}"`, token);
 			return;
 		}
-		const args = this.argList(call.args, token ?? (this.peek() as Token));
+		const args = this.args(call.list);
 		this.checkScreenArgs(
 			call.name,
 			args,
@@ -2714,39 +2909,50 @@ export function isDataPath(value: string): boolean {
 	return /^#?[a-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$/.test(value);
 }
 
-/** `(a, b)` contents → ["a", "b"]. */
-function splitList(inner: string): string[] {
-	return inner
-		.split(/[,\s]+/)
-		.map((s) => s.trim())
-		.filter(Boolean);
+/** One item of a `(…)` list: a value, or `name=value`. `text` is the
+ * value as written, a quoted one with its quotes; `token` is where the
+ * item starts. */
+type ListItem = { token: Token; key?: string; text: string };
+
+/** A `(…)` list as read: where it opens, its items, and whether it was
+ * sound, which it is not once it has been reported as an error. */
+type ItemList = { open: Token; items: ListItem[]; sound: boolean };
+
+/** An item as written: `name=value`, or the value alone. */
+function written(item: ListItem): string {
+	return item.key === undefined ? item.text : `${item.key}=${item.text}`;
 }
 
-/** Split on commas outside parentheses and quotes. */
-function splitTopLevel(inner: string): string[] {
-	const out: string[] = [];
-	let depth = 0;
-	let quoted = false;
-	let current = "";
-	for (const ch of inner) {
-		if (ch === '"') quoted = !quoted;
-		if (!quoted) {
-			if (ch === "(") depth++;
-			if (ch === ")") depth--;
-			if (ch === "," && depth === 0) {
-				if (current.trim()) out.push(current.trim());
-				current = "";
-				continue;
-			}
-		}
-		current += ch;
-	}
-	if (current.trim()) out.push(current.trim());
-	return out;
+const PUNCTUATION = new Set(["{", "}", ";", ",", "-", "(", ")", "="]);
+
+/** Is `t` the punctuation `value`? Punctuation is an identifier token. */
+function isPunctuation(t: Token | undefined, value: string): boolean {
+	return t?.type === "identifier" && t.value === value;
 }
 
-/** `Band(id=x)` → { name: "Band", args: "id=x" }; `Search` → args "";
- * `Tickets.Show(id=x)` keeps the namespace in the name. */
+/** Can `t` stand as a value: a word, a string, or something with a sigil?
+ * Which of them a place takes is for its check to say. */
+function isValue(t: Token): boolean {
+	if (t.type === "identifier") return !PUNCTUATION.has(t.value);
+	return (
+		t.type === "string" ||
+		t.type === "hash" ||
+		t.type === "tilde" ||
+		t.type === "hook"
+	);
+}
+
+/** A value token's source text: the tokenizer strips quotes and sigils. */
+function asWritten(t: Token): string {
+	if (t.type === "string") return `"${t.value}"`;
+	if (t.type === "hash") return `#${t.value}`;
+	if (t.type === "tilde") return `~${t.value}`;
+	return t.value;
+}
+
+/** A screen call as the AST holds it, for the renderers: `Band(id=x)` →
+ * { name: "Band", args: "id=x" }; `Search` → args ""; `Tickets.Show(id=x)`
+ * keeps the namespace in the name. */
 export function parseCall(
 	value: string,
 ): { name: string; args: string } | undefined {

@@ -9,6 +9,8 @@ const INDENT_WIDTH = 2;
  * it can say which arrow it got. A lone `-` is punctuation. */
 const ARROW = /[-=]+>|--+/y;
 
+const NUMBER = /[0-9]+(\.[0-9]+)?/y;
+
 /** A line that is `title`, `accTitle`, or `accDescr`, then text: the
  * keyword, an optional `:`, and the rest of the line as it is written. */
 const TEXT_LINE = /^(title|accTitle|accDescr)(?![\w$.=])\s*:?\s*(.*)$/s;
@@ -130,6 +132,8 @@ function lexContent(
 	indentLevel: number,
 ): void {
 	let pos = 0;
+	// How many lists are open. A list ends with its line.
+	let depth = 0;
 
 	while (pos < raw.length) {
 		// Skip spaces between tokens
@@ -178,22 +182,21 @@ function lexContent(
 			continue;
 		}
 
-		// A list in parens, directly after a name: parameters, arguments, or
-		// the one value of a mode or an event. `Card(band)`, `@playing(picked)`.
+		// A list: `(` directly after a name, then items and `,` up to `)`.
+		// Parameters, arguments, or the one value of a mode or an event:
+		// `Card(band)`, `go Band(id=picked.id)`, `@playing(picked)`. In a list
+		// `=` is a token of its own, between an argument's name and its value.
 		if (raw[pos] === "(" && pos > 0 && isIdentChar(raw[pos - 1] ?? "")) {
-			const closeParen = raw.indexOf(")", pos + 1);
-			if (closeParen !== -1) {
-				emit(
-					state,
-					"bracket",
-					raw.slice(pos, closeParen + 1),
-					lineNum,
-					col,
-					indentLevel,
-				);
-				pos = closeParen + 1;
-				continue;
-			}
+			emit(state, "identifier", "(", lineNum, col, indentLevel);
+			depth++;
+			pos++;
+			continue;
+		}
+		if (depth > 0 && (raw[pos] === ")" || raw[pos] === "=")) {
+			emit(state, "identifier", raw[pos] ?? "", lineNum, col, indentLevel);
+			if (raw[pos] === ")") depth--;
+			pos++;
+			continue;
 		}
 
 		// Handle: #id, an instance in a tree, with dotted segments
@@ -266,8 +269,9 @@ function lexContent(
 			}
 			const word = raw.slice(start, pos);
 
-			// Check for attribute: key=value
-			if (raw[pos] === "=") {
+			// Check for attribute: key=value. In a list the word is a name
+			// and `=` follows as its own token.
+			if (raw[pos] === "=" && depth === 0) {
 				pos++; // skip '='
 				let value: string;
 				if (raw[pos] === '"') {
@@ -282,21 +286,11 @@ function lexContent(
 				} else {
 					// An unquoted value ends at whitespace or at a statement or
 					// block terminator, so `value=a.b;` and `{ k=v }` lex cleanly.
-					// Parentheses hold a call (`layout=AppShell(current=Search)`),
-					// so a space inside them does not end the value.
+					// It ends at `(` too: what follows a name there is the list
+					// of a call, `layout=AppShell(current=Search)`.
 					const valueStart = pos;
-					let depth = 0;
-					while (pos < raw.length) {
-						const ch = raw[pos] as string;
-						if (ch === "(") depth++;
-						else if (ch === ")") depth--;
-						else if (
-							depth <= 0 &&
-							(ch === " " || ch === "\t" || ch === ";" || ch === "}")
-						)
-							break;
+					while (pos < raw.length && !" \t;}(".includes(raw[pos] as string))
 						pos++;
-					}
 					value = raw.slice(valueStart, pos);
 				}
 				emit(
@@ -314,13 +308,12 @@ function lexContent(
 			continue;
 		}
 
-		// A run of digits is a word: a number a `when` case matches, or one
-		// in a title's text.
+		// A number is a word: digits, with a decimal part or without. A
+		// `when` case matches one, and an argument may be one.
 		if (raw[pos] !== undefined && /[0-9]/.test(raw[pos] as string)) {
 			const start = pos;
-			while (pos < raw.length && /[0-9]/.test(raw[pos] as string)) {
-				pos++;
-			}
+			NUMBER.lastIndex = pos;
+			pos += NUMBER.exec(raw)?.[0].length ?? 1;
 			emit(
 				state,
 				"identifier",
@@ -333,8 +326,8 @@ function lexContent(
 		}
 
 		// Punctuation that is a token of its own. `{`, `}`, and `;` shape
-		// blocks, `,` separates the names of a `use` or an `api`, and the
-		// parser has a message for a lone `-`.
+		// blocks, `,` separates the items of a list, and the parser has a
+		// message for a lone `-`.
 		if (
 			raw[pos] === "{" ||
 			raw[pos] === "}" ||
@@ -357,12 +350,15 @@ function lexContent(
 			continue;
 		}
 
-		// A character the language has no use for. A run of them is one token.
+		// A character the language has no use for. A run of them is one
+		// token, but a paren is always one of its own: a `(` that follows no
+		// name, a `)` with no list open.
 		const last = state.tokens[state.tokens.length - 1];
 		if (
 			last?.type === "unknown" &&
 			last.line === lineNum &&
-			last.endCol === col
+			last.endCol === col &&
+			!/[()]/.test(last.value + raw[pos])
 		) {
 			last.value += raw[pos];
 			last.endCol++;

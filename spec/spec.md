@@ -234,20 +234,21 @@ Token types:
 
 | Type | Examples |
 |------|----------|
-| `identifier` | `Stack`, `screen`, `band.name`, `$click`, `{`, `}`, `;`, `,`, `-` (single-char punctuation and runs of digits are emitted as identifiers for parser convenience; `;` separates overrides, `,` separates the names of a `use` or an `api`) |
+| `identifier` | `Stack`, `screen`, `band.name`, `$click`, `2`, `1.5`, `{`, `}`, `;`, `,`, `-`, and in a list `(`, `)`, `=` (single-char punctuation and numbers are emitted as identifiers for parser convenience; `;` separates overrides, `,` separates the items of a list) |
 | `hash` | `#query` (a handle: an element id) |
 | `hook` | `@shows` (an `@`-prefixed identifier; the `@` must be followed by an identifier-start char per §2.2; identifiers containing `/` are emitted as `identifier`, not `hook`; the parser reads a hook as a mode) |
 | `tilde` | `~signIn`, `~band.loading` (an operation, with an optional mode path) |
 | `string` | `"double-quoted text"` (unclosed strings consume to end of line) |
-| `attribute` | `key=value`, `key="value with spaces"`, or `key=Call(a=b, c)` (an unquoted value may carry one parenthesised call, spaces included) |
+| `attribute` | `key=value` or `key="value with spaces"`. An unquoted value ends at whitespace, `;`, `}`, or `(`: in `to=Band(id=show.band.id)` the attribute is `to=Band`, and the list after it is the call's |
 | `arrow` | `=>`, the ui arrow. Any other run of `-` or `=` that ends in `>`, and two or more `-`, is an arrow token too (`-->`, `->`, `==>`, `--`), which the parser rejects with "The ui arrow is =>" |
-| `bracket` | `(band)`, `(id=picked.id)` directly after a name: a parameter or argument list (literal text including the brackets) |
 | `text` | The rest of a line that starts with `title`, `accTitle`, or `accDescr`: what follows the keyword and an optional `:`, trimmed and otherwise as written. The keyword before it is an `identifier` |
-| `unknown` | A run of characters no other token takes: `[`, `&`, `%%` after a statement, a `(` that does not follow a name. The parser reports each run as `Unexpected "["` at its line and column, and the document does not parse |
+| `unknown` | A run of characters no other token takes: `[`, `&`, `%%` after a statement. A `(` that does not follow a name and a `)` with no list open are each one of their own. The parser reports each as `Unexpected "["` at its line and column, and the document does not parse |
 | `comment` | `%% comment text` |
 | `directive` | `%%{...}%%` (single-line directive block) |
 | `indent`, `dedent` | Synthetic tokens emitted when indent level changes |
 | `newline` | Line boundary |
+
+A list (§5.4.1) has no token of its own. It opens at a `(` directly after a name and closes at its `)`, or with its line; what is between is tokenized like the rest of the line, except that `=` is a token there, so `name=value` is three tokens and quoted text is one `string` whatever it holds.
 
 A line ends at `\n` or `\r\n`. Indentation is two spaces or one tab per level. Mixed indentation rounds down. Blank lines do not change indent. Indentation is presentational for every UI-diagram block (all close on `end` or are brace blocks); a tree line uses indent presence as the signal for "do you have a body."
 
@@ -1035,12 +1036,14 @@ modal … end
 
 - Content is a quoted string; `{path}` inside it interpolates data: `Heading "{band.name}"`, `Text "Hi, {session.user.name}"`.
 - An attribute is `key=value`. The value is a string, a number, a data path (`src=band.image`, `options=genres`, `value=profile.name`), or, for a link's `to=`, a screen call (`to=Band(id=show.band.id)`).
-- A component takes arguments in parens, named, with the shorthand: `FollowButton(band)` is `FollowButton(band=band)`. A value is a data path, a Name, or quoted text; quoted text is literal, so `Card(title="Hello")` shows Hello where the component writes `{title}`.
+- A component takes arguments in parens, named, with the shorthand: `FollowButton(band)` is `FollowButton(band=band)`. A value is a data path, a Name, a number, or quoted text; quoted text is literal, so `Card(title="Hello")` shows Hello where the component writes `{title}`.
 - `#handle` makes the instance addressable; unique within the component. A handle is needed only where something refers to it.
 - Flags are bare words the element's contract defines (`primary`, `disabled`, `controls`), plus `hidden`.
 - A **handler** is `$event[(param)] => action`, on the line of the element or instance that fires the event. `click` is an event of every element; other events come from the contract, and a component's events are what it emits. A component event carries at most one value; the handler binds it to a name that is in scope on that line: `BandResult(band) $open(picked) => go Band(id=picked.id)`. A line may carry several handlers.
 - `list <data> as <item>` draws its body once per item; the item name is in scope inside the body.
 - `modal … end` draws its body over the component, dimming it.
+
+**Lists.** A list is `(item, item, …)` directly after the name it belongs to, on one line. It holds a component's or a layout's parameters (`component Card(title, size)`); the arguments of a component use, an operation, a `go`, a `layout=`, or a link's `to=` (`Card(title="Hello", size=2)`, `to=Band(id=show.band.id)`); the one parameter of a mode or a handler (`@playing(current)`, `$open(picked)`); or the one value an action gives a mode or an event (`=> @playing(picked)`). An item is a value, or `name=value`. A value is a data path, a Name, a number, `#handle.value`, or quoted text, and quoted text may hold `(`, `)`, `,`, and `=`. Spaces inside a list do not matter, and an empty list, `Card()`, is no arguments. Items are separated by exactly one comma: none missing, doubled, leading, or trailing. The names of a `use` and of an `api` follow the same rule. `to=` and `layout=` are the only attributes that are calls, and a call is written bare: in quotes it is text.
 
 **Actions.** What follows `=>`, after an event or an io mode. Every action starts with a sigil or a verb:
 
@@ -1106,7 +1109,8 @@ A condition is a data path (true when it holds a value), a mode `@name`, or an i
 - io declared after the tree; a tree line after a component-level `when`; `empty` on an `out`; anything but outcomes in an io block
 - duplicate handles, modes, or declarations; no screen at `/`
 - retired words from earlier drafts (`state`, `entry`, `repeat`, `reads`, `writes`, `emits`, `on`, `if`, `data=`, `-->`), each with what replaced it
-- a character the language has no use for, such as `[`, `&`, a `(` that does not follow a name, or `%%` after a statement (a comment is a line of its own): `Unexpected "["` at its line and column, once per run of such characters, with the rest of the line read as if they were not there; a comma anywhere but between the names of a `use` or an `api`
+- a character the language has no use for, such as `[`, `&`, a `(` that does not follow a name, a `)` with no list open, or `%%` after a statement (a comment is a line of its own): `Unexpected "["` at its line and column, once per run of such characters, with the rest of the line read as if they were not there, inside a list as anywhere else; a comma anywhere but between the items of a list
+- a list that is not items with one comma between each two (`Items are separated by one comma each`); a `(` that is never closed; something in a list that is not a value or `name=value`; none or several where one value belongs; a call on an attribute other than `to=` and `layout=`
 
 **Recovery.** One mistake is one error. A line that fails is given up at the point of failure and the next line parses on its own; a check that would only follow from the dropped part (an emit the lost handler would have handled) is not made. Blocks recover by indentation: an `end` sits at the indent of the line that opened its block, so in an indented body a line that comes back to the opener's indent, or an `end` shallower than it, reports the opener as missing its `end` and leaves the line for the enclosing block; an `end` deeper than the opener is reported as extra and skipped. A standard leaf element (`Text`, `Button`, `Input`, …) has no body, so a line indented under one is the next line of the enclosing block. A second line under a `when` case is one error naming the rule. Editors can rely on each error pointing at the line to change.
 

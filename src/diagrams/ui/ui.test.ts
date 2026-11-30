@@ -1215,14 +1215,14 @@ describe("characters outside the language", () => {
 			'L4:26 Unexpected "]"',
 		]);
 		expect(errors(line('Button "Go" (disabled)'))).toEqual([
-			'L4:17 Unexpected "("',
-			'L4:26 Unexpected ")"',
+			'L4:17 Unexpected "(": a list follows its name directly, as in `Nav(current)`',
+			'L4:26 Unexpected ")": no "(" is open',
 		]);
 		expect(errors(line('Button "Go" & disabled'))).toEqual([
 			'L4:17 Unexpected "&"',
 		]);
 		expect(errors(line('Button "Go" $click => go Home(id'))).toContain(
-			'L4:34 Unexpected "("',
+			'L4:34 "(" is never closed; a list ends with ")"',
 		);
 		expect(errors(line('Text "x" …'))).toEqual(['L4:14 Unexpected "…"']);
 		expect(errors(`ui !\n  ${STD} Text\nend`)).toEqual(['L1:4 Unexpected "!"']);
@@ -1263,5 +1263,253 @@ describe("characters outside the language", () => {
 	test("a document with \\r\\n line ends parses to the same AST", () => {
 		const src = `${BASIC}\n`;
 		expect(parse(src.replaceAll("\n", "\r\n"))).toEqual(parse(src));
+	});
+});
+
+describe("lists", () => {
+	const HEAD = `ui
+  ${STD} Stack, Text, Button, Link, Input
+  ${API} items, save
+  component Card(title, size)
+    Text "{title}"
+  end
+  screen Detail route=/d/:id
+    Text "d"
+  end
+  screen Two route=/t/:id/:tab
+    Text "t"
+  end
+  screen Home route=/ @a @b(x)
+`;
+	const home = (body: string) => `${HEAD}    ${body}\n  end\nend`;
+	const first = (body: string) =>
+		assertOk<UiAST>(parse(home(body))).components.Home?.tree[0];
+	const errors = (src: string) => {
+		const r = parse(src);
+		return r.ok
+			? []
+			: r.errors
+					.filter((e) => e.severity === "error")
+					.map((e) => `L${e.line}:${e.col} ${e.message}`);
+	};
+	const COMMAS = "Items are separated by one comma each, as in";
+
+	test("quoted text in an argument may hold parens, commas, and =", () => {
+		expect(first('Card(title="Hello (there)")')?.args).toEqual({
+			title: '"Hello (there)"',
+		});
+		expect(first('Card(title="a, b", size=2)')?.args).toEqual({
+			title: '"a, b"',
+			size: "2",
+		});
+		expect(first('Card(title="x=y)")')?.args).toEqual({ title: '"x=y)"' });
+	});
+
+	test("spaces in a list do not matter, and an empty list is no arguments", () => {
+		expect(first('Card( title = "x" ,size=1.5 )')?.args).toEqual({
+			title: '"x"',
+			size: "1.5",
+		});
+		expect(first("Card()")?.args).toEqual({});
+		// `name` is short for `name=name`.
+		const wrap = assertOk<UiAST>(
+			parse(
+				home('Text "x"').replace(
+					"  screen Home",
+					"  component Wrap(title)\n    Card(title)\n  end\n  screen Home",
+				),
+			),
+		).components.Wrap;
+		expect(wrap?.tree[0]?.args).toEqual({ title: "title" });
+	});
+
+	test("a link's to= is a call: its list is read like any other", () => {
+		expect(first('Link "x" to=Detail(id=1)')?.attributes.to).toBe(
+			"Detail(id=1)",
+		);
+		expect(first('Link "x" to=Detail(id="a (b), c")')?.attributes.to).toBe(
+			'Detail(id="a (b), c")',
+		);
+		expect(first('Link "x" to=Two( id = 1 ,tab=2 )')?.attributes.to).toBe(
+			"Two(id=1, tab=2)",
+		);
+		expect(first('Link "x" to=Home')?.attributes.to).toBe("Home");
+		expect(errors(home('Link "x" to=Two(id=1)'))).toEqual([
+			"L14:5 Two needs tab: `Two(tab=…)`",
+		]);
+		expect(errors(home('Link "x" to=Detail(1)'))).toEqual([
+			'L14:24 Arguments are named: (name=value), with name short for name=name; got "1"',
+			"L14:5 Detail needs id: `Detail(id=…)`",
+		]);
+	});
+
+	test("a call is not text: quoted, it names no screen or layout", () => {
+		expect(errors(home('Link "x" to="Detail(id=1)"'))).toEqual([
+			'L14:5 to= names a screen: to=Band(id=…); got "Detail(id=1)"',
+		]);
+	});
+
+	test("only to= and layout= are calls", () => {
+		expect(errors(home("Input placeholder=Search(beta)"))).toEqual([
+			'L14:29 placeholder= takes a value, not a call; text with parens in it is quoted: placeholder="…"',
+		]);
+		expect(parse(home('Input placeholder="Search (beta)"')).ok).toBe(true);
+	});
+
+	test("toPlaintext writes lists that read back to the same AST", () => {
+		const src = home(
+			[
+				'Card(title="Hello (there), you", size=2)',
+				'    Button "Mode" $click => @b("a, b")',
+				'    Link "x" to=Two(id="a b", tab=2)',
+				'    Link "y" to=Detail(id=1)',
+				'    Button "Go" $click => go Two(id=1, tab=2)',
+			].join("\n"),
+		);
+		const ast = assertOk<UiAST>(parse(src));
+		const text = toPlaintext(ast);
+		expect(text).toContain('    Card(title="Hello (there), you", size=2)');
+		expect(text).toContain('    Button "Mode" $click => @b("a, b")');
+		expect(text).toContain('    Link "x" to=Two(id="a b", tab=2)');
+		const back = assertOk<UiAST>(parse(text));
+		expect(back.components).toEqual(ast.components);
+		expect(toPlaintext(back)).toBe(text);
+	});
+
+	test("a character outside the language is an error inside a list too", () => {
+		expect(errors(home("Card(title=title!)"))[0]).toBe('L14:21 Unexpected "!"');
+		expect(errors(home('Card(title="x", size=[2])'))).toEqual([
+			'L14:26 Unexpected "["',
+			'L14:28 Unexpected "]"',
+		]);
+	});
+
+	test("an unclosed ( and a ) with no list open each say so", () => {
+		expect(errors(home('Card(title="x"'))).toEqual([
+			'L14:9 "(" is never closed; a list ends with ")"',
+		]);
+		expect(errors(home('Link "x" to=Detail(id=1'))).toEqual([
+			'L14:23 "(" is never closed; a list ends with ")"',
+		]);
+		expect(errors(home('Card(title="x"))'))).toEqual([
+			'L14:20 Unexpected ")": no "(" is open',
+		]);
+		expect(errors(home('Card (title="x")'))[0]).toBe(
+			'L14:10 Unexpected "(": a list follows its name directly, as in `Nav(current)`',
+		);
+	});
+
+	test("what is not an item is one error, and the list is given up", () => {
+		expect(errors(home("Card(title=)"))).toEqual([
+			"L14:10 Expected a value after title=",
+		]);
+		expect(errors(home("Card(title=-1)"))).toEqual([
+			'L14:16 Expected a value after title=, got "-"',
+		]);
+		expect(errors(home('Card(title="x", =y)'))).toEqual([
+			'L14:21 Unexpected "=" in a list; an item is a value or name=value',
+		]);
+		expect(errors(home('Card(title => "x")'))[0]).toBe(
+			'L14:16 Unexpected "=>" in a list; an item is a value or name=value',
+		);
+		expect(errors(home('Button "Go" $click => go Detail(id=f(1))'))[0]).toBe(
+			'L14:41 Unexpected "(" in a list; an item is a value or name=value',
+		);
+	});
+
+	test("items are separated by exactly one comma, in every list", () => {
+		const one = (src: string, at: string, form: string) =>
+			expect(errors(src)).toEqual([`${at} ${COMMAS} ${form}`]);
+		const list = "`(a, b=c)`";
+		// arguments
+		one(home('Card(title="x" size=2)'), "L14:20", list);
+		one(home('Card(title="x",, size=2)'), "L14:20", list);
+		one(home('Card(, title="x")'), "L14:10", list);
+		one(home('Card(title="x",)'), "L14:19", list);
+		one(home('Button "Go" $click => go Two(id=1 tab=2)'), "L14:39", list);
+		one(home('Link "x" to=Two(id=1,, tab=2)'), "L14:26", list);
+		// parameters
+		for (const [params, col] of [
+			["(a b)", 17],
+			["(a,, b)", 17],
+			["(,a)", 15],
+			["(a,)", 16],
+		] as const)
+			one(
+				`ui\n  ${STD} Text\n  component C${params}\n    Text "x"\n  end\nend`,
+				`L3:${col}`,
+				list,
+			);
+		// a layout's arguments, an operation's
+		one(
+			`ui\n  ${STD} Text, Outlet\n  layout L(a, b)\n    Outlet\n  end\n  screen S route=/s layout=L(a=1,)\n    Text "x"\n  end\nend`,
+			"L6:33",
+			list,
+		);
+		expect(
+			errors(
+				`ui\n  ${STD} Text\n  ${API} items\n  screen S route=/s\n    in ~items(a=1 b=2)\n    Text "x"\n  end\nend`,
+			),
+		).toEqual([`L5:19 ${COMMAS} ${list}`]);
+		// use and api
+		const use = '`use "@mod" A, B`';
+		const api = '`api "@mod" a, b`';
+		const document = (useLine: string, apiLine = `${API} items, save`) =>
+			`ui\n  ${useLine}\n  ${apiLine}\n  screen S route=/s\n    Text "x"\n  end\nend`;
+		one(document(`${STD} Stack Text`), "L2:36", use);
+		one(document(`${STD} Stack,, Text`), "L2:36", use);
+		one(document(`${STD} , Stack, Text`), "L2:30", use);
+		one(document(`${STD} Stack, Text,`), "L2:41", use);
+		one(document(`${STD} Text`, `${API} items save`), "L3:25", api);
+		one(document(`${STD} Text`, `${API} items,, save`), "L3:25", api);
+		one(document(`${STD} Text`, `${API} , items`), "L3:19", api);
+		one(document(`${STD} Text`, `${API} items,`), "L3:24", api);
+		expect(parse(document(`${STD} Stack , Text`)).ok).toBe(true);
+		expect(parse(document(`${STD} Stack,Text`, `${API}`)).ok).toBe(true);
+	});
+
+	test("a list of one: a mode's value, an event's, a handler's name", () => {
+		expect(
+			first('Button "Go" $click => @b("lit")')?.handlers[0]?.action,
+		).toEqual({ kind: "mode", mode: "b", value: '"lit"' });
+		expect(errors(home('Button "Go" $click => @b(1, 2)'))[0]).toBe(
+			"L14:29 A mode takes one value: @b(value)",
+		);
+		expect(errors(home('Button "Go" $click => @b()'))[0]).toBe(
+			"L14:29 A mode takes one value: @b(value)",
+		);
+		expect(errors(home('Button "Go" $click => $done(a=b)'))[0]).toBe(
+			"L14:32 An event carries one value: $done(value)",
+		);
+		expect(errors(home('Button "Go" $click(a, b) => @a'))[0]).toBe(
+			"L14:23 A handler binds the event's one value to a name: $click(name)",
+		);
+	});
+
+	test("a list is highlighted as data, whatever is in it", () => {
+		const src = home('Card(title="Hello (there)", size=2) $click => @b(title)');
+		const spans = highlight(src)
+			.filter((s) => s.line === 14)
+			.map((s) => `${s.kind}:${src.slice(s.from, s.to)}`);
+		expect(spans).toEqual([
+			"type:Card",
+			'data:(title="Hello (there)", size=2)',
+			"event:$click",
+			"operator:=>",
+			"mode:@b",
+			"data:(title)",
+		]);
+		const link = home('Link "x" to=Detail(id=1) selected');
+		expect(
+			highlight(link)
+				.filter((s) => s.line === 14)
+				.map((s) => `${s.kind}:${link.slice(s.from, s.to)}`),
+		).toEqual([
+			"type:Link",
+			'string:"x"',
+			"property:to",
+			"data:Detail(id=1)",
+			"property:selected",
+		]);
 	});
 });

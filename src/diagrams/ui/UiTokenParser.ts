@@ -1,6 +1,12 @@
 import type { DiagramAST, ParseError, ParseResult } from "../../types.ts";
 import type { Token, TokenType } from "./uiTokens.ts";
 
+/** What to say of a paren that is part of no list. */
+const STRAY: Record<string, string> = {
+	"(": ": a list follows its name directly, as in `Nav(current)`",
+	")": ': no "(" is open',
+};
+
 /**
  * Base for the ui diagram's parser: a recursive descent over the token
  * stream of `uiTokenizer.ts`. A character the tokenizer had no use for is
@@ -17,7 +23,8 @@ export abstract class UiTokenParser<AST extends DiagramAST> {
 		this.pos = 0;
 		this.errors = [];
 		for (const t of tokens) {
-			if (t.type === "unknown") this.error(`Unexpected "${t.value}"`, t);
+			if (t.type === "unknown")
+				this.error(`Unexpected "${t.value}"${STRAY[t.value] ?? ""}`, t);
 		}
 	}
 

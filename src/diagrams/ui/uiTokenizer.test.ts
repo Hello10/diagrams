@@ -78,25 +78,138 @@ describe("tokenize", () => {
 		expect(tokenize("Nav@{x}").some((t) => t.type === "hook")).toBe(false);
 	});
 
-	test("a list in parens directly after a name is one bracket token", () => {
+	test("a list directly after a name is its parens, its items, and its commas", () => {
 		expect(lex("TicketPicker(show=show.id, qty=#qty.value)")).toEqual([
 			"identifier:TicketPicker",
-			"bracket:(show=show.id, qty=#qty.value)",
+			"identifier:(",
+			"identifier:show",
+			"identifier:=",
+			"identifier:show.id",
+			"identifier:,",
+			"identifier:qty",
+			"identifier:=",
+			"hash:qty.value",
+			"identifier:)",
 		]);
 		expect(lex("component Card(band, size) @closed @open(picked)")).toEqual([
 			"identifier:component",
 			"identifier:Card",
-			"bracket:(band, size)",
+			"identifier:(",
+			"identifier:band",
+			"identifier:,",
+			"identifier:size",
+			"identifier:)",
 			"hook:@closed",
 			"hook:@open",
-			"bracket:(picked)",
+			"identifier:(",
+			"identifier:picked",
+			"identifier:)",
 		]);
 		expect(lex("in ~band(id) $open(picked)")).toEqual([
 			"identifier:in",
 			"tilde:band",
-			"bracket:(id)",
+			"identifier:(",
+			"identifier:id",
+			"identifier:)",
 			"identifier:$open",
-			"bracket:(picked)",
+			"identifier:(",
+			"identifier:picked",
+			"identifier:)",
+		]);
+	});
+
+	test("in a list, quoted text is one string whatever is in it", () => {
+		expect(lex('Card(title="Hello (there), you", note="a=b")')).toEqual([
+			"identifier:Card",
+			"identifier:(",
+			"identifier:title",
+			"identifier:=",
+			"string:Hello (there), you",
+			"identifier:,",
+			"identifier:note",
+			"identifier:=",
+			"string:a=b",
+			"identifier:)",
+		]);
+	});
+
+	test("in a list, = stands alone and spaces do not matter", () => {
+		expect(lex("Card( size = 1.5 ,title=Big )")).toEqual([
+			"identifier:Card",
+			"identifier:(",
+			"identifier:size",
+			"identifier:=",
+			"identifier:1.5",
+			"identifier:,",
+			"identifier:title",
+			"identifier:=",
+			"identifier:Big",
+			"identifier:)",
+		]);
+	});
+
+	test("the list of a call follows the attribute that names it", () => {
+		expect(lex('Link "Band" to=Band(id=show.band.id) selected')).toEqual([
+			"identifier:Link",
+			"string:Band",
+			"attribute:to=Band",
+			"identifier:(",
+			"identifier:id",
+			"identifier:=",
+			"identifier:show.band.id",
+			"identifier:)",
+			"identifier:selected",
+		]);
+		expect(lex("screen Home layout=Shell(current=Home, x=1) @a")).toEqual([
+			"identifier:screen",
+			"identifier:Home",
+			"attribute:layout=Shell",
+			"identifier:(",
+			"identifier:current",
+			"identifier:=",
+			"identifier:Home",
+			"identifier:,",
+			"identifier:x",
+			"identifier:=",
+			"identifier:1",
+			"identifier:)",
+			"hook:@a",
+		]);
+	});
+
+	test("a character the language has no use for is unknown in a list too", () => {
+		expect(lex("Card(band=x!, size=[2])")).toEqual([
+			"identifier:Card",
+			"identifier:(",
+			"identifier:band",
+			"identifier:=",
+			"identifier:x",
+			"unknown:!",
+			"identifier:,",
+			"identifier:size",
+			"identifier:=",
+			"unknown:[",
+			"identifier:2",
+			"unknown:]",
+			"identifier:)",
+		]);
+	});
+
+	test("a list ends with its line; a ) with no list open is unknown", () => {
+		expect(lex("Card(band\nText a=b)")).toEqual([
+			"identifier:Card",
+			"identifier:(",
+			"identifier:band",
+			"identifier:Text",
+			"attribute:a=b)",
+		]);
+		expect(lex("Card(band)) )")).toEqual([
+			"identifier:Card",
+			"identifier:(",
+			"identifier:band",
+			"identifier:)",
+			"unknown:)",
+			"unknown:)",
 		]);
 	});
 
@@ -226,7 +339,9 @@ describe("tokenize", () => {
 		expect(lex("title=Foo")).toEqual(["attribute:title=Foo"]);
 		expect(lex("Card(title) title")).toEqual([
 			"identifier:Card",
-			"bracket:(title)",
+			"identifier:(",
+			"identifier:title",
+			"identifier:)",
 			"identifier:title",
 		]);
 	});
@@ -314,10 +429,10 @@ describe("tokenize", () => {
 		]);
 	});
 
-	test("handles an unclosed paren list and an unclosed quote", () => {
+	test("handles an unclosed list and an unclosed quote", () => {
 		expect(lex('Card(band\nInput placeholder="val')).toEqual([
 			"identifier:Card",
-			"unknown:(",
+			"identifier:(",
 			"identifier:band",
 			"identifier:Input",
 			"attribute:placeholder=val",
@@ -348,16 +463,11 @@ describe("tokenize", () => {
 			"tilde:band.loading",
 			"arrow:=>",
 			"hook:@playing",
-			"bracket:(picked)",
+			"identifier:(",
+			"identifier:picked",
+			"identifier:)",
 			"newline:",
 		]);
-	});
-
-	test("an unquoted attribute value keeps a call with spaces in it", () => {
-		const tokens = tokenize("screen Home layout=Shell(current=Home, x=1) @a");
-		const values = tokens.map((t) => `${t.type}:${t.value}`);
-		expect(values).toContain("attribute:layout=Shell(current=Home, x=1)");
-		expect(values).toContain("hook:@a");
 	});
 
 	test("unquoted attribute values stop at ; and }", () => {
@@ -395,9 +505,14 @@ describe("token end positions", () => {
 		expect(ends("Input #query", "hash")).toEqual(["#query"]);
 		expect(ends("in ~band.error", "tilde")).toEqual(["~band.error"]);
 		expect(ends("$click --> @mine", "arrow")).toEqual(["-->"]);
-		expect(ends("Card(band) $open(picked)", "bracket")).toEqual([
-			"(band)",
-			"(picked)",
+		expect(ends('Card(band, title="a b")', "identifier")).toEqual([
+			"Card",
+			"(",
+			"band",
+			",",
+			"title",
+			"=",
+			")",
 		]);
 		expect(ends("  title:  Sign-in flow  ", "text")).toEqual(["Sign-in flow"]);
 		expect(ends('Text "x" !?! y', "unknown")).toEqual(["!?!"]);

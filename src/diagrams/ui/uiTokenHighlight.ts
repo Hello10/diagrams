@@ -33,7 +33,6 @@ function lexicalRanges(tokens: Token[], lines: string[]): HighlightRange[] {
 			case "arrow":
 				out.push(mark(t, "operator"));
 				break;
-			case "bracket":
 			case "text":
 				out.push(mark(t, "label"));
 				break;

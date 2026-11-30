@@ -12,7 +12,22 @@ export function uiHighlight(tokens: Token[]): HighlightRange[] {
 	for (const statement of statements(tokens)) {
 		const first = statement[0];
 		if (!first) continue;
-		for (const [i, t] of statement.entries()) {
+		for (let i = 0; i < statement.length; i++) {
+			const t = statement[i] as Token;
+			if (t.type === "identifier" && t.value === "(") {
+				// A list is data, from its `(` through its `)`; one still
+				// being typed runs to the end of its line.
+				const close = closeOf(statement, i);
+				const end = statement[close] as Token;
+				out.push({
+					line: t.line,
+					col: t.col,
+					endCol: end.endCol,
+					kind: "data",
+				});
+				i = close;
+				continue;
+			}
 			out.push(...classify(t, statement, i, first));
 		}
 	}
@@ -32,8 +47,6 @@ function classify(
 			return [mark(t, "mode")];
 		case "tilde":
 			return [mark(t, "operation")];
-		case "bracket":
-			return [mark(t, "data")];
 		case "string":
 			return interpolations(t);
 		case "identifier":
@@ -56,6 +69,19 @@ function classify(
 	if (isWord(prev, "when", "list", "as")) return [mark(t, "data")];
 	// A lone lowercase word on a line is a flag: `primary`, `disabled`.
 	return [mark(t, "property")];
+}
+
+/** Where the list that opens at `open` closes: the index of its `)`, or of
+ * the statement's last token when it has none. */
+function closeOf(statement: Token[], open: number): number {
+	let depth = 0;
+	for (let i = open; i < statement.length; i++) {
+		const t = statement[i];
+		if (t?.type !== "identifier") continue;
+		if (t.value === "(") depth++;
+		if (t.value === ")" && --depth === 0) return i;
+	}
+	return statement.length - 1;
 }
 
 /** A string, with each `{path}` in it marked as the data it is. */
