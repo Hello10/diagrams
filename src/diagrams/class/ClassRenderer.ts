@@ -47,7 +47,9 @@ import {
 } from "../../styling.ts";
 import {
 	edgeLabel,
+	endMarker,
 	estimateTextWidth,
+	markerHeads,
 	renderCompoundFrame,
 	renderStickyNote,
 	renderTitle,
@@ -563,11 +565,22 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 	}
 
 	protected override renderDefs(): string {
+		// Each marker is drawn for the end of a line, its tip on the last
+		// point, and turns round by itself at a start: one definition
+		// serves both ends.
 		return [
-			markerArrow(MARKER_IDS.arrow),
-			markerTriangle(MARKER_IDS.triangle),
-			markerDiamond(MARKER_IDS.diamondFilled, COLOR_EDGE),
-			markerDiamond(MARKER_IDS.diamondHollow, COLOR_NODE_FILL),
+			endMarker(MARKER_IDS.arrow, markerHeads.arrow(), "either"),
+			endMarker(MARKER_IDS.triangle, markerHeads.triangle(), "either"),
+			endMarker(
+				MARKER_IDS.diamondFilled,
+				markerHeads.diamond(COLOR_EDGE),
+				"either",
+			),
+			endMarker(
+				MARKER_IDS.diamondHollow,
+				markerHeads.diamond(COLOR_NODE_FILL),
+				"either",
+			),
 		].join("");
 	}
 
@@ -2366,21 +2379,6 @@ function markerId(marker: ClassMarker): string | undefined {
 		case "none":
 			return undefined;
 	}
-}
-
-// Each marker is drawn for the end of a line, its tip on the last point,
-// and turns round by itself at a start: one definition serves both ends.
-
-function markerArrow(id: string): string {
-	return `<marker id="${id}" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M 0 0 L 10 5 L 0 10 z" fill="${COLOR_EDGE}"/></marker>`;
-}
-
-function markerTriangle(id: string): string {
-	return `<marker id="${id}" markerWidth="14" markerHeight="14" refX="14" refY="7" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M 0 0 L 14 7 L 0 14 z" fill="white" stroke="${COLOR_EDGE}" stroke-width="1.2"/></marker>`;
-}
-
-function markerDiamond(id: string, fill: string): string {
-	return `<marker id="${id}" markerWidth="16" markerHeight="10" refX="16" refY="5" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M 0 5 L 8 0 L 16 5 L 8 10 z" fill="${fill}" stroke="${COLOR_EDGE}" stroke-width="1.2"/></marker>`;
 }
 
 /** Source bottom to target top: a straight drop when they share an x,

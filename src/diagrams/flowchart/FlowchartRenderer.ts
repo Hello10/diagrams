@@ -47,7 +47,9 @@ import {
 } from "../../styling.ts";
 import {
 	edgeLabel,
+	endMarker,
 	estimateTextWidth,
+	markerHeads,
 	renderCompoundFrame,
 	renderTitle,
 	svgEsc,
@@ -1854,22 +1856,13 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 	): string {
 		const id = `flow-${kind}-${end}-${color.replace(/[^a-zA-Z0-9]/g, "")}`;
 		if (!this.markers.has(id)) {
-			const shape =
+			const head =
 				kind === "arrow"
-					? end === "end"
-						? `<path d="M 0 0 L 10 5 L 0 10 z" fill="${color}"/>`
-						: `<path d="M 10 0 L 0 5 L 10 10 z" fill="${color}"/>`
+					? markerHeads.arrow(color)
 					: kind === "circle"
-						? `<circle cx="5" cy="5" r="4" fill="${color}"/>`
-						: `<path d="M 1.5 1.5 L 8.5 8.5 M 8.5 1.5 L 1.5 8.5" stroke="${color}" stroke-width="1.5" fill="none"/>`;
-			// An arrowhead's tip sits on the end of the line; a circle or
-			// cross sits just inside it.
-			const ref =
-				kind === "arrow" ? (end === "end" ? 10 : 0) : end === "end" ? 9 : 1;
-			this.markers.set(
-				id,
-				`<marker id="${id}" markerWidth="10" markerHeight="10" refX="${ref}" refY="5" orient="auto" markerUnits="strokeWidth">${shape}</marker>`,
-			);
+						? markerHeads.dot(color)
+						: markerHeads.heavyCross(color);
+			this.markers.set(id, endMarker(id, head, end));
 		}
 		return id;
 	}
