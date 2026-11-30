@@ -157,6 +157,87 @@ describe("shapes and structure", () => {
 	});
 });
 
+describe("direction", () => {
+	/** Where a node's label is drawn. */
+	function at(svg: string, label: string): { x: number; y: number } {
+		const m = new RegExp(
+			`<text x="([^"]*)" y="([^"]*)" text-anchor="middle">${label}</text>`,
+		).exec(svg);
+		return { x: Number(m?.[1]), y: Number(m?.[2]) };
+	}
+	const flow = (dir: string, body = "  A --> B --> C") =>
+		render(assertOk(parse(`flowchart ${dir}\n${body}`)));
+
+	test("TB runs down the page", () => {
+		const svg = flow("TB");
+		expect(at(svg, "B").y).toBeGreaterThan(at(svg, "A").y);
+		expect(at(svg, "B").x).toBe(at(svg, "A").x);
+	});
+
+	test("BT runs up the page", () => {
+		const svg = flow("BT");
+		expect(at(svg, "B").y).toBeLessThan(at(svg, "A").y);
+		expect(at(svg, "C").y).toBeLessThan(at(svg, "B").y);
+	});
+
+	test("LR runs left to right", () => {
+		const svg = flow("LR");
+		expect(at(svg, "B").x).toBeGreaterThan(at(svg, "A").x);
+		expect(at(svg, "C").x).toBeGreaterThan(at(svg, "B").x);
+		expect(at(svg, "B").y).toBe(at(svg, "A").y);
+	});
+
+	test("RL runs right to left", () => {
+		const svg = flow("RL");
+		expect(at(svg, "B").x).toBeLessThan(at(svg, "A").x);
+		expect(at(svg, "B").y).toBe(at(svg, "A").y);
+	});
+
+	test("sideways, a box keeps its own width and height", () => {
+		const svg = flow("LR", "  A[a long label here] --> B");
+		const rect =
+			/<rect x="[^"]*" y="[^"]*" width="([^"]*)" height="([^"]*)"/.exec(svg);
+		expect(Number(rect?.[1])).toBeGreaterThan(Number(rect?.[2]));
+	});
+
+	test("sideways, an edge's label lies in the gap it crosses", () => {
+		const svg = flow("LR", "  A -->|a fairly long label| B");
+		const label = /<text x="([^"]*)"[^>]*>a fairly long label</.exec(svg);
+		expect(Number(label?.[1])).toBeGreaterThan(at(svg, "A").x);
+		expect(Number(label?.[1])).toBeLessThan(at(svg, "B").x);
+	});
+
+	test("a subgraph keeps its own direction while nothing inside links out", () => {
+		const svg = flow(
+			"LR",
+			"  subgraph S\n    direction TB\n    X --> Y\n  end\n  A --> S",
+		);
+		expect(at(svg, "Y").y).toBeGreaterThan(at(svg, "X").y);
+		expect(at(svg, "Y").x).toBe(at(svg, "X").x);
+	});
+
+	test("a subgraph whose node links outside flows as its parent does", () => {
+		const svg = flow(
+			"LR",
+			"  subgraph S\n    direction TB\n    X --> Y\n  end\n  A --> X",
+		);
+		expect(at(svg, "Y").x).toBeGreaterThan(at(svg, "X").x);
+		expect(at(svg, "Y").y).toBe(at(svg, "X").y);
+	});
+
+	test("an edge between boxes runs with the flow", () => {
+		const svg = flow(
+			"LR",
+			"  subgraph S\n    X\n  end\n  subgraph T\n    Y\n  end\n  X --> Y",
+		);
+		expect(at(svg, "Y").x).toBeGreaterThan(at(svg, "X").x);
+		const edge =
+			/<line x1="([^"]*)" y1="([^"]*)" x2="([^"]*)" y2="([^"]*)"/.exec(svg);
+		expect(edge?.[2]).toBe(edge?.[4]);
+		expect(Number(edge?.[3])).toBeGreaterThan(Number(edge?.[1]));
+	});
+});
+
 describe("around the diagram", () => {
 	test("accTitle and accDescr name the SVG and are not drawn", () => {
 		const svg = draw("  accTitle: Name\n  accDescr: What it shows\n  A --> B");
