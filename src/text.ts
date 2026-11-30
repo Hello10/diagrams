@@ -223,3 +223,11 @@ export function encodeText(text: string): string {
 		.replace(/"/g, "#quot;")
 		.replace(/\n/g, "<br/>");
 }
+
+/** The front matter that gives a diagram its title, as source lines. A
+ * title in quotes of its own is quoted again, so the reader's unquoting
+ * gives it back. */
+export function titleFrontMatter(title: string): string[] {
+	const quoted = /^(".*"|'.*')$/.test(title);
+	return ["---", `title: ${quoted ? `"${title}"` : title}`, "---"];
+}

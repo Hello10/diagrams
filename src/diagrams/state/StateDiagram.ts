@@ -1,4 +1,4 @@
-import { Diagram } from "../../Diagram.ts";
+import { Diagram, opensWith } from "../../Diagram.ts";
 import type { HighlightRange } from "../../highlight.ts";
 import type { ParseResult } from "../../types.ts";
 import { StateParser } from "./StateParser.ts";
@@ -10,9 +10,7 @@ export class StateDiagram extends Diagram<StateDiagramAST> {
 	readonly name = "State Diagram";
 
 	detect(firstLine: string): boolean {
-		// A statement may follow the header on its line.
-		const head = firstLine.trim().split(/\s+/)[0]?.toLowerCase();
-		return head === "statediagram-v2" || head === "statediagram";
+		return opensWith(firstLine, "stateDiagram-v2", "stateDiagram");
 	}
 
 	parse(source: string): ParseResult<StateDiagramAST> {

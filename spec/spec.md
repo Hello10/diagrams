@@ -60,7 +60,38 @@ The UI tokenizer (§4.2) matches `@` as a `hook` token **only when followed by a
 
 ### 2.3 Deliberate divergences
 
-None today. The library aims to be Mermaid-compatible everywhere it overlaps with Mermaid grammar.
+The library reads every diagram Mermaid 12.4.0 documents, and means the same by it. It departs from Mermaid in the places below, each on purpose. Most accept something Mermaid rejects or mis-reads; a few reject something Mermaid lets through as a mistake.
+
+**Every Mermaid diagram**
+
+- Anything that is not the diagram's syntax is an error with a line and column. Mermaid stops at the first error; the library reports all of them.
+- A comma written bare inside a style value stays with the value (`stroke-dasharray: 9,5`). Mermaid needs it escaped as `\,`.
+- `direction TD` is read as `TB` in state and class diagrams as well as flowcharts.
+
+**Flowchart**
+
+- `A --> B & C` draws as one arrow that branches, with one label. Mermaid draws separate arrows.
+- `&` separates nodes with or without spaces around it. Mermaid reads `A&B` as one id.
+- A bracket whose closer never comes is plain text where that is possible: `A(-5)` and `A[/usr/bin]` are a rounded node and a rectangle. Mermaid rejects both.
+- `style`, `class`, and `click` may name a node defined later in the source.
+
+**State**
+
+- One statement to a line. Mermaid reads `a b` as two states, which turns a typo into a box.
+- A state id has no `-` in it; `state a-b` is an error.
+- `<<choice>>`, `<<fork>>`, and `<<join>>` take effect wherever they are declared, including after the state is first used.
+- `classDef`, `class`, and `style` inside a composite state apply. Mermaid ignores them there.
+- An id may begin with `click`, `href`, or `default`.
+
+**Class**
+
+- Two bare words where a class name goes (`Foo Bar --> Baz`) are an error. Mermaid joins them into `FooBar`.
+- A bare name on a line, or a `style`, `cssClass`, or `link` that names a class never declared, draws nothing and is reported as a warning. Mermaid is silent.
+
+**Sequence**
+
+- A `box` colour with no transparency of its own is laid on at 20% opacity, so the title and the messages stay legible. Mermaid fills it solid.
+- A destroyed participant's lifeline ends in a cross, with no box at its foot.
 
 ### 2.4 Coverage gaps
 

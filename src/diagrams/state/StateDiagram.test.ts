@@ -24,8 +24,8 @@ describe("stateDiagram detect()", () => {
 		expect(stateDiagram.detect("stateDiagram")).toBe(true);
 	});
 
-	test("detection is case-insensitive", () => {
-		expect(stateDiagram.detect("STATEDIAGRAM-V2")).toBe(true);
+	test("the header is spelled as Mermaid spells it", () => {
+		expect(stateDiagram.detect("STATEDIAGRAM-V2")).toBe(false);
 	});
 
 	test("detects a header with a statement after it on the line", () => {
