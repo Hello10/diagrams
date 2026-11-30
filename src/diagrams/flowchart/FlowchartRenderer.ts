@@ -91,6 +91,11 @@ const CROSS_TWIN_OFFSET = 10;
 /** A climbing cross-scope edge that ends on a compound rises this far above
  * the compound, then drops into the middle of its top. */
 const CROSS_TOP_RISE = 20;
+/** A climbing cross-scope edge that leaves by its source's bottom drops
+ * this far below the outermost box holding the source before it turns. */
+const CROSS_BOTTOM_DROP = 20;
+/** How close a climbing edge's run beneath its source may pass to a box. */
+const CROSS_UNDER_CLEARANCE = 8;
 /** A cross-scope label's baseline sits this far above the box it enters. */
 const CROSS_LABEL_GAP = 12;
 
@@ -168,6 +173,11 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 	/** Room above the layout for climbing edges that drop into a compound
 	 * at the very top. */
 	private crossTopRoom = 0;
+	/** Climbing cross-scope edges that leave by their source's bottom, with
+	 * the y they run along beneath it. */
+	private readonly crossUnders = new Map<FlowEdge, number>();
+	/** Room below the layout for those runs. */
+	private crossBottomRoom = 0;
 	/** Per-LCA-scope projection of each cross-scope edge as a phantom between
 	 * the immediate-child ancestors. Phantoms feed ranking/ordering only. */
 	private readonly phantomsByScope: Map<string, ScopePhantom<FlowEdge>[]>;
@@ -216,14 +226,27 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 			}
 			const offset =
 				CROSS_BACK_OFFSET + this.crossBackChannels.size * CROSS_BACK_STEP;
-			this.crossBackChannels.set(e, this.layout.width + offset);
+			const channelX = this.layout.width + offset;
+			this.crossBackChannels.set(e, channelX);
+			const underY = this.crossUnderY(e, from, channelX);
+			if (underY !== undefined) {
+				this.crossUnders.set(e, underY);
+				this.crossBottomRoom = Math.max(
+					this.crossBottomRoom,
+					underY - this.layout.height,
+				);
+			}
 			const labelRoom = e.label
 				? EDGE_LABEL_OFFSET + estimateTextWidth(e.label, FONT_SIZE_LABEL)
 				: 0;
 			channelRoom = Math.max(channelRoom, offset + labelRoom + 4);
 		}
 		this.width = this.layout.width + channelRoom + PADDING_OUTER * 2;
-		this.height = this.layout.height + this.topOffset() + PADDING_OUTER;
+		this.height =
+			this.layout.height +
+			this.topOffset() +
+			this.crossBottomRoom +
+			PADDING_OUTER;
 	}
 
 	protected override topOffset(): number {
@@ -717,8 +740,9 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 	 * The jog Y is clamped below the source-compound bottom and above the
 	 * target-compound top so the horizontal traverse always sits in the gap
 	 * between clusters rather than grazing a border. Going up, the path
-	 * leaves the source's right side, climbs a channel to the right of the
-	 * diagram, and enters the target's right side. */
+	 * leaves the source's bottom and runs beneath it, or leaves its right
+	 * side where that way is blocked, climbs a channel to the right of the
+	 * diagram, and enters the target's right side or a compound's top. */
 	private renderCrossScopeEdge(orig: FlowEdge, out: string[]): void {
 		const fromP = this.findPlacement(this.layout, orig.from, 0, 0);
 		const toP = this.findPlacement(this.layout, orig.to, 0, 0);
@@ -764,16 +788,29 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		const channelX = this.crossBackChannels.get(orig);
 		if (channelX !== undefined) {
 			const r = 6;
-			const startX = fromP.x + fromP.node.width;
-			const startY = fromP.cy;
 			const endX = toP.x + toP.node.width;
 			const endY = toP.cy;
+			// Out of the source's bottom and under it where that way is
+			// clear, otherwise out of its right side.
+			const underY = this.crossUnders.get(orig);
+			const startY = underY ?? fromP.cy;
+			const start =
+				underY === undefined
+					? [
+							`M ${fromP.x + fromP.node.width} ${startY}`,
+							`L ${channelX - r} ${startY}`,
+						]
+					: [
+							`M ${fromP.cx} ${fromP.y + fromP.node.height}`,
+							`L ${fromP.cx} ${underY - r}`,
+							`Q ${fromP.cx} ${underY} ${fromP.cx + r} ${underY}`,
+							`L ${channelX - r} ${underY}`,
+						];
 			if (toP.node.kind === "compound") {
 				// Over the top and down into the middle of the compound's top.
 				const overY = toP.y - CROSS_TOP_RISE;
 				const overPath = [
-					`M ${startX} ${startY}`,
-					`L ${channelX - r} ${startY}`,
+					...start,
 					`Q ${channelX} ${startY} ${channelX} ${startY - r}`,
 					`L ${channelX} ${overY + r}`,
 					`Q ${channelX} ${overY} ${channelX - r} ${overY}`,
@@ -796,8 +833,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 				return;
 			}
 			const path = [
-				`M ${startX} ${startY}`,
-				`L ${channelX - r} ${startY}`,
+				...start,
 				`Q ${channelX} ${startY} ${channelX} ${startY - r}`,
 				`L ${channelX} ${endY + r}`,
 				`Q ${channelX} ${endY} ${channelX - r} ${endY}`,
@@ -901,6 +937,51 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 				out.push(edgeLabel(ex + EDGE_LABEL_OFFSET, labelY, orig.label));
 			}
 		}
+	}
+
+	/** The y a climbing edge runs along beneath its source on the way to its
+	 * channel: just below the outermost box that holds the source. Undefined
+	 * when a box lies under the source or along that run, so the edge leaves
+	 * by the source's right side instead. */
+	private crossUnderY(
+		e: FlowEdge,
+		from: { x: number; y: number; cx: number; node: LayoutNode },
+		channelX: number,
+	): number | undefined {
+		const around = new Set([e.from, ...this.scopesOf(e.from)]);
+		const boxes: Array<{ x: number; y: number; w: number; h: number }> = [];
+		let outerBottom = from.y + from.node.height;
+		const walk = (layout: LayoutResult, ox: number, oy: number) => {
+			for (const p of layout.placements.values()) {
+				if (p.node.kind === "virtual") continue;
+				const x = p.x + ox;
+				const y = p.y + oy;
+				if (!around.has(p.node.id)) {
+					boxes.push({ x, y, w: p.node.width, h: p.node.height });
+					continue;
+				}
+				outerBottom = Math.max(outerBottom, y + p.node.height);
+				if (p.node.innerLayout) {
+					walk(
+						p.node.innerLayout,
+						x + COMPOUND_SIDE_PAD,
+						y + COMPOUND_HEADER + this.topInnerPad(p.node.id),
+					);
+				}
+			}
+		};
+		walk(this.layout, 0, 0);
+		const underY = outerBottom + CROSS_BOTTOM_DROP;
+		const top = from.y + from.node.height;
+		const gap = CROSS_UNDER_CLEARANCE;
+		const blocked = boxes.some((b) => {
+			const overX = b.x - gap < channelX && b.x + b.w + gap > from.cx;
+			const overY = b.y - gap < underY && b.y + b.h + gap > top;
+			const underSource = b.x - gap < from.cx && b.x + b.w + gap > from.cx;
+			const onRun = b.y - gap < underY && b.y + b.h + gap > underY;
+			return (underSource && overY) || (onRun && overX);
+		});
+		return blocked ? undefined : underY;
 	}
 
 	/** The x a two-way cross-scope pair shares: the middle of where the two
