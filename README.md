@@ -20,7 +20,7 @@ pnpm add @hello10/diagrams
 import { parse, render, toPlaintext } from "@hello10/diagrams";
 
 const result = parse(`
-sequence
+sequenceDiagram
   participant A as Alice
   participant B as Bob
   A->>B: Hello
@@ -39,7 +39,7 @@ if (result.ok) {
 
 | Type | Keyword | Aliases |
 |------|---------|---------|
-| Sequence | `sequenceDiagram` | `sequence` |
+| Sequence | `sequenceDiagram` | — |
 | State | `stateDiagram` | `stateDiagram-v2`, `state` |
 | Flowchart | `flowchart` | `graph` |
 | Class | `classDiagram` | `class` |

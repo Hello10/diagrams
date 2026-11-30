@@ -1,3 +1,4 @@
+import { encodeText } from "../../text.ts";
 import {
 	type Home,
 	indexStates,
@@ -63,10 +64,10 @@ export function statePlaintext(ast: StateDiagramAST): string {
 	}
 	for (const state of index.byId.values()) {
 		if (!state.click?.href) continue;
-		const href = `"${written(state.click.href, "quoted")}"`;
+		const href = `"${encodeText(state.click.href)}"`;
 		lines.push(
 			state.click.tooltip
-				? `  click ${state.id} ${href} "${written(state.click.tooltip, "quoted")}"`
+				? `  click ${state.id} ${href} "${encodeText(state.click.tooltip)}"`
 				: `  click ${state.id} href ${href}`,
 		);
 	}
@@ -104,12 +105,13 @@ function styleList(styles: string[]): string {
 	return styles.map((style) => style.replace(/,/g, "\\,")).join(",");
 }
 
-/** Text as source that reads back as `text`: in quotes, after a colon, or
- * in a note. What would end it or mean something else there is written as
- * an entity code, and a line break as `<br/>` where the form is one line. */
-function written(text: string, form: "quoted" | "colon" | "note"): string {
+/** Text as source that reads back as `text`, after a colon or in a note
+ * (`encodeText` is the same for text in quotes). What would end it or mean
+ * something else there is written as an entity code, and a line break as
+ * `<br/>` where the form is one line. */
+function written(text: string, form: "colon" | "note"): string {
 	return text.replace(
-		/#(?=\w+;)|\\(?=n)|<(?=br\s*\/?>)|%%|"|^`|\n|;|:(?=:|$)/gi,
+		/#(?=\w+;)|\\(?=n)|<(?=br\s*\/?>)|%%|\n|;|:(?=:|$)/gi,
 		(found) => {
 			switch (found) {
 				case "#":
@@ -120,10 +122,6 @@ function written(text: string, form: "quoted" | "colon" | "note"): string {
 					return "#lt;";
 				case "%%":
 					return "#37;#37;";
-				case '"':
-					return form === "quoted" ? "#quot;" : found;
-				case "`":
-					return form === "quoted" ? "#96;" : found;
 				case "\n":
 					return form === "note" ? found : "<br/>";
 				case ";":
@@ -231,7 +229,7 @@ class Writer {
 	private state(state: StateNode, indent: string): string[] {
 		const lines: string[] = [];
 		const named = state.label
-			? `"${written(state.label, "quoted")}" as ${state.id}`
+			? `"${encodeText(state.label)}" as ${state.id}`
 			: state.id;
 		if (isComposite(state)) {
 			lines.push(`${indent}state ${named} {`);

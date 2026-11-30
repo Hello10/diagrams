@@ -152,9 +152,10 @@ describe("highlight", () => {
 
 	test("sequence: free text after the colon is one label", () => {
 		const src = read("sequence");
+		// The `+` that activates the receiver is part of the arrow.
 		expect(line(src, "POST /auth/login")).toEqual([
 			"type:B",
-			"operator:->>",
+			"operator:->>+",
 			"type:A",
 			"label:POST /auth/login",
 		]);

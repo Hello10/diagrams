@@ -25,7 +25,7 @@ filename, in addition to the Mermaid-canonical type keyword:
 | Diagram | Canonical keyword | Short-form alias |
 |---------|-------------------|------------------|
 | State | `stateDiagram` (and `stateDiagram-v2`) | `state` |
-| Sequence | `sequenceDiagram` | `sequence` |
+| Sequence | `sequenceDiagram` | none: the header is Mermaid's, in its own case |
 | Flowchart | `flowchart` (and `graph`) | `flowchart` (same) |
 | UI | `ui` | `ui` (same) |
 | Class | `classDiagram` | `class` |
@@ -37,7 +37,7 @@ source's first-line keyword.
 
 ### 2.1 Adopted verbatim
 
-- **Arrow vocabulary.** Sequence: `->`, `->>`, `-->`, `-->>`, `-x`, `--x`, `-)`, `--)`. State: `-->`. Labeled arrows: `-->|label|`, `-->|"label"|`.
+- **Arrow vocabulary.** Sequence: all 26 Mermaid 12 arrows (§5.2). State: `-->`. Labeled arrows: `-->|label|`, `-->|"label"|`.
 - **Block keywords closed by `end`.** `loop`/`end`, `alt`/`else`/`end`, `par`/`and`/`end`, `break`/`end`, `rect`/`end`, `subgraph`/`end`.
 - **Comments.** `%% ...`.
 - **Directives.** `%%{...}%%` (tokenized; the UI diagram consumes `theme`, the rest ignore them — see §4.7).
@@ -78,7 +78,7 @@ The library's purpose is to support **living specifications** — documentation 
 | Phase | Diagram | Type key | Status |
 |-------|---------|----------|--------|
 | 1 | UI | `ui` | Implemented to §5.4: parser with structural checks, frames and flow renderers, text rendering |
-| 2 | Sequence | `sequenceDiagram` | Implemented; basic Mermaid coverage; renderer limits fixed as Jump diagrams hit them |
+| 2 | Sequence | `sequenceDiagram` | Implemented to the Mermaid 12.4.0 grammar (§5.2) |
 | 2 | State | `stateDiagram` (alias `stateDiagram-v2`) | Implemented; basic Mermaid coverage; renderer limits fixed as Jump diagrams hit them |
 | 3 | Flowchart | `flowchart` (alias `graph`) | Implemented; basic Mermaid coverage; enhancements tracked in §5.3 |
 | 3 | Class | `classDiagram` (alias `class`) | Implemented; namespaces, stereotypes, generics, all relationship forms, notes |
@@ -388,7 +388,9 @@ type StateNote = { position: 'left of' | 'right of'; state: string; text: string
 ### 5.2 Sequence diagram
 
 **Type key:** `sequenceDiagram`
-**Detection:** first line is exactly `sequenceDiagram` (case-insensitive)
+**Detection:** the first line starts with `sequenceDiagram`, in that case, as Mermaid's own detector reads it. Statements may follow on the same line after a `;`.
+
+The grammar is Mermaid 12.4.0's. `SequenceParser` reads the source text statement by statement the way Mermaid's lexer does, and anything that is not sequence syntax is an error with a line and column.
 
 #### Grammar
 
@@ -396,64 +398,97 @@ type StateNote = { position: 'left of' | 'right of'; state: string; text: string
 sequenceDiagram
   title Sign-in flow
 
-  participant Alice
-  actor Bob as "Bob the user"
+  box Purple Front end
+    actor U as User
+    participant Web@{ "type": "boundary" } as Web app
+  end
+  participant API
+  participant DB@{ "type": "database", "alias": "Orders<br/>database" }
 
-  autonumber
+  autonumber 10 5
 
-  Alice ->> Bob: Hello
-  Bob -->> Alice: Hi there
-  Alice ->>+ Bob: Are you free?
-  Bob -->>- Alice: Yes
+  U ->> Web: Place order
+  Web ->>+ API: POST /orders
+  API -->>- Web: 201 Created
+  Web ()->>() API: on the lifeline dots
 
-  note over Alice, Bob: They greet
-  note left of Alice: Internal monologue
+  Note over Web, API: They agree
+  note left of U: wrap: A long note that wraps to its column
+
+  create participant Log
+  API -) Log: wrote
+  destroy Log
+  API -x Log: closed
 
   loop Every minute
-    Alice ->> Bob: Ping
+    Web ->> API: Ping
   end
 
-  alt Bob is online
-    Bob -->> Alice: Pong
-  else Bob is offline
-    Alice ->> Alice: Retry later
+  opt When signed in
+    API -->> Web: Profile
+  end
+
+  alt API is up
+    API -->> Web: Pong
+  else API is down
+    Web ->> Web: Retry later
   end
 
   par Tasks
-    Alice ->> Bob: Task A
+    Web ->> API: Task A
   and
-    Alice ->> Bob: Task B
+    Web ->> DB: Task B
+  end
+
+  critical Connect to the database
+    API --> DB: connect
+  option Network timeout
+    API ->> API: Log error
   end
 
   rect rgb(240, 240, 240)
-    Bob ->> Alice: Wrap-up
+    API ->> Web: Wrap-up
   end
 
   break Connection lost
-    Alice ->> Alice: Abort
+    Web ->> Web: Abort
   end
+
+  link API: Dashboard @ https://example.com/api
 ```
 
 Constructs:
 
-- **Participants** — `participant Id` or `actor Id`, with optional `as Alias` (string or identifier).
-- **Messages** — `From <arrow> To: label` for all arrow variants. `+`/`-` suffixes on arrows (`->>+`, `-->>-`) emit implicit `activate`/`deactivate` statements on the receiving side.
-- **Notes** — `note over A`, `note over A, B`, `note left of A`, `note right of A`, all followed by `: text`.
-- **Activations** — explicit `activate Actor` / `deactivate Actor`.
-- **Groups** — `loop`, `alt` / `else`, `par` / `and`, `break`, `rect <color>`, all closed by `end`.
-- **`autonumber`** — emits an autonumber statement; renderer is a no-op today.
-- **Title / accTitle / accDescr** — supported.
+- **Participants**: `participant Id` or `actor Id`, with an optional `@{ "type": …, "alias": … }` and an optional `as Label`. The type is one of `participant`, `actor`, `boundary`, `control`, `entity`, `database`, `collections`, `queue`, and decides the symbol. An id may hold spaces, dashes, `=`, digits, and non-ASCII letters. A participant a message or note names is declared by it. A later declaration that gives no label changes nothing.
+- **Boxes**: `box [colour] [label]`, participant declarations, `end`. The colour is a CSS colour name, `rgb()`, `rgba()`, `hsl()`, `hsla()`, or `transparent`.
+- **Creation and destruction**: `create participant|actor …` before the message that creates it; `destroy Id` before the message that ends it.
+- **Messages**: `From <arrow> To: text`. `+` after the arrow activates the receiver; `-` ends an activation of the sender. `()` before or after the arrow puts that end on a central connection dot. `wrap:` or `nowrap:` before the text sets wrapping for that message.
+- **Notes**: `note over A`, `note over A, B`, `note left of A`, `note right of A`, each followed by `: text`.
+- **Activations**: `activate Id` / `deactivate Id`. Deactivating a participant that is not active is an error.
+- **Blocks**: `loop`, `opt`, `alt` / `else`, `par` / `and`, `par_over`, `critical` / `option`, `break`, `rect <colour>`, each closed by `end`, nested freely.
+- **`autonumber`**: plain, `autonumber <start> [<step>]` with up to two decimals, or `autonumber off`. The count runs from the first message whether or not it shows.
+- **Actor menus**: `link Id: Label @ URL`, `links Id: {json}`, `properties Id: {json}`, `details Id: text`. Parsed onto the participant; not drawn.
+- **Title and accessibility**: `title Text`, `title: Text`, `accTitle: Text`, `accDescr: Text`, `accDescr { … }`.
+- **Text**: `<br>` in any spelling breaks a line; entity codes (`#9829;`, `#infin;`) are their characters; `#` starts a comment and `;` ends a statement, so they are written `#35;` and `#59;` in text. Keywords are read in any case.
+- **Directives**: `%%{wrap}%%` wraps every message and note; `sequence.mirrorActors` in an `init` directive turns off the participants at the foot.
 
-Arrow variants:
+Arrows, each as written and with `--` for a dotted line:
 
 | Form | Meaning |
 |------|---------|
-| `->` | Solid line, open arrow |
-| `->>` | Solid line, filled arrow |
-| `-->` | Dashed line, open arrow |
-| `-->>` | Dashed line, filled arrow |
-| `-x`, `--x` | Cross-head (lost message) |
-| `-)`, `--)` | Async arrow |
+| `->`, `-->` | Line, no arrowhead |
+| `->>`, `-->>` | Line with an arrowhead |
+| `<<->>`, `<<-->>` | Arrowheads at both ends |
+| `-x`, `--x` | Cross at the end |
+| `-)`, `--)` | Open (async) arrowhead |
+| `-\|\`, `--\|\` | Top half arrowhead |
+| `-\|/`, `--\|/` | Bottom half arrowhead |
+| `/\|-`, `/\|--` | Top half arrowhead at the sender |
+| `\\|-`, `\\|--` | Bottom half arrowhead at the sender |
+| `-\\`, `--\\` | Top stick arrowhead |
+| `-//`, `--//` | Bottom stick arrowhead |
+| `//-`, `//--` | Top stick arrowhead at the sender |
+| `\\-`, `\\--` | Bottom stick arrowhead at the sender |
 
 #### AST
 
@@ -461,45 +496,72 @@ Arrow variants:
 type SequenceDiagramAST = DiagramAST & {
   type: 'sequenceDiagram';
   participants: Participant[];
+  boxes: ParticipantBox[];
   statements: SequenceStatement[];
+  wrap: boolean;
+  mirrorActors: boolean;
 };
 
-type Participant = { actor: string; alias?: string; kind: 'participant' | 'actor'; };
+type ParticipantKind =
+  | 'participant' | 'actor' | 'boundary' | 'control'
+  | 'entity' | 'database' | 'collections' | 'queue';
+
+// Statements and boxes refer to a participant by its id, in `actor` / `actors`.
+type Participant = {
+  id: string;
+  label?: string;
+  kind: ParticipantKind;
+  links?: Record<string, string>;
+  properties?: Record<string, unknown>;
+  details?: string;
+};
+
+type ParticipantBox = { color?: string; label?: string; actors: string[]; };
+
+type Section = { label: string; statements: SequenceStatement[] };
 
 type SequenceStatement =
-  | { kind: 'message'; from: string; to: string; label: string; arrow: ArrowType; }
-  | { kind: 'note'; position: 'over' | 'left of' | 'right of'; actors: string[]; text: string; }
+  | { kind: 'message'; from: string; to: string; label: string; arrow: ArrowType;
+      central?: 'from' | 'to' | 'both'; wrap?: boolean; }
+  | { kind: 'note'; position: 'over' | 'left of' | 'right of'; actors: string[];
+      text: string; wrap?: boolean; }
   | { kind: 'activation'; actor: string; active: boolean; }
-  | { kind: 'loop'; label: string; statements: SequenceStatement[]; }
-  | { kind: 'alt'; branches: { condition: string; statements: SequenceStatement[] }[]; }
-  | { kind: 'par'; branches: { label: string; statements: SequenceStatement[] }[]; }
-  | { kind: 'break'; label: string; statements: SequenceStatement[]; }
-  | { kind: 'rect'; color: string; statements: SequenceStatement[]; }
-  | { kind: 'autonumber'; };
+  | { kind: 'create'; actor: string; }
+  | { kind: 'destroy'; actor: string; }
+  | { kind: 'autonumber'; visible: boolean; start?: number; step?: number; }
+  | { kind: 'loop' | 'opt' | 'break'; label: string; statements: SequenceStatement[]; }
+  | { kind: 'alt'; branches: Section[]; }
+  | { kind: 'par'; overlap: boolean; branches: Section[]; }
+  | { kind: 'critical'; label: string; statements: SequenceStatement[]; options: Section[]; }
+  | { kind: 'rect'; color: string; statements: SequenceStatement[]; };
 ```
+
+`ArrowType` is the arrow as written, one of the 26 forms above. `label` and `text` are stored as displayed: entity codes decoded, line breaks as `\n`. `+` and `-` on an arrow become an `activation` statement after the message.
 
 #### Mermaid coverage
 
 | Feature | Status |
 |---------|--------|
-| `participant` / `actor` w/ alias | Supported |
-| All standard arrow forms | Supported |
-| `+`/`-` activation suffix | Supported |
-| Explicit `activate` / `deactivate` | Supported |
-| Notes (`over`, `left of`, `right of`, multi-actor) | Supported |
-| `loop`, `alt`/`else`, `par`/`and`, `break`, `rect` | Supported |
-| `autonumber` | Parsed only — not rendered |
+| Participants, the stick-figure `actor`, and the six `@{ "type" }` symbols | Drawn |
+| `as` labels and inline `alias`, on several lines | Drawn |
+| `box` with a colour and a title | Drawn; an opaque colour is laid on as a tint |
+| `create` / `destroy` | Drawn: the symbol at the creating message, a cross where the lifeline ends |
+| All 26 arrows and `()` central connections | Drawn |
+| `activate` / `deactivate` and the `+` / `-` shorthand, stacked | Drawn |
+| Notes, on several lines, wrapped on request | Drawn |
+| `loop`, `opt`, `alt`, `par`, `critical`, `break`, `rect`, nested | Drawn |
+| `par_over` | Drawn as `par`, as Mermaid 12 draws it |
+| `autonumber` with a start, a step, and `off` | Drawn |
 | Title / accTitle / accDescr | Supported |
-| `box` (participant grouping) | Not yet |
-| Links / properties (`link`, `properties`) | Not yet |
-| Critical / optional regions | Not yet |
-| Background highlighting beyond `rect` | Not yet |
+| `link`, `links`, `properties`, `details` | Parsed onto the participant; not drawn |
+| `init` directive settings other than `sequence.mirrorActors` and `wrap` | Ignored |
 
 #### Known issues
 
-- Group rendering is a single horizontal band with the kind label, regardless of nesting. Nested groups overlap visually.
-- `note over A, B` parsing depends on the comma being glued to the second identifier (`,B`) — leading whitespace before the comma can drop the second actor.
-- The renderer reserves a fixed `STMT_HEIGHT` per statement; activations contribute zero height, which leaves visual gaps and can crop labels in dense diagrams.
+- Actor menus (`link`, `links`, `properties`, `details`) have no drawing: Mermaid shows them as a pop-up, which a static SVG has no equivalent for.
+- A destroyed participant's lifeline ends in a cross; Mermaid also draws its symbol again at that point.
+- `wrap:` in front of a block label, a participant label, or a box title is read and has no effect: only messages and notes wrap.
+- Half and stick arrowheads turn with their line, as Mermaid's do, so a "top" head on a message drawn right to left sits below the line.
 
 ### 5.3 Flowchart
 

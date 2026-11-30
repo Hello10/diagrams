@@ -193,6 +193,61 @@ export function splitStyles(text: string): string[] {
 		.filter(Boolean);
 }
 
+// ─── Colours ─────────────────────────────────────────────────────────────────
+
+/** The CSS named colours, with `transparent` and `currentcolor`. */
+const COLOR_NAMES = new Set(
+	(
+		"aliceblue antiquewhite aqua aquamarine azure beige bisque black " +
+		"blanchedalmond blue blueviolet brown burlywood cadetblue chartreuse " +
+		"chocolate coral cornflowerblue cornsilk crimson cyan darkblue darkcyan " +
+		"darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta " +
+		"darkolivegreen darkorange darkorchid darkred darksalmon darkseagreen " +
+		"darkslateblue darkslategray darkslategrey darkturquoise darkviolet " +
+		"deeppink deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite " +
+		"forestgreen fuchsia gainsboro ghostwhite gold goldenrod gray green " +
+		"greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender " +
+		"lavenderblush lawngreen lemonchiffon lightblue lightcoral lightcyan " +
+		"lightgoldenrodyellow lightgray lightgreen lightgrey lightpink " +
+		"lightsalmon lightseagreen lightskyblue lightslategray lightslategrey " +
+		"lightsteelblue lightyellow lime limegreen linen magenta maroon " +
+		"mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen " +
+		"mediumslateblue mediumspringgreen mediumturquoise mediumvioletred " +
+		"midnightblue mintcream mistyrose moccasin navajowhite navy oldlace olive " +
+		"olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise " +
+		"palevioletred papayawhip peachpuff peru pink plum powderblue purple " +
+		"rebeccapurple red rosybrown royalblue saddlebrown salmon sandybrown " +
+		"seagreen seashell sienna silver skyblue slateblue slategray slategrey " +
+		"snow springgreen steelblue tan teal thistle tomato turquoise violet " +
+		"wheat white whitesmoke yellow yellowgreen transparent currentcolor"
+	).split(" "),
+);
+
+/** Whether `value` is a CSS colour: a named colour, a hex colour, or an
+ * `rgb()`, `rgba()`, `hsl()`, or `hsla()` call. Mermaid asks the browser
+ * (`CSS.supports`) where a word may be a colour or the start of a label;
+ * this answers the same question without one. */
+export function isCssColor(value: string): boolean {
+	const v = value.trim();
+	return (
+		/^(rgba?|hsla?)\(\s*[-\d.%,/\s a-z]*\)$/i.test(v) ||
+		/^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(v) ||
+		COLOR_NAMES.has(v.toLowerCase())
+	);
+}
+
+/** Attribute lists (each ` name="value"`, as the looks above carry them)
+ * as one list, a later value replacing an earlier one of the same name. */
+export function mergeAttributes(...lists: string[]): string {
+	const merged = new Map<string, string>();
+	for (const list of lists) {
+		for (const m of list.matchAll(/ ([\w:-]+)="([^"]*)"/g)) {
+			merged.set(m[1] as string, m[2] as string);
+		}
+	}
+	return [...merged].map(([name, value]) => ` ${name}="${value}"`).join("");
+}
+
 /** Colour names dark enough to need white text on them. */
 const DARK_NAMES = new Set([
 	"black",

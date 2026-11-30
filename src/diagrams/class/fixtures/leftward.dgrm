@@ -1,0 +1,22 @@
+classDiagram
+  direction RL
+  class Student {
+    -idCard : IdCard
+    +enrol(Course course) void
+  }
+  class IdCard {
+    -id : int
+    -name : string
+  }
+  class Bike {
+    -id : int
+    -name : string
+  }
+  class Course
+  Student "1" --o "1" IdCard : carries
+  Student "1" --o "1" Bike : rides
+  Student "many" --> "1..*" Course : takes
+  Course --> Course : requires
+  Bike ..> Student : owned by
+  Locker ()-- Student
+  note for Bike "Kept in the shed."

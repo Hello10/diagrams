@@ -35,9 +35,6 @@ import {
 	COLOR_EDGE,
 	COLOR_LABEL,
 	COLOR_NODE_STROKE,
-	COLOR_NOTE_BORDER,
-	COLOR_NOTE_FILL,
-	COLOR_NOTE_FOLD,
 	COLOR_SUBGRAPH_BORDER,
 	COLOR_TEXT_DIM,
 	FONT_SIZE_LABEL,
@@ -48,6 +45,7 @@ import {
 } from "../../style.ts";
 import {
 	declarations,
+	mergeAttributes,
 	readableOn,
 	shapeLook,
 	stylesOf,
@@ -122,8 +120,6 @@ const BACK_CHANNEL_OFFSET = 24;
 
 const NOTE_PAD = 12;
 const NOTE_GAP = 24;
-/** Width of the folded corner of a note; matches `renderStickyNote`. */
-const NOTE_FOLD = 8;
 /** Between two notes on the same side of one state. */
 const NOTE_STACK_GAP = 8;
 
@@ -929,13 +925,13 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 		const ink = svgEsc(
 			set.get("color") ?? (ownFill ? readableOn(ownFill) : "white"),
 		);
-		// `look.text` carries the colour when the style names one.
-		const detail = `${set.has("color") ? "" : ` fill="${ink}"`}${look.text}`;
+		// What the style says of the text replaces what a state has unstyled.
+		const detail = mergeAttributes(` fill="${ink}"`, look.text);
 		return {
 			fill: look.fill,
 			outline: `${outlined ? ` stroke="${look.stroke}" stroke-width="${look.strokeWidth}"` : ""}${look.extra}`,
 			ink,
-			name: `${set.has("font-weight") ? "" : ' font-weight="600"'}${detail}`,
+			name: mergeAttributes(' font-weight="600"', detail),
 			detail,
 		};
 	}
@@ -1686,9 +1682,7 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 			`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${COLOR_TEXT_DIM}" stroke-width="1" stroke-dasharray="2,3"/>`,
 		);
 		this.noteParts.push(
-			lines.length > 1
-				? stickyNoteLines(box.x, box.y, box.width, box.height, lines)
-				: renderStickyNote({ ...box, text: lineText(lines[0]) }),
+			renderStickyNote({ ...box, text: lines.map(lineText).join("\n") }),
 		);
 		return { x1: x, y1: y, x2: x + w, y2: y + h };
 	}
@@ -1776,34 +1770,4 @@ function grow(
 	bounds.y1 = Math.min(bounds.y1, y1);
 	bounds.x2 = Math.max(bounds.x2, x2);
 	bounds.y2 = Math.max(bounds.y2, y2);
-}
-
-/** A sticky note holding several lines: the shape `renderStickyNote`
- * draws, with a line of text per line of the note. */
-function stickyNoteLines(
-	x: number,
-	y: number,
-	w: number,
-	h: number,
-	lines: TextLine[],
-): string {
-	const body = [
-		`M ${x} ${y}`,
-		`L ${x + w} ${y}`,
-		`L ${x + w} ${y + h - NOTE_FOLD}`,
-		`L ${x + w - NOTE_FOLD} ${y + h}`,
-		`L ${x} ${y + h}`,
-		"Z",
-	].join(" ");
-	const foldTri = [
-		`M ${x + w - NOTE_FOLD} ${y + h}`,
-		`L ${x + w} ${y + h - NOTE_FOLD}`,
-		`L ${x + w - NOTE_FOLD} ${y + h - NOTE_FOLD}`,
-		"Z",
-	].join(" ");
-	return [
-		`<path d="${body}" fill="${COLOR_NOTE_FILL}" stroke="${COLOR_NOTE_BORDER}" stroke-width="1"/>`,
-		`<path d="${foldTri}" fill="${COLOR_NOTE_FOLD}" stroke="${COLOR_NOTE_BORDER}" stroke-width="1"/>`,
-		renderLines(lines, x + w / 2, y + h / 2, ` font-size="${FONT_SIZE_LABEL}"`),
-	].join("");
 }

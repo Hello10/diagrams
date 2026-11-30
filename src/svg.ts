@@ -175,14 +175,29 @@ export interface StickyNoteOptions {
 	y: number;
 	width: number;
 	height: number;
+	/** The note's text. Line breaks (`\n`) give one line each, centred in
+	 * the note together. */
 	text: string;
+	/** Distance between the baselines of two lines. Defaults to 15. */
+	lineHeight?: number;
 }
 
 /** Render a sticky-note shape (rounded rectangle body with a folded bottom-right
  * corner) plus its label text. Used by state-diagram notes and
  * sequence-diagram notes — same visual treatment in both. */
 export function renderStickyNote(opts: StickyNoteOptions): string {
-	const { x, y, width: w, height: h, text } = opts;
+	const { x, y, width: w, height: h, text, lineHeight = 15 } = opts;
+	const lines = text.split("\n");
+	const first = y + h / 2 + 4 - ((lines.length - 1) * lineHeight) / 2;
+	const content =
+		lines.length === 1
+			? svgEsc(text)
+			: lines
+					.map(
+						(line, i) =>
+							`<tspan x="${x + w / 2}" y="${first + i * lineHeight}">${svgEsc(line)}</tspan>`,
+					)
+					.join("");
 	const body = [
 		`M ${x} ${y}`,
 		`L ${x + w} ${y}`,
@@ -200,6 +215,6 @@ export function renderStickyNote(opts: StickyNoteOptions): string {
 	return [
 		`<path d="${body}" fill="${COLOR_NOTE_FILL}" stroke="${COLOR_NOTE_BORDER}" stroke-width="1"/>`,
 		`<path d="${foldTri}" fill="${COLOR_NOTE_FOLD}" stroke="${COLOR_NOTE_BORDER}" stroke-width="1"/>`,
-		`<text x="${x + w / 2}" y="${y + h / 2 + 4}" text-anchor="middle" font-size="${FONT_SIZE_LABEL}">${svgEsc(text)}</text>`,
+		`<text x="${x + w / 2}" y="${first}" text-anchor="middle" font-size="${FONT_SIZE_LABEL}">${content}</text>`,
 	].join("");
 }
