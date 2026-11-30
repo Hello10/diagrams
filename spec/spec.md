@@ -2,7 +2,7 @@
 
 `@hello10/diagrams` is a plaintext diagram library: parse Mermaid-flavored syntax into a JSON AST, render the AST to SVG, round-trip the AST back to canonical plaintext.
 
-This document is the source of truth for the package as a whole — its public API, extension contract, current diagram types, and the phasing of additional types we plan to support. Five Mermaid-aligned types are implemented. The UI diagram (§5.4) is specified prescriptively: the grammar there is the grammar, and the implementation is held to it.
+This document is the source of truth for the package as a whole — its public API, extension contract, current diagram types, and the phasing of additional types we plan to support. Five types are implemented. Four are Mermaid's (sequence, state, flowchart, class) and read the Mermaid 12.4.0 grammar. The fifth, the UI diagram (§5.4), is specified prescriptively: the grammar there is the grammar, and the implementation is held to it.
 
 ## 1. Goals
 
@@ -11,38 +11,35 @@ This document is the source of truth for the package as a whole — its public A
 - **Round-trippable.** `parse → toPlaintext → parse` is stable. `parse → toJSON → fromJSON → render` is stable. Round-trip stability is the litmus test for AST correctness.
 - **Mermaid-aligned.** A developer who knows Mermaid should be able to read our diagrams without translation. Where Mermaid has a convention that fits, we use it. Where Mermaid has nothing, we add new syntax in Mermaid's style. We avoid breaking Mermaid conventions. See §2.
 - **Zero runtime dependencies.** No Mermaid, no Langium, no Chevrotain, no D3. The whole library is hand-written TypeScript.
-- **Extensible.** New diagram types are added by implementing the `Diagram` contract and calling `registerDiagram()`. The shared tokenizer is open for new lexemes.
+- **Extensible.** New diagram types are added by implementing the `Diagram` contract and calling `registerDiagram()`. `SourceParser` and `DiagramRenderer` are the bases the built-in Mermaid diagrams are written on, and are exported for new ones (§4.2, §4.3).
 
 ## 2. Mermaid alignment
 
 We classify every syntactic decision against Mermaid into one of four buckets: adopted verbatim, additive (no Mermaid analog), deliberate divergence, and coverage gap.
 
-### 2.0 Short-form aliases
+### 2.0 Headers
 
-Every diagram type accepts a short-form alias that matches its fixture
-filename, in addition to the Mermaid-canonical type keyword:
+The first line of a source names its diagram type. The four Mermaid types take the headers Mermaid has:
 
-| Diagram | Canonical keyword | Short-form alias |
-|---------|-------------------|------------------|
-| State | `stateDiagram` (and `stateDiagram-v2`) | `state` |
-| Sequence | `sequenceDiagram` | none: the header is Mermaid's, in its own case |
-| Flowchart | `flowchart` (and `graph`) | `flowchart` (same) |
-| UI | `ui` | `ui` (same) |
-| Class | `classDiagram` | `class` |
-| ER | `erDiagram` | `entity` (planned) |
+| Diagram | Header | Also accepted | Case |
+|---------|--------|---------------|------|
+| Sequence | `sequenceDiagram` | | as written |
+| State | `stateDiagram-v2` | `stateDiagram` | any |
+| Flowchart | `flowchart` | `graph`, `flowchart-elk` | as written |
+| Class | `classDiagram` | `classDiagram-v2` | as written |
+| UI | `ui` | | any |
 
-Short forms are additive — the canonical Mermaid keyword always works. New
-diagrams should adopt this convention so fixture filenames double as the
-source's first-line keyword.
+A flowchart header may carry a direction (`flowchart LR`) and, after a `;`, statements. A sequence or state header may share its line with the first statement. A class header is alone on its line. Whichever header is written, the AST's `type` is the diagram's type key: `sequenceDiagram`, `stateDiagram`, `flowchart`, `classDiagram`, or `ui`.
 
 ### 2.1 Adopted verbatim
 
-- **Arrow vocabulary.** Sequence: all 26 Mermaid 12 arrows (§5.2). State: `-->`. Labeled arrows: `-->|label|`, `-->|"label"|`.
+- **Arrow vocabulary.** Sequence: all 26 Mermaid 12 arrows (§5.2). State: `-->`. Flowchart: every link form, with text written `-->|label|` or `-- label -->` (§5.3). Class: every relationship form (§5.5).
 - **Block keywords closed by `end`.** `loop`/`end`, `alt`/`else`/`end`, `par`/`and`/`end`, `break`/`end`, `rect`/`end`, `subgraph`/`end`.
 - **Comments.** `%% ...`.
-- **Directives.** `%%{...}%%` (tokenized; the UI diagram consumes `theme`, the rest ignore them — see §4.7).
-- **Frontmatter.** `---` delimiters skipped during type detection (YAML extraction deferred — see §4.7).
-- **Title and accessibility.** `title`, `accTitle`, `accDescr`.
+- **Directives.** `%%{...}%%`. The sequence diagram reads `wrap` and two `init` settings, the UI diagram reads `theme`, and the rest pass over them (§4.7).
+- **Front matter.** A `---` block before the header gives the diagram its `title`; its `config` is passed over (§4.7).
+- **Title and accessibility.** `accTitle` and `accDescr` in every diagram. `title` as a statement where Mermaid has one (sequence), and from front matter in every diagram (§4.5).
+- **Styling and links.** `classDef`, `class`, `:::`, `style`, `linkStyle`, and `click`, in the diagrams Mermaid has them in (§5.1, §5.3, §5.5).
 - **Identifier conventions.** PascalCase for types/components, lowercase for keywords, `:` as label separator.
 
 ### 2.2 Additive (no Mermaid analog)
@@ -59,7 +56,7 @@ These are extensions for diagram families Mermaid doesn't have, all introduced i
 
 #### Lexical constraint on `@`
 
-Mermaid v11 introduced shape-decorator syntax for flowchart nodes: `A@{ shape: rect, label: "Hello" }`. The tokenizer matches `@` as a `hook` token **only when followed by an identifier-start character**, so `@{...}` stays available for the flowchart parser. Module names (`@acme/ui`) contain a `/` and are emitted as identifiers. The UI diagram consumes a bare `@identifier` as a mode, and `~identifier` as an io operation.
+The UI tokenizer (§4.2) matches `@` as a `hook` token **only when followed by an identifier-start character**. Module names (`@acme/ui`) contain a `/` and are emitted as identifiers. The UI diagram consumes a bare `@identifier` as a mode, and `~identifier` as an io operation. Mermaid's `@{ … }` property block belongs to the flowchart and sequence parsers, which read it from the source text (§5.3, §5.2).
 
 ### 2.3 Deliberate divergences
 
@@ -79,9 +76,9 @@ The library's purpose is to support **living specifications** — documentation 
 |-------|---------|----------|--------|
 | 1 | UI | `ui` | Implemented to §5.4: parser with structural checks, frames and flow renderers, text rendering |
 | 2 | Sequence | `sequenceDiagram` | Implemented to the Mermaid 12.4.0 grammar (§5.2) |
-| 2 | State | `stateDiagram` (alias `stateDiagram-v2`) | Implemented; basic Mermaid coverage; renderer limits fixed as Jump diagrams hit them |
-| 3 | Flowchart | `flowchart` (alias `graph`) | Implemented; basic Mermaid coverage; enhancements tracked in §5.3 |
-| 3 | Class | `classDiagram` (alias `class`) | Implemented; namespaces, stereotypes, generics, all relationship forms, notes |
+| 2 | State | `stateDiagram` (header `stateDiagram-v2` or `stateDiagram`) | Implemented to the Mermaid 12.4.0 grammar (§5.1) |
+| 3 | Flowchart | `flowchart` (also `graph`, `flowchart-elk`) | Implemented to the Mermaid 12.4.0 grammar (§5.3) |
+| 3 | Class | `classDiagram` (also `classDiagram-v2`) | Implemented to the Mermaid 12.4.0 grammar (§5.5) |
 
 ### Tier A — core spec coverage (Phase 3 priorities)
 
@@ -140,15 +137,15 @@ These Mermaid types exist but don't serve the living-spec goal. Documenting them
 ```
 plaintext source
    │
-   │  tokenize()         shared tokenizer (src/tokenizer.ts)
+   │  parse()            takes Mermaid front matter off and keeps its title (src/api.ts)
    ▼
-Token[]
+diagram source
    │
    │  detectDiagram()    matches first non-trivial line against registered Diagram.detect()
    ▼
 Diagram (registry hit)
    │
-   │  diagram.parse()    type-specific parser, extends DiagramParser base
+   │  diagram.parse()    the diagram's own parser reads the source text (§4.2)
    ▼
 ParseResult<AST>
    │
@@ -157,23 +154,72 @@ ParseResult<AST>
    └─ JSON.stringify()      → JSON
 ```
 
-### 4.2 Tokenizer
+`highlight()` takes the same first two steps, then calls `diagram.highlight()`, which reads the source the way `diagram.parse()` does (§4.9).
 
-The tokenizer (`src/tokenizer.ts`) operates at the lexical level only. It does not know which diagram type it is tokenizing. Keyword classification, statement structure, and semantics are the parser's job.
+### 4.2 Parsers
+
+Each diagram has one reader of its source. `parse()` and `highlight()` both come from it, so the AST, the errors, and the highlighting cannot disagree about what a line means.
+
+#### Mermaid diagrams: `SourceParser`
+
+The flowchart, sequence, state, and class diagrams each have a parser that extends `SourceParser` (`src/SourceParser.ts`): `FlowchartParser`, `SequenceParser`, `StateParser`, `ClassParser`. A parser scans the source text statement by statement, following the Mermaid 12.4.0 grammar for its diagram. What it recognises goes into the AST and is marked for highlighting in the same pass. What it does not recognise is an error with a line and column. Each of the four reads the text directly; a tokenizer is used by the UI diagram alone.
+
+`SourceParser` holds what the four have in common:
+
+- **The source.** `%%{…}%%` directives and whole-line `%%` comments are blanked out and marked for highlighting before the scan. Every newline is kept, so an offset is the same in the source and in what the parser reads.
+- **Scanning.** The position (`at`), sticky-regex matching (`match`, and `keyword`, which also marks what it matched), and the rest of a line or of a statement (`restOfLine`, `restOfStatement`).
+- **Marks and errors.** `mark` says what a stretch of source is. `fail` and `warn` record a problem at an offset and report it as a line and column.
+- **What every Mermaid diagram reads the same way.** `accTitle: …`, `accDescr: …`, and `accDescr { … }` (`readAccessibility`); a quoted string or a markdown string (`` "`**bold**`" ``), either of which may span lines (`quoted`); the style declarations that end a statement, `fill:#f9f,stroke:#333` (`readDeclarations`); and `classDef` (`readClassDef`).
+
+A parser implements `read()`, which returns the AST. `parse()` runs it once and wraps the AST and the errors in a `ParseResult`; `highlight()` returns the marks of the same run as ranges.
+
+```ts
+import { SourceParser, type DiagramAST } from "@hello10/diagrams";
+
+type MemoAST = DiagramAST & { type: "memo"; lines: string[] };
+
+class MemoParser extends SourceParser<MemoAST> {
+  protected read(): MemoAST {
+    this.skipBlank();
+    if (!this.keyword(/memo(?![\w-])/y)) this.fail("A memo starts with memo.", this.at);
+    const lines: string[] = [];
+    while (true) {
+      this.skipBlank();
+      if (this.at >= this.src.length) break;
+      if (this.readAccessibility()) continue;
+      lines.push(this.labelToEndOfLine());   // marked as a label
+    }
+    return { type: "memo", accTitle: this.accTitle, accDescr: this.accDescr, lines };
+  }
+}
+```
+
+#### UI diagram: tokenizer
+
+The UI diagram reads through a tokenizer. Its four files are in `src/diagrams/ui/` and are internal to the package:
+
+| File | What it holds |
+|------|---------------|
+| `uiTokens.ts` | The `Token` and `TokenType` types |
+| `uiTokenizer.ts` | `tokenize(source)`: source text to a flat `Token[]` |
+| `UiTokenParser.ts` | The base of `UiParser`: token navigation (`peek` / `consume` / `consumeIf`), trivia handling (`skipTrivia`, `skipToEndOfLine`), `error()` and `warn()` |
+| `uiTokenHighlight.ts` | Highlighting from tokens (§4.9) |
+
+The tokenizer operates at the lexical level only. Keyword classification, statement structure, and semantics are the parser's job.
 
 Token types:
 
 | Type | Examples |
 |------|----------|
-| `identifier` | `Alice`, `loginScreen`, `UI.Button`, `:`, `{`, `}`, `;`, `-` (single-char punctuation is emitted as identifiers for parser convenience; `DiagramParser` drops `;` for every grammar but ui, where it separates overrides) |
-| `hash` | `#query` (a handle; the ui diagram's element ids) |
-| `hook` | `@shows` (an `@`-prefixed identifier; the `@` must be followed by an identifier-start char per §2.2; identifiers containing `/` are emitted as `identifier`, not `hook`; the ui diagram reads a hook as a mode) |
-| `tilde` | `~signIn`, `~band.loading` (an operation, with an optional mode path; ui only) |
+| `identifier` | `Stack`, `screen`, `band.name`, `$click`, `:`, `{`, `}`, `;`, `&`, `-` (single-char punctuation and runs of digits are emitted as identifiers for parser convenience; `;` separates overrides) |
+| `hash` | `#query` (a handle: an element id) |
+| `hook` | `@shows` (an `@`-prefixed identifier; the `@` must be followed by an identifier-start char per §2.2; identifiers containing `/` are emitted as `identifier`, not `hook`; the parser reads a hook as a mode) |
+| `tilde` | `~signIn`, `~band.loading` (an operation, with an optional mode path) |
 | `string` | `"double-quoted text"` (unclosed strings consume to end of line) |
 | `attribute` | `key=value`, `key="value with spaces"`, or `key=Call(a=b, c)` (an unquoted value may carry one parenthesised call, spaces included) |
-| `arrow` | `-->`, `->>`, `-->>`, `--x`, `-x`, `--)`, `-)`, `->`, `=>` (longest-match) |
-| `labeled-arrow` | `-->\|label\|`, `-->\|"label"\|` |
-| `bracket` | `[loading]`, `[*]` (literal text including the brackets) |
+| `arrow` | `=>`, the ui arrow. The longest-match list also holds Mermaid arrow lexemes such as `-->`, which the parser rejects with "The ui arrow is =>" |
+| `labeled-arrow` | An arrow lexeme with `\|label\|` directly after it; no ui statement uses one |
+| `bracket` | `(band)`, `(id=picked.id)` directly after a name: a parameter or argument list (literal text including the brackets) |
 | `comment` | `%% comment text` |
 | `directive` | `%%{...}%%` (single-line directive block) |
 | `indent`, `dedent` | Synthetic tokens emitted when indent level changes |
@@ -181,33 +227,51 @@ Token types:
 
 Indentation is two spaces or one tab per level. Mixed indentation rounds down. Blank lines do not change indent. Indentation is presentational for every UI-diagram block (all close on `end` or are brace blocks); a tree line uses indent presence as the signal for "do you have a body."
 
-The tokenizer is **shared but not neutral.** Some lexemes are biased toward existing diagram types (`[*]` brackets come from state; flowchart shape openers `((...))`, `(((...)))`, `{{...}}`, `[/.../\\]`, `[\\...\\]`, `>...]`, etc. landed with phase 3; relationship arrows `<|--`, `*--`, `o--` with class). Still to come: the `@{...}` shape-decorator form for flowchart; cardinality lexemes `||--o{`, `}o--||` for ER. Extending the longest-match lists is the standard way to grow the tokenizer. The UI diagram adds `=>` to the arrow list, `~name` as a `tilde` token, and lets an unquoted attribute value carry a parenthesised call with spaces (`layout=AppShell(current=Search)`).
-
-If lexical pressure ever makes the shared tokenizer ugly, the escape hatch is letting `Diagram` provide an optional `tokenize()` override. We do not do that today.
+Every token carries its `line`, `col`, and `endCol` (1-indexed, `endCol` exclusive). A token's `value` can be shorter than its source text, since strings lose their quotes, comments their `%%`, and handles and operations their sigil; `endCol` is what keeps highlighting exact.
 
 ### 4.3 Diagram extension contract
 
 ```ts
-interface Diagram<AST extends DiagramAST = DiagramAST> {
-  type: string;                                            // registry key
-  name: string;                                            // human-readable label
-  detect(firstLine: string): boolean;                      // grammar dispatch
-  parse(tokens: Token[], source?: string): ParseResult<AST>;
-  render(ast: AST): string;                                // SVG string
-  toPlaintext(ast: AST): string;                           // canonical plaintext
-  highlight?(tokens: Token[], lines: string[]): HighlightRange[]; // optional, see §4.9
-  diagnostics?(ast: AST): RenderDiagnostics;               // optional, see §6
+abstract class Diagram<AST extends DiagramAST = DiagramAST> {
+  abstract readonly type: string;                        // registry key; the AST's `type`
+  abstract readonly name: string;                        // human-readable label
+  abstract detect(firstLine: string): boolean;           // grammar dispatch
+  abstract parse(source: string): ParseResult<AST>;      // never throws
+  abstract highlight(source: string): HighlightRange[];  // never throws; see §4.9
+  abstract render(ast: AST): string;                     // SVG string
+  abstract toPlaintext(ast: AST): string;                // canonical plaintext
+  diagnostics?(ast: AST): RenderDiagnostics;             // optional, see §6
 }
 ```
 
-A new diagram type is added by:
+`Diagram` (`src/Diagram.ts`) is an abstract class. A new diagram type is added by:
 
-1. Implementing the contract.
-2. Calling `registerDiagram(myDiagram)` once at module load.
+1. Extending `Diagram`.
+2. Calling `registerDiagram(new MyDiagram())` once at module load.
 
-The registry is a single global `Map<string, Diagram>`. `detectDiagram(firstLine)` walks all registered types and returns the first whose `detect()` returns true; `getDiagram(type)` looks up by type key. There is no priority ordering — `detect()` predicates must be unambiguous.
+`parse` and `highlight` must come from one reading of the source, so they cannot disagree. Both are handed source that may be half-typed. The source a diagram receives has any front matter blanked out line for line, so its line numbers are the document's (§4.7).
 
-The `source` argument to `parse()` is optional and is used by parsers that need to recover faithful punctuation from the original lines (currently sequence and state).
+A diagram whose parser extends `SourceParser` (§4.2) gets both methods from it. `DiagramRenderer` (`src/DiagramRenderer.ts`) is the matching base for a renderer: it writes the SVG envelope, with `accTitle` and `accDescr` as the SVG's `<title>` and `<desc>`, around the body a subclass returns.
+
+```ts
+import { Diagram, registerDiagram, type HighlightRange, type ParseResult } from "@hello10/diagrams";
+
+class MemoDiagram extends Diagram<MemoAST> {
+  readonly type = "memo";
+  readonly name = "Memo";
+  detect(firstLine: string): boolean { return /^memo(?![\w-])/.test(firstLine); }
+  parse(source: string): ParseResult<MemoAST> { return new MemoParser(source).parse(); }
+  highlight(source: string): HighlightRange[] { return new MemoParser(source).highlight(); }
+  render(ast: MemoAST): string { return new MemoRenderer(ast).render(); }
+  toPlaintext(ast: MemoAST): string { return new MemoRenderer(ast).toPlaintext(); }
+}
+
+registerDiagram(new MemoDiagram());
+```
+
+`MemoParser` is the parser in §4.2. `MemoRenderer` extends `DiagramRenderer<MemoAST>` and implements its four abstract members: `width`, `height`, `renderBody()`, and `toPlaintext()`.
+
+The registry is a single global `Map<string, Diagram>`. `detectDiagram(firstLine)` walks all registered types and returns the first whose `detect()` returns true; `getDiagram(type)` looks up by type key. There is no priority ordering — `detect()` predicates must be unambiguous. Registering a second diagram under a type key replaces the first.
 
 ### 4.4 Top-level API (src/api.ts)
 
@@ -220,7 +284,8 @@ toPlaintext(ast: DiagramAST): string
 highlight(source: string): HighlightSpan[]
 ```
 
-- `parse()` finds the first non-trivial line (skipping blank, `%%`, and `---` frontmatter delimiters), routes through `detectDiagram()`, and runs the matched parser. It never throws.
+- `parse()` takes any front matter off (§4.7), finds the first line that is not blank and not a `%%` comment or directive, routes through `detectDiagram()`, and runs the matched diagram's parser. It never throws: an empty source, and a first line no registered diagram detects, are each a failed `ParseResult` with one error.
+- `highlight()` finds the diagram the same way and returns its highlighting as spans (§4.9). It never throws.
 - `render()` and `toPlaintext()` look up the diagram by `ast.type` and dispatch. They throw if the type is unregistered, since the AST should not exist without a corresponding registration.
 - `toJSON` / `fromJSON` are thin `JSON.stringify` / `JSON.parse` wrappers. The AST is plain data and survives serialization without ceremony.
 
@@ -257,7 +322,13 @@ type BaseElementNode = {
 
 Diagram types extend `DiagramAST` with their own fields; each type's AST is in its `*Types.ts` and exported from the package (`UiAST`, `FlowchartAST`, `StateDiagramAST`, `SequenceDiagramAST`, `ClassDiagramAST`). `BaseElementNode` is the recommended shape for contained nodes in a new component-like grammar; no current type uses it (the UI diagram's `UiNode` carries structured handlers, cases, and children instead). Diagram-type-specific fields are declared on the concrete subtype, never added to `BaseElementNode`.
 
-Every parser accepts `title`, `accTitle`, and `accDescr` lines (with or without a `:`).
+`accTitle` and `accDescr` are the diagram's accessible name and description. Every renderer writes them as the SVG's `<title>` and `<desc>`, and neither is drawn. `title` is the heading above the diagram: the four Mermaid renderers and the UI flow draw it. Where each comes from:
+
+| Diagram | `title` | `accTitle`, `accDescr` |
+|---------|---------|------------------------|
+| Sequence | `title Text` or `title: Text`; otherwise front matter | `accTitle: Text`, `accDescr: Text`, `accDescr { … }` |
+| Flowchart, state, class | Front matter only: Mermaid has no title statement for them | `accTitle: Text`, `accDescr: Text`, `accDescr { … }` |
+| UI | `title Text`; otherwise front matter | `accTitle Text`, `accDescr Text` |
 
 ### 4.6 Error model
 
@@ -267,20 +338,37 @@ type ParseError = {
   line: number;     // 1-indexed
   col: number;      // 1-indexed
   severity: 'error' | 'warning';
+  module?: string;  // the document the error is in, when several are parsed together (§4.4)
 };
 
 type ParseResult<T> =
-  | { ok: true;  ast: T }
+  | { ok: true;  ast: T; warnings?: ParseError[] }
   | { ok: false; errors: ParseError[]; partialAst?: T };
 ```
 
 - Hard errors fail the parse but a `partialAst` is still returned so consumers can render what was understood (the examples viewer renders partials at 50% opacity).
-- Warnings keep `ok: true`.
-- The base `DiagramParser` class (`src/DiagramParser.ts`) provides `error()`, `warn()`, token navigation (`peek`/`consume`/`consumeIf`), and trivia handling (`skipTrivia`, `skipToEndOfLine`). All registered parsers extend it.
+- Warnings keep `ok: true` and come back in `warnings`. When a parse fails, its warnings are in `errors` with the errors, told apart by `severity`.
+- In the four Mermaid diagrams, anything the parser does not recognise is an error: nothing is skipped or guessed at. A statement that fails is given up and the scan goes on with what follows, so one source can report several errors, each with its own line and column.
+- What Mermaid itself reads and then does nothing with is a warning: a floating note in a state diagram, a class name on a line of its own in a class diagram.
+- Neither parser base throws. `SourceParser` records problems with `fail()` and `warn()`, which take an offset into the source; `UiTokenParser` records them with `error()` and `warn()`, which take a token.
 
-### 4.7 Frontmatter & directives
+### 4.7 Front matter & directives
 
-`---` frontmatter delimiters and `%%{...}%%` directives are tokenized. The UI diagram consumes one directive, `%%{theme ink=… accent=…}%%` (§5.4.1), and rejects any other; the remaining types ignore them, and they round-trip transparently. Future use: render hints, accessibility metadata.
+**Front matter.** A Mermaid front matter block, from `---` to `---`, may open a source; only whitespace may come before it. `parse()` in `src/api.ts` handles it for every diagram type. The block's `title` becomes the AST's `title`, unless the diagram has a title statement of its own that names it. Its `config` (Mermaid's theme, look, and layout settings) is ignored. The block is blanked out rather than removed before the diagram's parser sees the source, so every error and every highlight span keeps its line number. `highlight()` marks each line of the block as `directive`.
+
+```
+---
+title: Checkout
+config:
+  look: handDrawn
+---
+stateDiagram-v2
+  [*] --> Cart
+  Cart --> Payment: check out
+  Payment --> [*]
+```
+
+**Directives.** `%%{...}%%`. `SourceParser` blanks directives out of what a Mermaid parser scans and marks them `directive` for highlighting. The sequence parser reads `%%{wrap}%%`, and the `sequence.mirrorActors` and `wrap` settings of an `init` directive (§5.2). Any other directive, and any other `init` setting, configures Mermaid's own renderer and has no effect here. The UI diagram consumes one directive, `%%{theme ink=… accent=…}%%` (§5.4.1), and rejects any other. Future use: render hints.
 
 ### 4.8 Library adapters (extension point)
 
@@ -290,11 +378,13 @@ For diagram types that render in terms of an imported element vocabulary (the UI
 
 `highlight(source)` classifies source text for syntax highlighting. It returns spans in order, never overlapping, each with `line`, `col`, and `endCol` (1-indexed, `endCol` exclusive), `from` and `to` (UTF-16 offsets), and a `kind`: `comment`, `directive`, `keyword`, `type`, `string`, `label`, `operator`, `property`, `data`, `handle`, `mode`, `event`, or `operation`. Text with no span, such as `,` or `{`, is plain.
 
-It is editor-neutral: the library ships no colors and no editor code, and an editor maps kinds to its own styles. It works from tokens rather than a parse, so half-typed source highlights too, and it never throws.
+It is editor-neutral: the library ships no colors and no editor code, and an editor maps kinds to its own styles. Each diagram highlights from the same reading it parses with (§4.2), so half-typed source highlights too, and it never throws.
 
-There are two layers. A lexical layer covers everything the token type settles for every diagram: comments, directives, strings, arrows, bracket labels, and attributes. A diagram's optional `highlight()` then classifies what needs its own knowledge, such as keywords, names, and free text, and its ranges win where they overlap. The UI classifier uses the parser's own reserved words. A source of no known type, or a registered diagram without a classifier, gets the lexical layer alone.
+A Mermaid diagram's parser marks each stretch of source as it reads it: a keyword, a declared name (`type`), free text the diagram draws (`label`), an arrow (`operator`), a class member (`property`), a style declaration or an `@{ … }` block (`data`). A later mark wins where two overlap. A line the parser cannot read keeps the marks it made before it gave up.
 
-`Token.endCol` is what makes this exact: a token's `value` can be shorter than its source text, since strings lose their quotes, comments their `%%`, and handles and operations their sigil.
+The UI diagram highlights from its tokens, in two layers. A lexical layer covers everything the token type settles: comments, directives, strings, arrows, bracket labels, and attributes. The UI classifier then classifies what needs the diagram's own knowledge, such as keywords, names, and free text, using the parser's own reserved words, and its ranges win where they overlap.
+
+Each line of a front matter block is a `directive` span (§4.7). A source of no known type gets no spans.
 
 ### 4.10 File extension
 
@@ -304,86 +394,169 @@ One extension covers every type, because the first line picks the type (§4.4). 
 
 When the name was chosen, no other format used `.dgrm`: Linguist did not list it and GitHub code search found no files. `.diagram` was rejected because BOUML and HL7 FHIR already use it for their own diagram files. `.gram` was rejected because it is the extension for Python PEG grammars (CPython's `Grammar/python.gram`) and speech-recognition grammars. GitHub highlighting through Linguist comes only after wide use, so until then GitHub shows `.dgrm` as plain text, the same as `.txt`.
 
+### 4.11 Shared modules
+
+What the diagrams have in common lives in `src/`, outside any one diagram's folder. A renderer keeps what is its own (shapes, styling, arrowheads) and takes the rest from these:
+
+| Module | What it holds |
+|--------|---------------|
+| `SourceParser.ts` | The base of the four Mermaid parsers (§4.2) |
+| `DiagramRenderer.ts` | The base of every renderer: the SVG envelope, with `accTitle` and `accDescr` as `<title>` and `<desc>`, and the room a title takes |
+| `text.ts` | Label text as Mermaid writes it: entity codes (`#quot;`, `#9829;`), `<br>` and `\n` line breaks, quoted and markdown strings, the bold and italic runs of a markdown string, a `<text>` element of several lines, word wrap, and the encoding that writes text back as source |
+| `styling.ts` | `classDef`, `class`, `:::`, `style`, and `linkStyle` resolved to the declarations that apply to one node or line, later ones winning; the link, tooltip, and callback a `click` statement gives; the check that a word is a CSS colour; the guard that keeps a script URL out of the SVG |
+| `layout.ts` | The layered layout pipeline: back edges, ranks, virtual nodes for edges that span several ranks, order within a rank, positions |
+| `orientation.ts` | Flow direction: a scope is laid out down the page, then its boxes, paths, and labels are turned onto `LR`, `RL`, or `BT` |
+| `edgeRouter.ts` | Paths and label positions for the edges of a layered graph: straight drops, jogs, chains through virtual nodes, twin arcs for a two-way pair, a branching fork, back edges up a channel, self loops |
+| `svg.ts` | SVG primitives: the root element, escaping, text-width estimates, the diagram title, edge labels, the frame of a compound container, the sticky note |
+
+The flowchart, state, and class renderers lay out nested scopes (subgraphs, composite states, namespaces) the same way: a scope is laid out on its own with `layout.ts`, takes part in its parent's layout as one box of that size, and is turned onto its direction with `orientation.ts`. The flowchart and state renderers and the UI flow route their edges with `edgeRouter.ts`.
+
 ## 5. Diagram Types
 
 ### 5.1 State diagram
 
-**Type key:** `stateDiagram` (also detects `stateDiagram-v2`)
-**Detection:** first line is `stateDiagram` or `stateDiagram-v2` (case-insensitive)
+**Type key:** `stateDiagram`
+**Detection:** the first word of the first line is `stateDiagram-v2` or `stateDiagram` (case-insensitive). A statement may follow it on the same line.
+
+The grammar is Mermaid 12.4.0's. `StateParser` reads the source text statement by statement, and anything that is not state diagram syntax is an error with a line and column.
 
 #### Grammar
 
 ```
 stateDiagram-v2
-  title An optional title
+  direction LR
+  accTitle: Order lifecycle
 
   [*] --> Pending
-  Pending --> Active: start
-  Pending --> Cancelled: cancel
-  Active --> Done
+  Pending --> Active: payment received
+  Pending --> Cancelled: cancelled by user
+  Active --> Check
+  Check --> Done: all shipped
+  Check --> Active: more to ship
   Done --> [*]
+  Cancelled --> [*]
 
-  state "Pending Approval" as Pending
+  state "Awaiting approval" as Pending
+  Pending: Holds stock for an hour
+  state Check <<choice>>
+
   state Active {
-    Idle --> Working
-    Working --> Idle
+    [*] --> Picking
+    Picking --> Packing
+    Packing --> [*]
+    --
+    [*] --> Billing
+    Billing --> [*]
   }
 
-  note right of Pending: Initial state for all jobs
+  note right of Pending: Every order starts here
   note left of Done
-    Multi-line note bodies are
-    closed by `end note`.
+    Final state.
+    All resources released.
   end note
+
+  classDef failed fill:#fee,stroke:#c00
+  class Cancelled failed
+  click Done href "https://example.com/orders"
 ```
 
 Constructs:
 
-- **States** — bare identifiers, or `state "Label" as Id` for labels with spaces, or compound `state Id { ... }` with nested transitions.
-- **Transitions** — `from --> to` or `from --> to: label`. `[*]` represents start/end (kind `start`).
-- **Notes** — `note left of S: text`, `note right of S: text`, or multi-line `note left of S` / `end note`.
-- **Title** — `title <text>`.
+- **States**: a bare id, wherever it is first named. `state "Text" as Id` and `Id : Text` give a state the text shown in place of its id; each further `Id : Text` is a line under it. An id is any run of characters other than whitespace, `:`, `-`, and `{`.
+- **Start and end**: `[*]` as the source of a transition is the start of the scope it is written in, and as the target its end. It is not a state.
+- **Transitions**: `From --> To` or `From --> To: text`. `-->` is the only arrow.
+- **Composite states**: `state Id { … }`, nested freely. A state belongs to the last composite whose body names it.
+- **Choice, fork, join**: `state Id <<choice>>`, `<<fork>>`, `<<join>>`, or the same word in `[[ ]]`.
+- **Concurrency**: `--` on a line of its own inside a composite splits it into regions, each with its own `[*]`.
+- **Notes**: `note left of Id: text`, `note right of Id: text`, or the block form, `note left of Id`, lines of text, `end note`.
+- **Direction**: `direction TB|TD|BT|LR|RL`, at the top level for the diagram and inside a composite for that composite.
+- **Styling**: `classDef name property:value,…`, `class Id[,Id] name`, `Id:::name` on a state where it is used, `style Id[,Id] property:value,…`. The class named `default` applies to every state.
+- **Links**: `click Id href "url"` or `click Id "url" "tooltip"`.
+- **Accessibility**: `accTitle: Text`, `accDescr: Text`, `accDescr { … }`. The title comes from front matter (§4.7), and `toPlaintext()` writes it back there.
+- **Text**: `<br>` in any spelling and `\n` break a line; entity codes (`#quot;`, `#9829;`) are their characters. A `%%` comment may end any line, and a line that starts with `#` is a comment. Keywords are read in any case.
+- **One statement to a line.** `hide empty description` and `scale <n> width` are read and change nothing.
 
 #### AST
 
 ```ts
 type StateDiagramAST = DiagramAST & {
   type: 'stateDiagram';
-  states: StateNode[];
+  direction: StateDirection;           // 'TB' unless a top-level direction says otherwise
+  states: StateNode[];                 // the top level; a composite holds its own in `children`
   transitions: Transition[];
   notes: StateNote[];
+  classDefs: Record<string, string[]>; // class name to its declarations
 };
+
+type StateDirection = 'TB' | 'BT' | 'LR' | 'RL';
 
 type StateNode = {
   id: string;
-  label?: string;
-  kind: 'state' | 'choice' | 'fork' | 'join' | 'start' | 'end';
-  children?: StateNode[];
-  concurrency?: boolean;
+  label?: string;                      // `state "text" as id`, or the first `id : text`
+  descriptions?: string[];             // each further `id : text`
+  kind: 'state' | 'choice' | 'fork' | 'join';
+  children?: StateNode[];              // present, even when empty, for a state with a `{ … }` body
+  regions?: number;                    // on a composite that `--` splits: how many regions
+  region?: number;                     // on a child of such a composite: its region, from 0
+  direction?: StateDirection;          // `direction` inside this composite's body
+  classes?: string[];                  // from `class` and `:::`, in order
+  styles?: string[];                   // from `style`
+  click?: Click;
 };
 
-type Transition = { from: string; to: string; label?: string; };
+type Transition = {
+  from: string;                        // a state's id, or `[*]`
+  to: string;
+  label?: string;
+  scope?: string;                      // for a transition from or to `[*]` inside a composite: its id
+  region?: number;                     // with `scope`, when that composite has regions
+};
+
 type StateNote = { position: 'left of' | 'right of'; state: string; text: string; };
+
+type Click = {
+  href?: string;
+  target?: '_self' | '_blank' | '_parent' | '_top';
+  tooltip?: string;
+  callback?: string;
+  callbackArgs?: string;
+};
 ```
+
+`[*]` appears only as a transition's `from` or `to`. Labels, descriptions, and note text are stored as displayed: entity codes decoded, line breaks as `\n`. `Click` is shared with the flowchart and class diagrams (`src/styling.ts`).
+
+#### Rendering
+
+- **Start and end.** A filled dot for a start and a ringed one for an end, one of each for every scope that uses `[*]`.
+- **Composite states.** A composite is laid out on its own and drawn as a framed box with its name in the header, the same frame a flowchart subgraph has. Regions sit side by side across the way the composite flows, parted by a dashed line.
+- **Direction.** The top level flows the way the diagram says. A composite flows top to bottom unless it states a direction of its own; one with a transition across its border flows the way its parent does, as in Mermaid.
+- **Transitions across a composite's border** are drawn from where the two boxes are once every scope is placed, and pass behind the headers they cross.
+- **Notes** sit beside their state, or outside the outermost composite that holds it. In a diagram that flows sideways, `left of` is above the state and `right of` below it.
+- **Styling.** A state is a dark box with a white name unless a class or a style gives it a fill; its name is then coloured to stay readable on that fill.
 
 #### Mermaid coverage
 
 | Feature | Status |
 |---------|--------|
-| States, `[*]` start/end | Supported |
-| `state "Label" as Id` | Supported |
-| Compound states `state Id { ... }` | Supported (parsed; rendering is flat) |
-| Transitions w/ labels | Supported |
-| Notes (single-line + multi-line) | Supported |
-| Title / accTitle / accDescr | Title only |
-| Choice / fork / join (`<<choice>>`, `<<fork>>`, `<<join>>`) | Not yet (kind type exists) |
-| Concurrent regions (`--` separator) | Not yet (field exists) |
-| State description `S: description` shorthand | Not yet |
-| Direction (`direction LR`) | Not yet |
+| States, `[*]` start and end | Drawn |
+| `state "Text" as Id`, `Id : Text`, further description lines | Drawn |
+| Composite states, nested | Drawn |
+| Transitions with text, on several lines | Drawn |
+| `<<choice>>`, `<<fork>>`, `<<join>>` | Drawn: a diamond, and a bar across the flow |
+| Concurrent regions (`--`) | Drawn |
+| Notes, on one line and as a block | Drawn |
+| `direction`, for the diagram and for a composite | Drawn |
+| `classDef`, `class`, `:::`, `style` | Drawn |
+| `click` with a link and a tooltip | Drawn: the state is wrapped in a link |
+| accTitle / accDescr | Supported |
+| Title | From front matter; Mermaid has no title statement here |
+| Floating note (`note "text" as N`) | Parsed with a warning; not drawn, as in Mermaid |
+| `hide empty description`, `scale <n> width` | Parsed; no effect |
 
 #### Known issues
 
-- Edges go through the shared router (`src/edgeRouter.ts`): twin arcs for a pair with both directions, fan lanes where several edges share a node, back edges up a channel beside the graph. Three or more transitions between one pair of states still overlap.
-- Choice, fork, join, and concurrent regions are parsed into the AST but not drawn.
+- Edges go through the shared router (`src/edgeRouter.ts`): twin arcs for a pair with both directions, fan lanes where several edges share a node, back edges up a channel beside the graph. Two or more transitions the same way between one pair of states are drawn on one line, with only their text apart.
+- `[*]` on a line of its own, and a class on `[*]`, are read with a warning and not drawn.
 
 ### 5.2 Sequence diagram
 
@@ -565,8 +738,10 @@ type SequenceStatement =
 
 ### 5.3 Flowchart
 
-**Type key:** `flowchart` (also detects `graph`)
-**Detection:** first line starts with `flowchart` or `graph` (case-insensitive)
+**Type key:** `flowchart`
+**Detection:** the first word of the first line is `flowchart`, `graph`, or `flowchart-elk`, in that case. All three are read and drawn the same way.
+
+The grammar is Mermaid 12.4.0's. `FlowchartParser` reads the source text statement by statement, and anything that is not flowchart syntax is an error with a line and column.
 
 #### Grammar
 
@@ -576,117 +751,187 @@ flowchart TD
 
   Start([Incoming request]) --> Auth{Has auth header?}
   Auth -->|no| Reject[/Return 401 Unauthorized/]
-  Auth -->|yes| Validate
+  Auth -- yes --> Validate
 
   subgraph Validate[Validation]
-    direction TB
+    direction LR
     V1[Parse JSON body] --> V2{Schema valid?}
-    V2 -->|no| ValidErr[/Return 400 Bad Request/]
     V2 -->|yes| V3[Resolve referenced entities]
   end
 
   Validate --> Cache[(Cache lookup)]
   Cache -->|hit| Cached([Return cached response])
-  Cache -->|miss| DB[(Query database)]
-  DB --> Process[[Process result]]
-  Process --> Store[(Write cache)]
-  Store --> Respond([Return response])
+  Cache -->|miss| DB@{ shape: cyl, label: "Query database" }
+  DB ==> Process[[Process result]]
+  Process --> Store[(Write cache)] & Audit@{ shape: doc, label: "Audit log" }
+  Store respond@--> Respond(["`Return **response**`"])
+  respond@{ animate: true }
 
-  Reject --> Done([End])
-  ValidErr --> Done
-  Cached --> Done
-  Respond --> Done
+  Reject & Cached & Respond --> Done(((End)))
+  Process -. on error .-> Reject
+  Audit ~~~ Done
+
+  classDef failure fill:#fee,stroke:#c00
+  class Reject failure
+  style Done stroke-width:3px
+  linkStyle 0 stroke:#555
+  click Start href "https://example.com/docs" "Open the docs" _blank
 ```
 
 Constructs:
 
-- **Header.** `flowchart <direction>` or `graph <direction>` (alias). Direction is one of `TB`, `BT`, `LR`, `RL`. `TD` is accepted as an alias for `TB`.
-- **Nodes.** A bare identifier creates a `rect`. Shape literals decorate the identifier: `Id[label]`, `Id(label)`, `Id([label])`, etc. First declaration wins for shape and label.
-- **Edges.** `From <arrow> To` where arrow is one of `-->`, `---`, `==>`, `-.->`. Labeled arrows place the label between the arrow and the target: `From -->|label| To`.
-- **Subgraphs.** `subgraph Id` ... `end` blocks group nodes into a compound container. `subgraph Id[Label]` for a custom display label. Optional `direction TB/LR` inside (parsed; renderer ignores — see Known issues).
-- **Title.** `title <text>`.
+- **Header.** `flowchart <direction>`, `graph <direction>`, or `flowchart-elk <direction>`. Direction is one of `TB`, `BT`, `LR`, `RL`; `TD` is `TB`, and `>`, `<`, `^`, `v` are `LR`, `RL`, `BT`, `TB`. With none it is `TB`. A `direction <direction>` statement at the top level sets it too.
+- **Nodes.** A bare id is a `rect`. A shape literal follows the id: `Id[text]`, `Id(text)`, `Id([text])`, and the rest of the table below. `Id@{ shape: name, label: "text" }` gives any Mermaid shape by its short name or an alias, in lower case. The last text and shape given for a node are the ones used. An id runs up to whitespace, a bracket, or the start of a link, and may hold non-ASCII letters.
+- **Icon and image nodes.** `Id@{ icon: "name", form: square|circle|rounded, pos: t|b, h: n }` and `Id@{ img: "url", w: n, h: n, pos: t|b, constraint: on|off }`, each with an optional `label`.
+- **Links.** `From <link> To`, chained freely: `A --> B --> C`. A link is a line (`--`, `==` thick, `-.` dotted, `~~~` invisible) with an optional end on either side (`>` and `<` an arrowhead, `o` a circle, `x` a cross). Extra dashes, equals signs, or dots ask the link to span more ranks. See the table below.
+- **Link text.** After the link in bars, `-->|text|`, or in the middle of it: `-- text -->`, `== text ==>`, `-. text .->`.
+- **Several nodes.** `A & B --> C & D` links every node on the left to every node on the right. One source to several targets (`A --> B & C`) is one arrow that branches.
+- **Edge ids.** `From id@--> To` names an edge. `id@{ animate: true }`, `id@{ animation: fast|slow }`, `id@{ curve: name }`, and `id@{ step: n }` then set its properties, and `class` and `style` can name it.
+- **Subgraphs.** `subgraph Id` … `end`, nested freely; `subgraph Id[Title]`, `subgraph "Title"`, or `subgraph Several words` for a title. An optional `direction` inside sets how its contents flow. A subgraph's id is a link endpoint like a node's. A node belongs to the first subgraph that mentions it. `Id@{ view: collapsed }` draws a subgraph as one node.
+- **Styling.** `classDef name[,name] property:value,…`; `class Id[,Id] name` and `Id:::name` to apply one; `style Id[,Id] property:value,…`; `linkStyle <n>[,<n>] property:value,…` or `linkStyle default …` for links, counted from 0 in the order written. The class named `default` applies to every node.
+- **Links out.** `click Id href "url" "tooltip" _blank`, `click Id "url"`, `click Id call fn(args)`, `click Id fn "tooltip"`.
+- **Text.** In quotes it may hold any character and span lines; `` "`markdown`" `` gives `**bold**` and `*italic*`. `<br>` in any spelling and `\n` break a line; entity codes (`#quot;`, `#9829;`) are their characters.
+- **Accessibility.** `accTitle: Text`, `accDescr: Text`, `accDescr { … }`. The title comes from front matter (§4.7).
+- **Statement ends.** A line end or a `;`.
 
 Shape literals:
 
-| Literal | Shape kind |
-|---------|------------|
+| Literal | Shape |
+|---------|-------|
 | `Id[text]` | `rect` |
-| `Id(text)` | `round` |
+| `Id(text)` | `rounded` |
 | `Id([text])` | `stadium` |
-| `Id[[text]]` | `subroutine` |
-| `Id[(text)]` | `cylinder` (database) |
+| `Id[[text]]` | `fr-rect` (subroutine) |
+| `Id[(text)]` | `cyl` (database) |
 | `Id((text))` | `circle` |
-| `Id(((text)))` | `double-circle` |
-| `Id{text}` | `diamond` (decision) |
-| `Id{{text}}` | `hexagon` |
-| `Id[/text/]` | `parallelogram` |
-| `Id[\\text\\]` | `parallelogram-alt` |
-| `Id[/text\\]` | `trapezoid` (narrow top) |
-| `Id[\\text/]` | `trapezoid-alt` (narrow bottom) |
-| `Id>text]` | `asymmetric` (flag) |
+| `Id(((text)))` | `dbl-circ` |
+| `Id{text}` | `diam` (decision) |
+| `Id{{text}}` | `hex` |
+| `Id[/text/]` | `lean-r` (parallelogram) |
+| `Id[\text\]` | `lean-l` (parallelogram, leaning left) |
+| `Id[/text\]` | `trap-b` (trapezoid, narrow top) |
+| `Id[\text/]` | `trap-t` (trapezoid, narrow bottom) |
+| `Id>text]` | `odd` (flag) |
+| `Id(-text-)` | `ellipse` |
 
-Arrow variants:
+The AST names a shape by Mermaid's short name. `@{ shape: … }` takes every short name and alias in Mermaid 12.4.0's shape table (`src/diagrams/flowchart/flowchartShapes.ts`). The short names: `bang`, `bolt`, `bow-rect`, `brace`, `brace-r`, `braces`, `browser`, `bucket`, `circle`, `cloud`, `console`, `cross-circ`, `curv-trap`, `cyl`, `datastore`, `dbl-circ`, `delay`, `diam`, `div-rect`, `doc`, `docs`, `f-circ`, `flag`, `flip-tri`, `folder`, `fork`, `fr-circ`, `fr-rect`, `h-cyl`, `hex`, `hourglass`, `lean-l`, `lean-r`, `lin-cyl`, `lin-doc`, `lin-rect`, `notch-pent`, `notch-rect`, `odd`, `person`, `rect`, `rounded`, `sl-rect`, `sm-circ`, `st-rect`, `stadium`, `tag-doc`, `tag-rect`, `text`, `trap-b`, `trap-t`, `tri`, `win-pane`. The ellipse has a bracket form and no name.
 
-| Form | Edge kind | Visual |
-|------|-----------|--------|
-| `-->` | `arrow` | Solid line with arrowhead |
-| `---` | `line` | Solid line, no arrowhead |
-| `==>` | `thick` | Thick solid line with arrowhead |
-| `-.->` | `dotted` | Dotted line with arrowhead |
+Links:
+
+| Form | `stroke` | Ends | Visual |
+|------|----------|------|--------|
+| `-->` | `normal` | arrow at the target | Solid line with arrowhead |
+| `---` | `normal` | none | Solid line |
+| `==>`, `===` | `thick` | arrow, none | Thick solid line |
+| `-.->`, `-.-` | `dotted` | arrow, none | Dotted line |
+| `~~~` | `invisible` | none | Nothing drawn; the link still places its nodes |
+| `--o`, `--x` | `normal` | circle, cross | Solid line ending in a circle or a cross |
+| `<-->`, `o--o`, `x--x` | `normal` | the same at both ends | Solid line with an end at each node |
+| `--->`, `-..->`, `===>` | as above | as above | The same link, asked to span two ranks; each further character adds one |
+
+Any end goes with any stroke: `<==>`, `<-.->`, `==o`, `-.-x`.
 
 #### AST
 
 ```ts
 type FlowchartAST = DiagramAST & {
   type: 'flowchart';
-  direction: 'TB' | 'BT' | 'LR' | 'RL';
+  direction: FlowDirection;
   nodes: FlowNode[];
   edges: FlowEdge[];
   subgraphs: FlowSubgraph[];
+  classDefs: Record<string, string[]>;  // class name to its declarations
+  defaultLinkStyle?: string[];          // `linkStyle default …`
+  defaultInterpolate?: string;          // `linkStyle default interpolate …`
 };
 
-type FlowNode = { id: string; label?: string; shape: FlowShape; };
-type FlowEdge = { from: string; to: string; label?: string; kind: FlowEdgeKind; };
-type FlowSubgraph = {
+type FlowDirection = 'TB' | 'BT' | 'LR' | 'RL';
+type Styled = { classes?: string[]; styles?: string[] };  // from `class` / `:::`, and from `style`
+
+type FlowNode = Styled & {
+  id: string;
+  label?: string;                       // the id is shown when absent; a line break is `\n`
+  labelType?: 'markdown';
+  shape: FlowShape;                     // a Mermaid short name, or 'ellipse'
+  icon?: { name: string; form?: 'square' | 'circle' | 'rounded'; pos?: 't' | 'b'; h?: number };
+  image?: { src: string; pos?: 't' | 'b'; w?: number; h?: number; constraint?: 'on' | 'off' };
+  click?: Click;                        // see §5.1
+};
+
+type FlowEdge = Styled & {
+  from: string;
+  to: string;
+  label?: string;
+  labelType?: 'markdown';
+  stroke: 'normal' | 'thick' | 'dotted' | 'invisible';
+  start: FlowMarker;                    // the end at the source
+  end: FlowMarker;                      // the end at the target
+  length: number;                       // ranks the edge asks to span: 1, or more
+  fork?: number;                        // shared by the edges of one `A --> B & C`
+  id?: string;                          // `id@-->`
+  animation?: 'fast' | 'slow';
+  curve?: string;                       // `@{ curve: … }` or `linkStyle … interpolate …`
+  step?: number;
+};
+
+type FlowMarker = 'none' | 'arrow' | 'circle' | 'cross';
+
+type FlowSubgraph = Styled & {
   id: string;
   label?: string;
+  labelType?: 'markdown';
   direction?: FlowDirection;
-  children: string[];  // IDs of nodes and nested subgraphs
+  children: string[];                   // ids of nodes and nested subgraphs
+  collapsed?: boolean;                  // `id@{ view: collapsed }`
 };
 ```
+
+A subgraph written with a title and no id is numbered as Mermaid numbers it: `subGraph0`, `subGraph1`, ….
 
 #### Rendering
 
 Renderer-side concepts that aren't AST-level:
 
 - **Recursive scope layout.** Each subgraph is laid out in its own scope; its compound container becomes a single sized box in the parent layout, sized from the inner layout's dimensions plus header/padding.
-- **Cross-scope edges.** Edges whose endpoints span scopes (e.g. an inner subgraph node → a root node) project a phantom edge into the LCA scope's ranking pass so the compound's column lines up correctly with its downstream partners. The real path is rendered separately, clamped to jog Y values that clear the source compound's bottom and the target compound's top.
+- **Direction.** Every scope is laid out down the page and then turned onto the direction it flows. A subgraph with a `direction` of its own keeps it only while none of its nodes link outside it; otherwise, as in Mermaid, it flows the way its parent does.
+- **Cross-scope edges.** Edges whose endpoints span scopes (e.g. an inner subgraph node → a root node) project a phantom edge into the LCA scope's ranking pass so the compound's column lines up correctly with its downstream partners. The real path is drawn separately, from where the two boxes are once every scope is placed.
+- **Forks.** The edges of one `A --> B & C` leave `A` as one line that branches, and carry their text once.
+- **Collapsed subgraphs.** A collapsed subgraph is drawn as one node: what it holds is hidden, an edge crossing its border ends on it, and an edge wholly inside it is dropped.
 - **Per-shape edge anchors.** Diamonds and cylinders project source/target arrow endpoints onto their actual outline (diamond edges, cylinder ellipses) instead of the bounding-rect midpoint, so arrows attach to the visible shape.
-- **Compound frame styling.** Subgraphs are drawn via the shared `renderCompoundFrame` helper (also used by the state diagram's compound substates) — a rounded white body with a dark header strip and white label.
+- **Compound frame styling.** Subgraphs are drawn via the shared `renderCompoundFrame` helper (also used by the state diagram's composite states and the class diagram's namespaces) — a rounded white body with a dark header strip and white label.
+- **Animation.** An edge with `animation` is dashed and its dashes march, by an SVG `<animate>`. An edge with a `step` shows a dot that travels it during that step of the cycle.
 
 #### Mermaid coverage
 
 | Feature | Status |
 |---------|--------|
-| `flowchart` / `graph` (alias) | Supported |
-| Direction `TB` / `BT` / `LR` / `RL` (and `TD` alias) | Supported (top-level only; see Future enhancements) |
-| All shape literals in the table above | Supported |
-| All four arrow kinds, with labels | Supported |
-| Subgraphs (compound containers) | Supported |
-| Cross-scope edges | Supported |
-| Title / accTitle / accDescr | Title only |
-| Mermaid v11 `@{shape: name}` decorator | Not yet |
-| Per-subgraph `direction` (parsed but not honored at render time) | Not yet |
-| Multi-target arrows (`A & B --> C`) | Not yet |
-| Class definitions / styling (`classDef`, `class A foo`) | Not yet |
-| Click handlers (`click A "url"`) | Not yet |
+| `flowchart`, `graph`, `flowchart-elk` | Supported; `flowchart-elk` is laid out as the others are |
+| Direction `TB` / `TD` / `BT` / `LR` / `RL`, the `>` `<` `^` `v` forms, and the `direction` statement | Drawn |
+| Per-subgraph `direction` | Drawn, under Mermaid's rule above |
+| Every bracket shape, and every `@{ shape: … }` name and alias | Drawn |
+| Every link: three strokes and the invisible link, arrow, circle, and cross ends at either side, longer links | Drawn |
+| Link text, after the link or in the middle of it | Drawn |
+| `&`, and chained links | Drawn; one source to several targets is one branching arrow |
+| Edge ids, `animate`, `animation`, `step` | Drawn |
+| Subgraphs, nested, with every title form | Drawn |
+| Collapsed subgraphs | Drawn as one node |
+| Cross-scope edges, and edges that end on a subgraph | Drawn |
+| Quoted strings, markdown strings, `<br>`, entity codes | Drawn |
+| `classDef`, `class`, `:::`, `style`, `linkStyle`, the `default` class | Drawn |
+| `click` with a link, a tooltip, and a target | Drawn: the node is wrapped in a link |
+| `click` with a callback | Carried on the node as `data-callback` and `data-callback-args`; a static SVG runs nothing |
+| Image nodes (`@{ img: … }`) | Drawn |
+| Icon nodes (`@{ icon: … }`) | Drawn as the icon's frame with its name inside: there are no icon packs to draw from |
+| `fa:fa-…` in text | Left out of the text drawn |
+| accTitle / accDescr | Supported |
+| Title | From front matter; Mermaid has no title statement here |
+| Curves: `@{ curve: … }`, `linkStyle … interpolate …` | Parsed; not drawn |
+| Front matter `config` and `init` directives (theme, look, layout) | Ignored |
 
 #### Future enhancements
 
 Tracked here rather than in §9 because none of them block the next Tier A diagrams.
 
-- **Mermaid v11 `@{shape: name}` decorator.** Reserved per §2.2 — tokenizer is ready, parser hookup remains.
-- **Per-subgraph direction.** `FlowSubgraph.direction` is captured in the AST but the renderer always inherits the outer direction. Honoring it would unlock horizontal-row subgraphs inside vertical diagrams.
 - **Per-shape edge anchors for circles / double-circles.** Diamonds and cylinders already project source/target arrow endpoints onto the actual outline. Circles and double-circles still attach at the bbox edge — which happens to coincide with the circle's edge at center, but not for offset fan-out arrows.
 
 ### 5.4 UI diagram
@@ -929,10 +1174,144 @@ Other modules are a project's own elements and components, mapped onto this set 
 
 ### 5.5 Class diagram
 
-**Type key:** `classDiagram` (alias `class`)
-**Detection:** first line is `classDiagram` or `class` (case-insensitive)
+**Type key:** `classDiagram`
+**Detection:** the first line is `classDiagram` or `classDiagram-v2`, in that case and alone on its line.
 
-Mermaid class-diagram coverage: `class Name { … }` bodies and `Name : member` shorthand, visibility markers (`+ - # ~`), `<<stereotype>>`, generics (`List~Product~`, `class Repository~T~`), `namespace Name { … }` clusters, every relationship form in both arrow directions (`<|--`, `*--`, `o--`, `-->`, `--`, `..>`, `<|..`, `..`) with cardinalities and labels, `note for Class "…"` and standalone `note "…"`, `direction`, and `accTitle`. The fixture `examples/diagrams/class.dgrm` exercises each construct and is part of the round-trip corpus. The AST is in `src/diagrams/class/classTypes.ts`.
+The grammar is Mermaid 12.4.0's. `ClassParser` reads the source text statement by statement, and anything that is not class diagram syntax is an error with a line and column. The fixture `examples/diagrams/class.dgrm` exercises each construct and is part of the round-trip corpus.
+
+#### Grammar
+
+```
+classDiagram
+  direction TB
+  accTitle: Order processing domain model
+
+  namespace Ordering {
+    class Order {
+      <<aggregate root>>
+      +UUID id
+      -List~LineItem~ items
+      +submit() Result~Confirmation~
+      +count()$ int
+      +validate()* bool
+    }
+    class LineItem
+  }
+
+  class Customer["A customer"]
+  class Repository~T~ {
+    <<interface>>
+    +find(UUID id) Optional~T~
+  }
+  class OrderRepository:::storage
+  LineItem : +int quantity
+
+  Order "1" *-- "1..*" LineItem : contains
+  Customer "1" o-- "*" Order : places
+  Repository~Order~ <|.. OrderRepository
+  Order ..> Customer : notifies
+  Serializable ()-- Order
+
+  note for Order "Only the Order changes its LineItems."
+  note "Entities are persistence-agnostic."
+
+  classDef storage fill:#eef,stroke:#336
+  style Customer fill:#ffe
+  link Customer "https://example.com/customers" "Open the customer docs"
+```
+
+Constructs:
+
+- **Classes**: `class Name`, with an optional generic (`class Repository~T~`), label (`class Customer["A customer"]`), style class (`class Name:::style`) or annotation (`class Name <<interface>>`), and body. A name holds letters, digits, `_`, and single dashes and dots; `` `Any name` `` in backticks holds anything. A class a relationship names is declared by it.
+- **Members**: one to a line in a `{ … }` body, or `Name : member`. A leading `+`, `-`, `#`, or `~` is the visibility. A member with a parameter list is a method, `name(parameters) returnType`; any other is an attribute. `*` after it marks it abstract and `$` static.
+- **Annotations**: `<<interface>>` in the body, beside the name, after a colon (`Name : <<interface>>`), or as `<<interface>> Name` on a line of its own.
+- **Generics**: `~T~` after a name, nested freely (`List~List~int~~`), in class names and in members.
+- **Relationships**: `A <arrow> B`, with an optional cardinality in quotes beside either class and an optional `: label`. An arrow is a line, `--` solid or `..` dashed, with an optional marker at either end: `<|` / `|>` inheritance, `*` composition, `o` aggregation, `<` / `>` association, `()` lollipop. So `<|--`, `--|>`, `*--`, `o--`, `-->`, `--`, `..>`, `..|>`, `..`, `<-->`, and the rest.
+- **Lollipop interfaces**: `Name ()-- Class` or `Class --() Name`: `Class` provides the interface `Name`, which is not a class.
+- **Namespaces**: `namespace Name { … }`, holding classes, notes, and further namespaces. `namespace A.B { … }` is `B` inside `A`; `namespace Auth["Authentication"] { … }` gives it a label.
+- **Notes**: `note "text"` and `note for Class "text"`.
+- **Direction**: `direction TB|BT|LR|RL` (`TD` is read as `TB`).
+- **Styling**: `classDef name[,name] property:value,…`, applied with `:::name` or `cssClass "Class[,Class]" name`; `style Class property:value,…`. The class named `default` applies to every class.
+- **Links**: `link Class "url" "tooltip" _blank`, `click Class href "url" "tooltip"`, `callback Class "function" "tooltip"`, `click Class call function(args)`.
+- **Accessibility**: `accTitle: Text`, `accDescr: Text`, `accDescr { … }`. The title comes from front matter (§4.7), and `toPlaintext()` writes it back there.
+- **Text**: a quoted string may span lines; `<br>` in any spelling and `\n` break a line in a label or a note. A `%%` comment may be a whole line or end one. A statement may close with a `;`. Keywords are lower case; a keyword followed by an arrow or a `:` is a class of that name.
+
+#### AST
+
+```ts
+type ClassDiagramAST = DiagramAST & {
+  type: 'classDiagram';
+  direction: 'TB' | 'BT' | 'LR' | 'RL';
+  classes: ClassNode[];
+  relationships: ClassRelationship[];
+  interfaces: ClassInterface[];        // what lollipop relationships end on
+  notes: ClassNote[];
+  namespaces: ClassNamespace[];
+  classDefs: Record<string, string[]>; // class name to its declarations
+};
+
+type ClassNode = {
+  id: string;
+  label?: string;                      // `class Animal["text"]`
+  typeParam?: string;                  // `T` for `class Repository~T~`; the id stays the bare name
+  annotations: string[];               // in the order given
+  members: ClassMember[];              // in the order written
+  classes?: string[];                  // style classes, from `:::` and `cssClass`
+  styles?: string[];                   // from `style`
+  click?: Click;                       // see §5.1
+};
+
+type ClassMember =
+  | { kind: 'attribute'; visibility: ClassVisibility; text: string; classifier?: ClassClassifier }
+  | { kind: 'method'; visibility: ClassVisibility; name: string; parameters: string;
+      returnType?: string; classifier?: ClassClassifier };
+
+type ClassVisibility = 'public' | 'private' | 'protected' | 'package' | 'none';
+type ClassClassifier = 'abstract' | 'static';
+
+type ClassRelationship = {
+  from: string;                        // the class named first, or an interface's id
+  to: string;
+  fromMarker: ClassMarker;
+  toMarker: ClassMarker;
+  line: 'solid' | 'dashed';
+  label?: string;
+  fromCardinality?: string;
+  toCardinality?: string;
+};
+
+type ClassMarker = 'none' | 'arrow' | 'triangle' | 'diamond-filled' | 'diamond-hollow' | 'lollipop';
+
+type ClassInterface = { id: string; label: string; class: string; };  // `interface0`, …; `class` provides it
+type ClassNote = { text: string; target?: string; namespace?: string; };
+type ClassNamespace = { id: string; label: string; parent?: string; classes: string[]; };
+```
+
+A relationship is stored as written: `from` is the class named first, whichever way the arrow points, and each end has the marker written beside it. A nested namespace's `id` is its qualified name (`Company.Engineering`). Generics stay as written (`List~int~`) in the AST and are drawn in angle brackets.
+
+#### Mermaid coverage
+
+| Feature | Status |
+|---------|--------|
+| Classes with labels, generics, and backtick names | Drawn |
+| Attributes and methods, in a body or after a colon | Drawn: attributes in one compartment, methods in the next |
+| Visibility markers; abstract (`*`) and static (`$`) members | Drawn: abstract in italics, static underlined |
+| Annotations | The first is drawn in « » above the name; the rest are kept in the AST |
+| Every relationship: a marker or none at each end of a solid or dashed line | Drawn |
+| Cardinalities and labels, labels on several lines | Drawn |
+| Lollipop interfaces | Drawn: a circle at the end of its line, with the interface's name |
+| Namespaces, nested, dotted, and labelled | Drawn as frames |
+| Notes, general and for a class | Drawn; a note for a class sits beside it on a dashed leader |
+| `direction` | Drawn |
+| `classDef`, `:::`, `cssClass`, `style`, the `default` class | Drawn |
+| `link` and `click … href`, with a tooltip and a target | Drawn: the class is wrapped in a link |
+| `callback` and `click … call` | Carried on the class as `data-callback` and `data-callback-args`; a static SVG runs nothing |
+| accTitle / accDescr | Supported |
+| Title | From front matter; Mermaid has no title statement here |
+
+What Mermaid reads and then ignores is a warning here: a class name on a line of its own, and a `style`, `cssClass`, `link`, `callback`, or `click` for a class that is never declared.
+
+The first class named in a relationship is laid out before the second along the diagram's direction, whichever way the arrow points, as in Mermaid. Relationships are routed around the boxes they would cut through, and `src/diagnostics.test.ts` checks the result (§6).
 
 ## 6. Examples viewer
 
@@ -1010,8 +1389,10 @@ registerDiagram
 // File extension
 diagramExtensions, isDiagramPath
 
-// Diagram classes (for custom registries)
-Diagram, DiagramParser, DiagramRenderer
+// Base classes for a new diagram type (§4.2, §4.3)
+Diagram, SourceParser, DiagramRenderer
+
+// The built-in diagrams
 FlowchartDiagram, SequenceDiagram, StateDiagram, ClassDiagram, UiDiagram
 
 // UI diagram
@@ -1022,7 +1403,7 @@ clearUiLibraryAdapters
 getUiLibraryAdapter
 
 // Types
-BaseElementNode, DiagramAST, ParseError, ParseResult, Token, TokenType
+BaseElementNode, DiagramAST, ParseError, ParseResult
 HighlightKind, HighlightRange, HighlightSpan
 UiAST, UiAppAST, UiComponent, UiImportedDecl, UiNode, UiTheme
 FlowchartAST, StateDiagramAST, SequenceDiagramAST, ClassDiagramAST
@@ -1036,8 +1417,8 @@ Tracked at the spec level so the gap between current implementation and target i
 
 1. **UI limits.** The language and rendering limits in §5.4.4, and binding `api` to a schema so data paths can be checked. Fix each as a Jump diagram hits it.
 2. **State / sequence cleanup.** Fix the rendering limits called out in §5.1 / §5.2 when a Jump diagram hits them.
-3. **Phase 3 — ER.** Parser, AST, renderer, and structural-assertion fixture, plus cardinality lexemes (`||--o{`, `}o--||`, `||..||`, …) in the tokenizer.
+3. **Phase 3 — ER.** Parser, AST, renderer, and structural-assertion fixture, including the cardinality markers (`||--o{`, `}o--||`, `||..||`, …).
 
-   Tier B's Architecture (`architecture-beta`) and User Journey (`journey`) are the next planned additions after Tier A; tokenizer hooks for them will land when prioritized.
+   Tier B's Architecture (`architecture-beta`) and User Journey (`journey`) are the next planned additions after Tier A.
 
 Items beyond the diagram engine (skill integration, ARCH.md authoring, AI-consumable spec format) are deliberately out of scope for this document; they are the layer above and will be re-engaged after the engine is solid.
