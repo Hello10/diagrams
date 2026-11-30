@@ -3,9 +3,9 @@ import { tokenize } from "./uiTokenizer.ts";
 import type { Token } from "./uiTokens.ts";
 
 /**
- * Highlighting for a diagram that reads its source through the tokenizer:
- * what the token types say on their own, then what the diagram's own
- * classifier adds from the same tokens.
+ * Highlighting for the ui diagram, from the tokens it parses: what the
+ * token types say on their own, then what the classifier adds from the
+ * same tokens.
  */
 export function tokenHighlight(
 	source: string,
@@ -16,7 +16,7 @@ export function tokenHighlight(
 	return [...lexicalRanges(tokens, lines), ...classify(tokens, lines)];
 }
 
-/** What every diagram shares, known from the token type alone. */
+/** What is known from the token type alone. */
 function lexicalRanges(tokens: Token[], lines: string[]): HighlightRange[] {
 	const out: HighlightRange[] = [];
 	for (const t of tokens) {
@@ -36,13 +36,6 @@ function lexicalRanges(tokens: Token[], lines: string[]): HighlightRange[] {
 			case "bracket":
 				out.push(mark(t, "label"));
 				break;
-			case "labeled-arrow": {
-				const bar = t.value.indexOf("|");
-				const barCol = t.col + bar;
-				out.push({ ...span(t.line, t.col, barCol), kind: "operator" });
-				out.push({ ...span(t.line, barCol, t.endCol), kind: "label" });
-				break;
-			}
 			case "attribute": {
 				const eq = t.value.indexOf("=");
 				const valueCol = t.col + eq + 1;
@@ -64,7 +57,7 @@ function span(line: number, col: number, endCol: number) {
 	return { line, col, endCol };
 }
 
-// ─── For classifiers ─────────────────────────────────────────────────────────
+// ─── For the classifier ──────────────────────────────────────────────────────
 
 /** A token as a range of one kind. */
 export function mark(token: Token, kind: HighlightKind): HighlightRange {
@@ -97,7 +90,7 @@ export function statements(tokens: Token[]): Token[][] {
 }
 
 /** From `col` to the end of the line, without the whitespace at either end. */
-export function restOfLine(
+function restOfLine(
 	lines: string[],
 	line: number,
 	col: number,
@@ -114,8 +107,8 @@ export function isWord(token: Token | undefined, ...words: string[]): boolean {
 	return token?.type === "identifier" && words.includes(token.value);
 }
 
-/** `title`, `accTitle`, and `accDescr` read the same in every diagram: a
- * keyword, then free text. Returns undefined for any other statement. */
+/** `title`, `accTitle`, and `accDescr`: a keyword, then free text. Returns
+ * undefined for any other statement. */
 export function metaLine(
 	statement: Token[],
 	lines: string[],

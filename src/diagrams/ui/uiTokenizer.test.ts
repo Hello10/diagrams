@@ -1,48 +1,67 @@
 import { tokenize } from "./uiTokenizer.ts";
 
+/** Every token but the line structure, as `type:value`. */
+const lex = (source: string) =>
+	tokenize(source)
+		.filter((t) => !["newline", "indent", "dedent"].includes(t.type))
+		.map((t) => `${t.type}:${t.value}`);
+
 describe("tokenize", () => {
 	// ─── Basic token types ─────────────────────────────────────────────────
 
 	test("produces identifier tokens for bare words", () => {
-		const tokens = tokenize("sequenceDiagram");
-		const ids = tokens.filter((t) => t.type === "identifier");
-		expect(ids[0]?.value).toBe("sequenceDiagram");
+		expect(lex("screen Home")).toEqual([
+			"identifier:screen",
+			"identifier:Home",
+		]);
 	});
 
 	test("produces string tokens for double-quoted values", () => {
-		const tokens = tokenize('text "Hello World"');
+		const tokens = tokenize('Text "Hello World"');
 		const str = tokens.find((t) => t.type === "string");
 		expect(str?.value).toBe("Hello World");
 	});
 
 	test("produces attribute tokens for key=value pairs", () => {
-		const tokens = tokenize("input type=email");
+		const tokens = tokenize("Stack direction=row");
 		const attr = tokens.find((t) => t.type === "attribute");
-		expect(attr?.value).toBe("type=email");
+		expect(attr?.value).toBe("direction=row");
 	});
 
 	test('produces attribute tokens for key="quoted value" pairs', () => {
-		const tokens = tokenize('ContactCard name="Alice Johnson"');
+		const tokens = tokenize('Input placeholder="Your email"');
 		const attr = tokens.find((t) => t.type === "attribute");
-		expect(attr?.value).toBe("name=Alice Johnson");
+		expect(attr?.value).toBe("placeholder=Your email");
 	});
 
-	test("produces arrow tokens", () => {
-		const tokens = tokenize("A --> B");
+	test("produces an arrow token for =>", () => {
+		const tokens = tokenize("ready => go Search");
 		const arrow = tokens.find((t) => t.type === "arrow");
-		expect(arrow?.value).toBe("-->");
+		expect(arrow?.value).toBe("=>");
 	});
 
-	test("produces labeled-arrow tokens", () => {
-		const tokens = tokenize('A -->|"on fail"| B');
-		const arr = tokens.find((t) => t.type === "labeled-arrow");
-		expect(arr?.value).toBe('-->|"on fail"|');
+	test("reads another notation's arrow as one arrow token, for the parser to name", () => {
+		for (const arrow of ["-->", "->", "==>", "--", "---", "--->"]) {
+			expect(lex(`$click ${arrow} @mine`)).toEqual([
+				"identifier:$click",
+				`arrow:${arrow}`,
+				"hook:@mine",
+			]);
+		}
+	});
+
+	test("a lone - is punctuation, not an arrow", () => {
+		expect(lex("#save -disabled")).toEqual([
+			"hash:save",
+			"identifier:-",
+			"identifier:disabled",
+		]);
 	});
 
 	test("produces hook tokens for @-prefixed identifiers", () => {
-		const tokens = tokenize('button "Sign In" --> @onSignIn');
+		const tokens = tokenize('Link "Shows" $click => @shows');
 		const hook = tokens.find((t) => t.type === "hook");
-		expect(hook?.value).toBe("@onSignIn");
+		expect(hook?.value).toBe("@shows");
 	});
 
 	test("treats @scope/module paths as identifiers for use declarations", () => {
@@ -53,24 +72,63 @@ describe("tokenize", () => {
 		expect(moduleRef).toBeDefined();
 	});
 
-	test("does not eat @{...} as a hook (reserved for flowchart shape decorators)", () => {
-		// `A@{ shape: rect, label: "Hi" }` is Mermaid v11 flowchart syntax.
-		// The tokenizer must not greedily match @{...} as a hook token, so the
-		// flowchart parser can decode it later.
-		const tokens = tokenize("A@{shape: rect}");
-		expect(tokens.some((t) => t.type === "hook")).toBe(false);
-		const ids = tokens
-			.filter((t) => t.type === "identifier")
-			.map((t) => t.value);
-		expect(ids).toContain("A");
-		expect(ids).toContain("shape");
-		expect(ids).toContain("rect");
+	test("an @ with no name after it is not a hook", () => {
+		expect(lex("@ something")).toEqual(["identifier:something"]);
+		expect(tokenize("Nav@{x}").some((t) => t.type === "hook")).toBe(false);
 	});
 
-	test("produces bracket tokens for [...] state labels", () => {
-		const tokens = tokenize("screen LoginScreen mobile [loading]");
+	test("a list in parens directly after a name is one bracket token", () => {
+		expect(lex("TicketPicker(show=show.id, qty=#qty.value)")).toEqual([
+			"identifier:TicketPicker",
+			"bracket:(show=show.id, qty=#qty.value)",
+		]);
+		expect(lex("component Card(band, size) @closed @open(picked)")).toEqual([
+			"identifier:component",
+			"identifier:Card",
+			"bracket:(band, size)",
+			"hook:@closed",
+			"hook:@open",
+			"bracket:(picked)",
+		]);
+		expect(lex("in ~band(id) $open(picked)")).toEqual([
+			"identifier:in",
+			"tilde:band",
+			"bracket:(id)",
+			"identifier:$open",
+			"bracket:(picked)",
+		]);
+	});
+
+	test("a paren that does not follow a name is not a token", () => {
+		expect(lex('Text "x" (wide)')).toEqual([
+			"identifier:Text",
+			"string:x",
+			"identifier:wide",
+		]);
+	});
+
+	test("braces are block punctuation wherever they sit", () => {
+		expect(lex('Stack{ Text "a" }')).toEqual([
+			"identifier:Stack",
+			"identifier:{",
+			"identifier:Text",
+			"string:a",
+			"identifier:}",
+		]);
+		expect(lex("@mine => { #mine selected }")).toEqual([
+			"hook:@mine",
+			"arrow:=>",
+			"identifier:{",
+			"hash:mine",
+			"identifier:selected",
+			"identifier:}",
+		]);
+	});
+
+	test("a word in square brackets is one bracket token, for the parser to reject", () => {
+		const tokens = tokenize('Button "Go" [primary]');
 		const bracket = tokens.find((t) => t.type === "bracket");
-		expect(bracket?.value).toBe("[loading]");
+		expect(bracket?.value).toBe("[primary]");
 	});
 
 	test("produces comment tokens for %% lines", () => {
@@ -80,9 +138,20 @@ describe("tokenize", () => {
 	});
 
 	test("produces directive tokens for %%{...}%% lines", () => {
-		const tokens = tokenize('%%{init: {"theme": "dark"}}%%');
-		const dir = tokens.find((t) => t.type === "directive");
-		expect(dir).toBeDefined();
+		expect(lex("%%{theme ink=#002676 accent=#FDB515}%%")).toEqual([
+			"directive:%%{theme ink=#002676 accent=#FDB515}%%",
+		]);
+	});
+
+	test("a title's text keeps its colon, digits, and ampersand as words", () => {
+		expect(lex("title: Search & browse 2")).toEqual([
+			"identifier:title",
+			"identifier::",
+			"identifier:Search",
+			"identifier:&",
+			"identifier:browse",
+			"identifier:2",
+		]);
 	});
 
 	// ─── Indent / dedent ───────────────────────────────────────────────────
@@ -140,34 +209,28 @@ describe("tokenize", () => {
 		expect(ids.map((t) => t.value)).toEqual(["a", "b"]);
 	});
 
-	test("does not produce hook token when @ has no following identifier", () => {
-		// A lone @ that isn't followed by an identifier should not crash
-		const tokens = tokenize("@ something");
-		// It may produce a hook or be skipped — but must not throw
-		expect(Array.isArray(tokens)).toBe(true);
-	});
-
 	test("correctly tokenizes unclosed string to end of line", () => {
-		const tokens = tokenize('text "unclosed');
+		const tokens = tokenize('Text "unclosed');
 		const str = tokens.find((t) => t.type === "string");
 		expect(str?.value).toBe("unclosed");
 	});
 
-	test("handles $param identifiers", () => {
-		const tokens = tokenize("text $name bold");
-		const param = tokens.find(
-			(t) => t.type === "identifier" && t.value === "$name",
+	test("handles $event identifiers", () => {
+		const tokens = tokenize('Button "Go" $click => ~save');
+		const event = tokens.find(
+			(t) => t.type === "identifier" && t.value === "$click",
 		);
-		expect(param).toBeDefined();
+		expect(event).toBeDefined();
 	});
 
 	test("multiple tokens on one line have correct order", () => {
-		const src = 'button "Sign In" primary --> @onSignIn';
+		const src = 'Button "Sign in" primary $click => @busy';
 		const tokens = tokenize(src).filter((t) => t.type !== "newline");
 		const types = tokens.map((t) => t.type);
 		expect(types).toEqual([
 			"identifier",
 			"string",
+			"identifier",
 			"identifier",
 			"arrow",
 			"hook",
@@ -184,128 +247,13 @@ describe("tokenize", () => {
 		);
 	});
 
-	// ─── Flowchart compound shape literals ──────────────────────────────────
-
-	test("tokenizes stadium shape `([label])` as a single bracket", () => {
-		const tokens = tokenize("Start([Incoming request])");
-		const brackets = tokens
-			.filter((t) => t.type === "bracket")
-			.map((t) => t.value);
-		expect(brackets).toEqual(["([Incoming request])"]);
-	});
-
-	test("tokenizes subroutine shape `[[label]]` as a single bracket", () => {
-		const tokens = tokenize("Proc[[Process result]]");
-		const brackets = tokens
-			.filter((t) => t.type === "bracket")
-			.map((t) => t.value);
-		expect(brackets).toEqual(["[[Process result]]"]);
-	});
-
-	test("tokenizes cylinder shape `[(label)]` as a single bracket", () => {
-		const tokens = tokenize("DB[(Query database)]");
-		const brackets = tokens
-			.filter((t) => t.type === "bracket")
-			.map((t) => t.value);
-		expect(brackets).toEqual(["[(Query database)]"]);
-	});
-
-	test("tokenizes circle shape `((label))` as a single bracket", () => {
-		const tokens = tokenize("X((center))");
-		const brackets = tokens
-			.filter((t) => t.type === "bracket")
-			.map((t) => t.value);
-		expect(brackets).toEqual(["((center))"]);
-	});
-
-	test("tokenizes hexagon shape `{{label}}` as a single bracket", () => {
-		const tokens = tokenize("H{{Hex label}}");
-		const brackets = tokens
-			.filter((t) => t.type === "bracket")
-			.map((t) => t.value);
-		expect(brackets).toEqual(["{{Hex label}}"]);
-	});
-
-	test("tokenizes diamond shape `{label}` when adjacent to identifier", () => {
-		const tokens = tokenize("Auth{Has auth header?}");
-		const brackets = tokens
-			.filter((t) => t.type === "bracket")
-			.map((t) => t.value);
-		expect(brackets).toEqual(["{Has auth header?}"]);
-	});
-
-	test("does not treat space-separated `{` as a shape (state block opener)", () => {
-		const tokens = tokenize("state Active {");
-		const brackets = tokens.filter((t) => t.type === "bracket");
-		expect(brackets).toEqual([]);
-	});
-
-	test("tokenizes round shape `(label)` when adjacent to identifier", () => {
-		const tokens = tokenize("A(rounded)");
-		const brackets = tokens
-			.filter((t) => t.type === "bracket")
-			.map((t) => t.value);
-		expect(brackets).toEqual(["(rounded)"]);
-	});
-
-	test("tokenizes parallelogram shape `[/label/]` as a single bracket", () => {
-		const tokens = tokenize("P[/Return 400/]");
-		const brackets = tokens
-			.filter((t) => t.type === "bracket")
-			.map((t) => t.value);
-		expect(brackets).toEqual(["[/Return 400/]"]);
-	});
-
-	test("tokenizes parallelogram-alt shape `[\\label\\]` as a single bracket", () => {
-		const tokens = tokenize("P[\\Return 400\\]");
-		const brackets = tokens
-			.filter((t) => t.type === "bracket")
-			.map((t) => t.value);
-		expect(brackets).toEqual(["[\\Return 400\\]"]);
-	});
-
-	test("tokenizes trapezoid shape `[/label\\]` as a single bracket", () => {
-		const tokens = tokenize("T[/trapezoid\\]");
-		const brackets = tokens
-			.filter((t) => t.type === "bracket")
-			.map((t) => t.value);
-		expect(brackets).toEqual(["[/trapezoid\\]"]);
-	});
-
-	// ─── Flowchart edge arrows ───────────────────────────────────────────────
-
-	test("tokenizes `---` as a solid-line arrow", () => {
-		const tokens = tokenize("A --- B");
-		const arrows = tokens.filter((t) => t.type === "arrow").map((t) => t.value);
-		expect(arrows).toEqual(["---"]);
-	});
-
-	test("tokenizes `==>` as a thick arrow", () => {
-		const tokens = tokenize("A ==> B");
-		const arrows = tokens.filter((t) => t.type === "arrow").map((t) => t.value);
-		expect(arrows).toEqual(["==>"]);
-	});
-
-	test("tokenizes `-.->` as a dotted arrow", () => {
-		const tokens = tokenize("A -.-> B");
-		const arrows = tokens.filter((t) => t.type === "arrow").map((t) => t.value);
-		expect(arrows).toEqual(["-.->"]);
-	});
-
-	test("tokenizes labeled `-->|no|` arrow", () => {
-		const tokens = tokenize("A -->|no| B");
-		const labeled = tokens
-			.filter((t) => t.type === "labeled-arrow")
-			.map((t) => t.value);
-		expect(labeled).toEqual(["-->|no|"]);
-	});
-
-	test("tokenizes labeled `==>|fast|` thick arrow", () => {
-		const tokens = tokenize("A ==>|fast| B");
-		const labeled = tokens
-			.filter((t) => t.type === "labeled-arrow")
-			.map((t) => t.value);
-		expect(labeled).toEqual(["==>|fast|"]);
+	test("a run of digits is a word", () => {
+		expect(lex('0 => Text "None"')).toEqual([
+			"identifier:0",
+			"arrow:=>",
+			"identifier:Text",
+			"string:None",
+		]);
 	});
 
 	test("tokenizes the ui arrow, io sigil, and a mode followed by parens", () => {
@@ -336,15 +284,17 @@ describe("tokenize", () => {
 	});
 
 	test("unquoted attribute values stop at ; and }", () => {
-		const tokens = tokenize(
-			"state s { query value=query.value; results hidden }",
-		);
-		const values = tokens.map((t) => `${t.type}:${t.value}`);
-		expect(values).toContain("attribute:value=query.value");
-		expect(values).toContain("identifier:;");
-		expect(values).toContain("identifier:results");
-		expect(values).toContain("identifier:hidden");
-		expect(values).toContain("identifier:}");
+		expect(lex("@a => { #query value=query.value; #results hidden }")).toEqual([
+			"hook:@a",
+			"arrow:=>",
+			"identifier:{",
+			"hash:query",
+			"attribute:value=query.value",
+			"identifier:;",
+			"hash:results",
+			"identifier:hidden",
+			"identifier:}",
+		]);
 	});
 });
 
@@ -367,6 +317,10 @@ describe("token end positions", () => {
 		]);
 		expect(ends("Input #query", "hash")).toEqual(["#query"]);
 		expect(ends("in ~band.error", "tilde")).toEqual(["~band.error"]);
-		expect(ends("A -->|yes| B", "labeled-arrow")).toEqual(["-->|yes|"]);
+		expect(ends("$click --> @mine", "arrow")).toEqual(["-->"]);
+		expect(ends("Card(band) $open(picked)", "bracket")).toEqual([
+			"(band)",
+			"(picked)",
+		]);
 	});
 });

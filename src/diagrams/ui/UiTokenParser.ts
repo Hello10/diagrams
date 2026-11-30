@@ -10,13 +10,8 @@ export abstract class UiTokenParser<AST extends DiagramAST> {
 	protected pos: number;
 	protected errors: ParseError[];
 
-	/** `;` is a statement terminator in Mermaid-style grammars and is
-	 * dropped, so `A --> B;` has no node named `;`. A grammar that gives it
-	 * meaning (ui separates overrides with it) keeps it. */
-	constructor(tokens: Token[], options: { semicolons?: boolean } = {}) {
-		this.tokens = options.semicolons
-			? tokens
-			: tokens.filter((t) => !(t.type === "identifier" && t.value === ";"));
+	constructor(tokens: Token[]) {
+		this.tokens = tokens;
 		this.pos = 0;
 		this.errors = [];
 	}

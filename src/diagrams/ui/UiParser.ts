@@ -86,10 +86,6 @@ type ModuleKind =
 	| { kind: "unresolved" };
 
 export class UiParser extends UiTokenParser<UiAST> {
-	constructor(tokens: Token[]) {
-		super(tokens, { semicolons: true });
-	}
-
 	private uses: UiImport[] = [];
 	private apis: UiApi[] = [];
 	private io: UiIo[] = [];

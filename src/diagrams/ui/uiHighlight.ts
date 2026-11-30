@@ -4,7 +4,7 @@ import { isWord, mark, metaLine, statements } from "./uiTokenHighlight.ts";
 import type { Token } from "./uiTokens.ts";
 import { UI_IO_MODES } from "./uiTypes.ts";
 
-const PUNCTUATION = new Set(["{", "}", ";", ":", ","]);
+const PUNCTUATION = new Set(["{", "}", ";", ":"]);
 const IO_MODES = new Set<string>(UI_IO_MODES);
 
 export function uiHighlight(
