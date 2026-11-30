@@ -1,0 +1,36 @@
+classDiagram
+  namespace Company.Engineering.Backend {
+    class Developer {
+      +writeCode() void
+    }
+  }
+  namespace Company.Engineering.Frontend {
+    class Designer {
+      +createMockup() void
+    }
+  }
+  namespace Company.Engineering {
+    class TechLead {
+      +planSprint() void
+    }
+  }
+  namespace Platform["Platform services"] {
+    namespace Auth {
+      class UserService
+      note for UserService "Signs people in."
+    }
+    namespace `Data::Store` {
+      class Repository~T~
+    }
+    class Gateway {
+      +route(Request request) Response
+    }
+  }
+  namespace Tools { class Linter }
+  class Customer
+  TechLead --> Developer : leads
+  TechLead --> Designer : leads
+  Gateway --> UserService : delegates
+  Gateway --> Repository : delegates
+  Developer ..> Linter : runs
+  Customer --> Gateway : calls

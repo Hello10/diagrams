@@ -230,3 +230,15 @@ export function isCssColor(value: string): boolean {
 		COLOR_NAMES.has(v.toLowerCase())
 	);
 }
+
+/** Attribute lists (each ` name="value"`, as the looks above carry them)
+ * as one list, a later value replacing an earlier one of the same name. */
+export function mergeAttributes(...lists: string[]): string {
+	const merged = new Map<string, string>();
+	for (const list of lists) {
+		for (const m of list.matchAll(/ ([\w:-]+)="([^"]*)"/g)) {
+			merged.set(m[1] as string, m[2] as string);
+		}
+	}
+	return [...merged].map(([name, value]) => ` ${name}="${value}"`).join("");
+}

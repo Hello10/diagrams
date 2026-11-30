@@ -214,3 +214,12 @@ export function wrapLabel(
 	}
 	return out.join("\n");
 }
+
+/** Text as it is written inside a quoted string, so that `decodeText`
+ * gives it back: `"` and `#` as entity codes, and a line break as `<br/>`. */
+export function encodeText(text: string): string {
+	return text
+		.replace(/#/g, "#35;")
+		.replace(/"/g, "#quot;")
+		.replace(/\n/g, "<br/>");
+}

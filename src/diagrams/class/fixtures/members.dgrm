@@ -1,0 +1,37 @@
+---
+title: Shapes
+---
+classDiagram
+  accTitle: Shapes and what draws them
+  accDescr {
+    An abstract shape, two shapes that extend it,
+    and the canvas that draws them.
+  }
+  class Shape["Shape (abstract)"] {
+    <<abstract>>
+    #Point origin
+    +int count$
+    +area() double*
+    +describe() String
+    +unit()$ Shape
+  }
+  class `Rounded Square`~T~ {
+    -List~List~T~~ grid
+    -Map~String, List~T~~ index
+    +corners() List~Point~
+  }
+  class Circle
+  Circle : -double radius
+  Circle : +area() double
+  class Canvas <<service>> {
+    +draw(Shape shape) void
+  }
+  <<enumeration>> Fill
+  Fill : SOLID
+  Fill : HATCHED
+  Shape <|-- `Rounded Square`
+  Shape <|-- Circle
+  Canvas "1" o-- "0..*" Shape : draws
+  Shape --> Fill : filled with
+  note for Shape "Abstract:<br>area() is for each shape to work out."
+  note "Sizes are in points."

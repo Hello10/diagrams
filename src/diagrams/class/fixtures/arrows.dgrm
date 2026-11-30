@@ -1,0 +1,13 @@
+classDiagram
+  Animal <|--|> Zebra : both ways
+  Herd *--o Animal
+  Keeper <--> Animal : knows
+  Vet ..* Clinic
+  Clinic o.. Ward
+  Vet <..> Keeper : consults
+  Keeper "1" --o "many" Gate : locks
+  Ward<|..Clinic
+  Gate--Fence
+  Sound ()-- Animal
+  Zebra --() Stripes
+  Fence ..() Paint
