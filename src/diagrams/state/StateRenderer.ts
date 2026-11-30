@@ -1,36 +1,21 @@
-import { DiagramRenderer } from "../../DiagramRenderer.ts";
-import {
-	type RoutedEdge,
-	type RouteEdge,
-	type RouteOptions,
-	type RoutePlacement,
-	roundedPath,
-	routeEdges,
-	translatePath,
-} from "../../edgeRouter.ts";
-import {
-	assignColumnPositions,
-	assignRanks,
-	barycenterLoneRanks,
-	buildSegmentEdges,
-	classifyBackEdges,
-	insertVirtualNodes,
-	reorderRanksByMedian,
-} from "../../layout.ts";
+import { type RouteOptions, roundedPath } from "../../edgeRouter.ts";
+import type { Pt } from "../../geometry.ts";
+import type { Placement } from "../../layout.ts";
 import { clamp } from "../../numbers.ts";
 import {
 	type Box as Rect,
 	type FlowAxis,
-	frameOf,
 	isHorizontal,
 	labelAlong,
-	mapPath,
 } from "../../orientation.ts";
+import { ROOT_SCOPE } from "../../scope.ts";
 import {
-	partitionEdgesByScope,
-	ROOT_SCOPE,
-	type ScopePhantom,
-} from "../../scope.ts";
+	COMPOUND_HEADER,
+	type ScopeEdge,
+	type ScopeLayout,
+	type ScopeNode,
+	ScopedRenderer,
+} from "../../ScopedRenderer.ts";
 import {
 	COLOR_COMPOUND_HEADER_FILL,
 	COLOR_EDGE,
@@ -104,13 +89,9 @@ const NODE_GAP_X = 32;
  * the gap is the longest text and this much. */
 const RANK_LABEL_PAD = 28;
 
-const COMPOUND_HEADER = 26;
 const COMPOUND_BOTTOM_PAD = 16;
 const COMPOUND_SIDE_PAD = 50; // wide enough for twin-edge labels (e.g. "start work" / "done") to fit inside
 const COMPOUND_TOP_INNER_PAD = 14;
-/** The same, in a composite a transition enters from outside: room for
- * the arrow between the header and the state it reaches. */
-const COMPOUND_TOP_CROSSED_PAD = 36;
 /** Around a region of a composite that has several. */
 const REGION_PAD = 20;
 
@@ -154,8 +135,7 @@ type SyntheticKind =
 	| "region"
 	| "virtual";
 
-interface LayoutNode {
-	id: string;
+interface LayoutNode extends ScopeNode<LayoutNode, ResolvedTx> {
 	kind: SyntheticKind;
 	originalId: string;
 	label?: string;
@@ -163,20 +143,11 @@ interface LayoutNode {
 	lines?: TextLine[];
 	details?: TextLine[];
 	state?: StateNode;
-	width: number;
-	height: number;
-	innerLayout?: LayoutResult;
 	/** On a region: true when the regions are one above another. */
 	stacked?: boolean;
 }
 
-interface Placement {
-	node: LayoutNode;
-	x: number;
-	y: number;
-	cx: number;
-	cy: number;
-}
+type LayoutResult = ScopeLayout<LayoutNode, ResolvedTx>;
 
 /** A transition with each `[*]` replaced by the marker it means. */
 interface ResolvedTx {
@@ -187,34 +158,11 @@ interface ResolvedTx {
 	lines?: string[];
 }
 
-interface InternalTx extends ResolvedTx {
-	isBack: boolean;
-	/**
-	 * Full chain through any virtual nodes inserted to keep the edge from
-	 * cutting through intermediate-rank boxes. Always [from, …, to]; length 2
-	 * for short edges, longer when virtual nodes are inserted.
-	 */
-	chain?: string[];
-	/** Stands in for a transition that leaves this scope: it ranks the
-	 * nodes it joins, and is not drawn. */
-	phantom?: boolean;
-}
-
-interface LayoutResult {
-	placements: Map<string, Placement>;
-	transitions: InternalTx[];
-	routed: RoutedEdge[];
-	width: number;
-	height: number;
-}
-
 interface NotePosition {
 	x: number;
 	y: number;
 	shiftedAroundBlocker: boolean;
 }
-
-type Pt = { x: number; y: number };
 
 /** A box in the flow space of the transition being placed. */
 interface Box {
@@ -249,25 +197,27 @@ function lineText(line: TextLine | undefined): string {
 
 // ─── Class entry point ──────────────────────────────────────────────────────
 
-export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
+export class StateRenderer extends ScopedRenderer<
+	StateDiagramAST,
+	LayoutNode,
+	ResolvedTx
+> {
 	private readonly index: StateIndex;
 	/** The scope each state, marker, and region is in. A region's scope is
 	 * its composite; a composite's is whatever holds it. */
-	private readonly containing = new Map<string, string>();
+	protected readonly containing = new Map<string, string>();
+	protected readonly padding = {
+		side: COMPOUND_SIDE_PAD,
+		top: COMPOUND_TOP_INNER_PAD,
+		bottom: COMPOUND_BOTTOM_PAD,
+	};
 	private readonly scopeStates = new Map<string, StateNode[]>();
 	/** The start and end markers of each scope that uses `[*]`. */
 	private readonly markers = new Map<string, LayoutNode[]>();
-	private readonly txByScope: Map<string, ResolvedTx[]>;
-	private readonly crossTx: ResolvedTx[];
-	private readonly phantomsByScope: Map<string, ScopePhantom<ResolvedTx>[]>;
-	/** Composites with a transition across their border. */
-	private readonly crossed = new Set<string>();
-	/** Those a transition enters from above, under the header. */
-	private readonly crossedTops = new Set<string>();
 	/** Arrows at each fork and join: the most on either side. */
 	private readonly fan = new Map<string, { in: number; out: number }>();
 
-	private readonly layout: LayoutResult;
+	protected readonly layout: LayoutResult;
 	private readonly crossParts: string[] = [];
 	private readonly noteParts: string[] = [];
 	protected readonly width: number;
@@ -291,32 +241,16 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 			}
 		}
 
-		const partitioned = partitionEdgesByScope(
-			this.resolveTransitions(),
-			this.containing,
-			(t) => ({ from: t.from, to: t.to }),
-		);
-		this.txByScope = partitioned.byScope;
-		this.crossTx = partitioned.crossScope;
-		this.phantomsByScope = partitioned.phantomsByScope;
-		for (const t of this.crossTx) {
-			const from = this.scopesOf(t.from);
-			const to = this.scopesOf(t.to);
-			for (const scope of from)
-				if (!to.includes(scope)) this.crossed.add(scope);
-			for (const scope of to)
-				if (!from.includes(scope)) this.crossed.add(scope);
+		this.partition(this.resolveTransitions());
+		// A transition between a composite and a state inside it ranks
+		// nothing in the composite's own layout.
+		for (const [scope, phantoms] of this.phantomsByScope) {
+			this.phantomsByScope.set(
+				scope,
+				phantoms.filter((p) => p.from !== scope && p.to !== scope),
+			);
 		}
-		for (const t of this.crossTx) {
-			// Only a top-to-bottom transition enters under a header.
-			if (this.edgeDir(t) !== "TB") continue;
-			const inside = this.scopesOf(t.to);
-			if (inside.includes(t.from)) this.crossedTops.add(t.from);
-			const outside = new Set([t.from, ...this.scopesOf(t.from)]);
-			for (const scope of inside) {
-				if (!outside.has(scope)) this.crossedTops.add(scope);
-			}
-		}
+		this.enterTops(this.crossScopeEdges);
 
 		this.layout = this.layoutScope(ROOT_SCOPE);
 
@@ -343,11 +277,11 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 		const topOffset = this.topOffset();
 
 		const bg: string[] = [];
+		this.renderCompoundBackgrounds(bg);
 		const nodes: string[] = [];
-		this.renderLayoutNodes(layout, 0, 0, bg, nodes);
-
+		this.renderLayoutNodes(nodes);
 		const edges: string[] = [];
-		this.renderLayoutEdges(layout, 0, 0, edges);
+		this.renderLayoutEdges(edges);
 
 		return [
 			`<g transform="translate(${this.offsetX}, ${topOffset + this.offsetY})">`,
@@ -422,78 +356,80 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 		return id;
 	}
 
-	/** Every composite that holds `id`, innermost first. */
-	private scopesOf(id: string): string[] {
-		const scopes: string[] = [];
-		for (
-			let scope = this.containing.get(id);
-			scope && scope !== ROOT_SCOPE;
-			scope = this.containing.get(scope)
-		) {
-			if (!isRegionKey(scope)) scopes.push(scope);
-		}
-		return scopes;
+	/** Every composite that holds `id`, innermost first. A region is a
+	 * scope of the layout and no box around its states: it is left out. */
+	protected override scopesOf(id: string): string[] {
+		return super.scopesOf(id).filter((scope) => !isRegionKey(scope));
 	}
 
-	/** The direction a scope's contents flow. The top level takes the
-	 * diagram's. A composite takes its own, top to bottom when it states
-	 * none, whatever is around it; but one with a transition across its
-	 * border cannot be laid out apart from what that joins it to, and, as in
-	 * Mermaid, flows the way its parent does. A region flows as its
-	 * composite. */
-	private scopeDir(scope: string): FlowAxis {
-		if (scope === ROOT_SCOPE) return this.ast.direction ?? "TB";
-		const parent = this.containing.get(scope) ?? ROOT_SCOPE;
-		if (isRegionKey(scope) || this.crossed.has(scope)) {
-			return this.scopeDir(parent);
-		}
+	/** The top level takes the diagram's direction. A composite takes its
+	 * own, top to bottom when it states none, whatever is around it. A
+	 * region flows as its composite. */
+	protected ownDirection(scope: string): FlowAxis | undefined {
+		if (scope === ROOT_SCOPE) return this.ast.direction;
+		if (isRegionKey(scope)) return undefined;
 		return this.index.byId.get(scope)?.direction ?? "TB";
 	}
 
-	/** The direction of the innermost scope that holds both ends of a
-	 * transition between scopes. */
-	private edgeDir(t: ResolvedTx): FlowAxis {
-		const to = new Set([t.to, ...this.scopesOf(t.to)]);
-		const shared = [t.from, ...this.scopesOf(t.from)].find((s) => to.has(s));
-		return this.scopeDir(shared ?? ROOT_SCOPE);
-	}
-
-	/** Padding between a composite's header and what is inside it. */
-	private topInnerPad(id: string): number {
-		return this.crossedTops.has(id)
-			? COMPOUND_TOP_CROSSED_PAD
-			: COMPOUND_TOP_INNER_PAD;
+	protected link(t: ResolvedTx): ResolvedTx {
+		return t;
 	}
 
 	// ─── Per-scope layout (recursive for compounds) ──────────────────────────────
 
-	/** Lay out one scope: the top level, the inside of a composite, or one
-	 * region of a composite that has several. Its states become layout nodes
-	 * (a composite is laid out first and takes part as one sized box), its
-	 * `[*]` markers join them, and the shared pipeline ranks, orders, and
-	 * places the lot in the direction the scope flows. */
-	private layoutScope(scope: string): LayoutResult {
-		const layoutNodes: LayoutNode[] = (this.scopeStates.get(scope) ?? []).map(
-			(s) => this.buildLayoutNode(s),
-		);
-		layoutNodes.push(
+	/** The boxes of one scope: the top level, the inside of a composite, or
+	 * one region of a composite that has several. Its states (a composite is
+	 * laid out first and takes part as one sized box), then its `[*]`
+	 * markers. */
+	protected scopeNodes(scope: string, horizontal: boolean): LayoutNode[] {
+		return [
+			...(this.scopeStates.get(scope) ?? []).map((s) =>
+				this.buildLayoutNode(s, horizontal),
+			),
 			...(this.markers.get(scope) ?? []).map((marker) => ({ ...marker })),
-		);
+		];
+	}
 
-		const transitions: InternalTx[] = (this.txByScope.get(scope) ?? []).map(
-			(t) => ({ ...t, isBack: false }),
+	protected virtualNode(id: string): LayoutNode {
+		return { id, kind: "virtual", originalId: id, width: 1, height: 1 };
+	}
+
+	protected gaps(
+		edges: ScopeEdge<ResolvedTx>[],
+		horizontal: boolean,
+	): { rank: number; node: number; label: number } {
+		return {
+			rank: RANK_GAP_Y,
+			node: horizontal
+				? NODE_GAP_X
+				: Math.max(NODE_GAP_X, this.twinLabelRoom(edges)),
+			label: RANK_LABEL_PAD,
+		};
+	}
+
+	protected override routeOptions(
+		placements: Map<string, Placement<LayoutNode>>,
+	): RouteOptions {
+		const options: RouteOptions = {
+			twinBow: TWIN_BOW,
+			channelOffset: BACK_CHANNEL_OFFSET,
+		};
+		const diamonds = [...placements.values()].some(
+			(p) => p.node.kind === "choice",
 		);
-		// A transition that crosses scopes ranks the two boxes it joins here.
-		for (const phantom of this.phantomsByScope.get(scope) ?? []) {
-			transitions.push({
-				from: phantom.from,
-				to: phantom.to,
-				isBack: false,
-				phantom: true,
-			});
+		if (diamonds) {
+			// An arrow meets a diamond on its outline, not on its box.
+			options.anchor = (node, role, aimX) => {
+				const y = role === "source" ? node.y + node.height : node.y;
+				if (placements.get(node.id)?.node.kind !== "choice") {
+					return { x: aimX, y };
+				}
+				const off = Math.min(Math.abs(aimX - node.cx), node.width / 2);
+				const rise = (off * node.height) / node.width;
+				return { x: aimX, y: role === "source" ? y - rise : y + rise };
+			};
 		}
-
-		return this.layoutFlatList(layoutNodes, transitions, this.scopeDir(scope));
+		return options;
 	}
 
 	/** The regions of a composite that has several: side by side across
@@ -508,7 +444,7 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 			0,
 			...layouts.map((l) => (stacked ? l.width : l.height)),
 		);
-		const placements = new Map<string, Placement>();
+		const placements = new Map<string, Placement<LayoutNode>>();
 		let along = 0;
 		layouts.forEach((innerLayout, r) => {
 			const width = (stacked ? across : innerLayout.width) + REGION_PAD * 2;
@@ -535,14 +471,14 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 		});
 		return {
 			placements,
-			transitions: [],
+			edges: [],
 			routed: [],
 			width: stacked ? across + REGION_PAD * 2 : along,
 			height: stacked ? along : across,
 		};
 	}
 
-	private buildLayoutNode(state: StateNode): LayoutNode {
+	private buildLayoutNode(state: StateNode, horizontal: boolean): LayoutNode {
 		const lines = labelLines(state.label ?? state.id);
 		const base = { id: state.id, originalId: state.id, state };
 
@@ -555,19 +491,11 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 			const innerLayout = state.regions
 				? this.layoutRegions(state.id, state.regions)
 				: this.layoutScope(state.id);
-			const innerWidth = Math.max(innerLayout.width, labelWidth);
-			const compoundWidth = innerWidth + COMPOUND_SIDE_PAD * 2;
-			const compoundHeight =
-				innerLayout.height +
-				COMPOUND_HEADER +
-				this.topInnerPad(state.id) +
-				COMPOUND_BOTTOM_PAD;
 			return {
 				...base,
 				kind: "compound",
 				label,
-				width: compoundWidth,
-				height: compoundHeight,
+				...this.compoundSize(state.id, innerLayout, labelWidth),
 				innerLayout,
 			};
 		}
@@ -587,14 +515,11 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 				BAR_MIN_WIDTH,
 				(Math.max(fan.in, fan.out) + 1) * BAR_LANE,
 			);
-			const upright = isHorizontal(
-				this.scopeDir(this.containing.get(state.id) ?? ROOT_SCOPE),
-			);
 			return {
 				...base,
 				kind: state.kind,
-				width: upright ? BAR_HEIGHT : length,
-				height: upright ? length : BAR_HEIGHT,
+				width: horizontal ? BAR_HEIGHT : length,
+				height: horizontal ? length : BAR_HEIGHT,
 			};
 		}
 
@@ -619,178 +544,11 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 		};
 	}
 
-	// ─── Flat layout: rank, order, position ──────────────────────────────────────
-
-	private layoutFlatList(
-		nodes: LayoutNode[],
-		transitions: InternalTx[],
-		dir: FlowAxis,
-	): LayoutResult {
-		if (nodes.length === 0) {
-			return {
-				placements: new Map(),
-				transitions: [],
-				routed: [],
-				width: 0,
-				height: 0,
-			};
-		}
-
-		// The pipeline lays ranks out down the page. A scope that flows
-		// sideways is laid out with its boxes on their sides, and turned
-		// onto the screen at the end.
-		const horizontal = isHorizontal(dir);
-		if (horizontal) {
-			for (const n of nodes) [n.width, n.height] = [n.height, n.width];
-		}
-
-		const idSet = new Set(nodes.map((n) => n.id));
-		const validTx = transitions.filter(
-			(t) => idSet.has(t.from) && idSet.has(t.to),
-		);
-
-		const backEdges = classifyBackEdges(nodes, validTx);
-		const annotatedTx: InternalTx[] = validTx.map((t) => ({
-			...t,
-			isBack: backEdges.has(t) || t.from === t.to,
-		}));
-
-		const forwardTx = annotatedTx.filter((t) => !t.isBack);
-		const ranks = assignRanks(nodes, forwardTx);
-
-		const virtualNodes = insertVirtualNodes<LayoutNode, InternalTx>(
-			annotatedTx,
-			ranks,
-			(id) => ({
-				id,
-				kind: "virtual",
-				originalId: id,
-				width: 1,
-				height: 1,
-			}),
-		);
-
-		const allNodes = [...nodes, ...virtualNodes];
-		const segmentEdges = buildSegmentEdges(annotatedTx);
-
-		const groups = new Map<number, LayoutNode[]>();
-		for (const n of allNodes) {
-			const r = ranks.get(n.id) ?? 0;
-			const list = groups.get(r) ?? [];
-			list.push(n);
-			groups.set(r, list);
-		}
-		const sortedRanks = [...groups.keys()].sort((a, b) => a - b);
-
-		// No explicit tiebreaker: JS Array.sort is stable, so ties preserve the
-		// current order within each rank. Across the 4 sweeps this lets each
-		// sweep refine the previous sweep's result rather than collapsing back
-		// to the initial declaration order.
-		reorderRanksByMedian(groups, sortedRanks, segmentEdges, () => 0);
-
-		// Sideways, a transition's text lies along the gap between two
-		// ranks, so the gap is at least as long as the longest text.
-		const longestLabel = Math.max(
-			0,
-			...annotatedTx.map((t) =>
-				t.label ? estimateTextWidth(t.label, FONT_SIZE_LABEL) : 0,
-			),
-		);
-		const {
-			placements,
-			width: maxWidth,
-			height: totalHeight,
-		} = assignColumnPositions(
-			groups,
-			sortedRanks,
-			horizontal
-				? Math.max(RANK_GAP_Y, Math.ceil(longestLabel) + RANK_LABEL_PAD)
-				: RANK_GAP_Y,
-			horizontal
-				? NODE_GAP_X
-				: Math.max(NODE_GAP_X, this.twinLabelRoom(annotatedTx)),
-		);
-
-		barycenterLoneRanks(placements, segmentEdges, sortedRanks, groups);
-
-		const { routed, shiftX, width, height } = this.routeScope(
-			placements,
-			annotatedTx,
-			maxWidth,
-			totalHeight,
-			horizontal,
-		);
-		if (shiftX > 0) {
-			for (const p of placements.values()) {
-				p.x += shiftX;
-				p.cx += shiftX;
-			}
-		}
-
-		const result: LayoutResult = {
-			placements,
-			transitions: annotatedTx,
-			routed,
-			width,
-			height,
-		};
-		if (dir !== "TB") this.orient(result, dir);
-		return result;
-	}
-
-	/** Turn a scope laid out down the page onto the direction it flows:
-	 * its boxes, its transitions, and their text. */
-	private orient(result: LayoutResult, dir: FlowAxis): void {
-		const horizontal = isHorizontal(dir);
-		const frame = frameOf(
-			dir,
-			horizontal ? result.height : result.width,
-			horizontal ? result.width : result.height,
-		);
-		for (const p of result.placements.values()) {
-			const box = frame.boxToScreen({
-				x: p.x,
-				y: p.y,
-				width: p.node.width,
-				height: p.node.height,
-			});
-			p.x = box.x;
-			p.y = box.y;
-			p.cx = box.x + box.width / 2;
-			p.cy = box.y + box.height / 2;
-			p.node.width = box.width;
-			p.node.height = box.height;
-		}
-		let right = horizontal ? result.height : result.width;
-		result.routed = result.routed.map((route) => {
-			const d = mapPath(route.d, (x, y) => frame.toScreen(x, y));
-			if (!horizontal) {
-				// Bottom to top: the text stays beside its line.
-				const label = route.label
-					? { ...route.label, y: frame.along - route.label.y + 9 }
-					: undefined;
-				return { ...route, d, label };
-			}
-			// Sideways it was left unplaced, and goes along the turned line.
-			const text = result.transitions[Number(route.key)]?.label;
-			if (!text) return { ...route, d };
-			const label = labelAlong(d, text);
-			const width = estimateTextWidth(text, FONT_SIZE_LABEL);
-			right = Math.max(
-				right,
-				label.anchor === "start" ? label.x + width : label.x + width / 2,
-			);
-			return { ...route, d, label };
-		});
-		result.height = horizontal ? result.width : result.height;
-		result.width = right;
-	}
-
 	// ─── Rendering ───────────────────────────────────────────────────────────────
 
 	/** Where a compound's or a region's inner layout starts, given where
 	 * the box itself is. */
-	private innerOrigin(n: LayoutNode, x: number, y: number): Pt {
+	protected override innerOrigin(n: LayoutNode, x: number, y: number): Pt {
 		const innerWidth = n.innerLayout?.width ?? 0;
 		if (n.kind === "region") {
 			return n.stacked
@@ -806,60 +564,46 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 		};
 	}
 
-	private renderLayoutNodes(
-		layout: LayoutResult,
-		offsetX: number,
-		offsetY: number,
-		bg: string[],
-		fg: string[],
-	): void {
-		for (const p of layout.placements.values()) {
-			const px = p.x + offsetX;
-			const py = p.y + offsetY;
-			const cx = p.cx + offsetX;
-			const cy = p.cy + offsetY;
-			const n = p.node;
-
-			if (n.kind === "virtual") {
-				continue; // virtual nodes are placement helpers, not rendered
-			}
-
-			if (n.kind === "marker-start") {
-				fg.push(
-					`<circle cx="${cx}" cy="${cy}" r="${MARKER_RADIUS}" fill="${COLOR_COMPOUND_HEADER_FILL}"/>`,
-				);
-			} else if (n.kind === "marker-end") {
-				fg.push(
-					`<circle cx="${cx}" cy="${cy}" r="${MARKER_RADIUS}" fill="white" stroke="${COLOR_COMPOUND_HEADER_FILL}" stroke-width="1.5"/>`,
-					`<circle cx="${cx}" cy="${cy}" r="${MARKER_RADIUS - 4}" fill="${COLOR_COMPOUND_HEADER_FILL}"/>`,
-				);
-			} else if (n.kind === "compound" && n.innerLayout) {
-				bg.push(this.renderCompound(n, px, py));
-				const inner = this.innerOrigin(n, px, py);
-				// A dashed line parts each region from the one before it.
-				for (const r of n.innerLayout.placements.values()) {
-					if (r.node.kind !== "region" || (r.x === 0 && r.y === 0)) continue;
-					const ends = r.node.stacked
-						? `x1="${px}" y1="${inner.y + r.y}" x2="${px + n.width}" y2="${inner.y + r.y}"`
-						: `x1="${inner.x + r.x}" y1="${py + COMPOUND_HEADER}" x2="${inner.x + r.x}" y2="${py + n.height}"`;
-					bg.push(
-						`<line ${ends} stroke="${COLOR_SUBGRAPH_BORDER}" stroke-width="1" stroke-dasharray="5,4"/>`,
-					);
-				}
-				this.renderLayoutNodes(n.innerLayout, inner.x, inner.y, bg, fg);
-			} else if (n.kind === "region" && n.innerLayout) {
-				const inner = this.innerOrigin(n, px, py);
-				this.renderLayoutNodes(n.innerLayout, inner.x, inner.y, bg, fg);
-			} else {
-				const parts = this.renderState(n, px, py, cx, cy);
-				const click = n.state?.click;
-				if (click) fg.push(wrapClick(click, parts));
-				else fg.push(...parts);
-			}
+	/** A composite's frame, with a dashed line parting each of its regions
+	 * from the one before it. A region itself draws nothing. */
+	protected renderCompound(p: Placement<LayoutNode>): string[] {
+		const n = p.node;
+		if (n.kind !== "compound" || !n.innerLayout) return [];
+		const parts = [this.compoundFrame(n, p.x, p.y)];
+		const inner = this.innerOrigin(n, p.x, p.y);
+		for (const r of n.innerLayout.placements.values()) {
+			if (r.node.kind !== "region" || (r.x === 0 && r.y === 0)) continue;
+			const ends = r.node.stacked
+				? `x1="${p.x}" y1="${inner.y + r.y}" x2="${p.x + n.width}" y2="${inner.y + r.y}"`
+				: `x1="${inner.x + r.x}" y1="${p.y + COMPOUND_HEADER}" x2="${inner.x + r.x}" y2="${p.y + n.height}"`;
+			parts.push(
+				`<line ${ends} stroke="${COLOR_SUBGRAPH_BORDER}" stroke-width="1" stroke-dasharray="5,4"/>`,
+			);
 		}
+		return parts;
 	}
 
-	private renderCompound(n: LayoutNode, x: number, y: number): string {
+	/** A start or end marker, or a state inside its link when a `click`
+	 * gives it one. */
+	protected renderNode(p: Placement<LayoutNode>): string[] {
+		const n = p.node;
+		if (n.kind === "marker-start") {
+			return [
+				`<circle cx="${p.cx}" cy="${p.cy}" r="${MARKER_RADIUS}" fill="${COLOR_COMPOUND_HEADER_FILL}"/>`,
+			];
+		}
+		if (n.kind === "marker-end") {
+			return [
+				`<circle cx="${p.cx}" cy="${p.cy}" r="${MARKER_RADIUS}" fill="white" stroke="${COLOR_COMPOUND_HEADER_FILL}" stroke-width="1.5"/>`,
+				`<circle cx="${p.cx}" cy="${p.cy}" r="${MARKER_RADIUS - 4}" fill="${COLOR_COMPOUND_HEADER_FILL}"/>`,
+			];
+		}
+		const parts = this.renderState(n, p.x, p.y, p.cx, p.cy);
+		const click = n.state?.click;
+		return click ? [wrapClick(click, parts)] : parts;
+	}
+
+	private compoundFrame(n: LayoutNode, x: number, y: number): string {
 		const frame = {
 			x,
 			y,
@@ -992,104 +736,22 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 		return parts;
 	}
 
-	/** Route one scope's transitions. Channels beside the graph may spill
-	 * past the nodes; the scope grows to hold them, shifting the nodes
-	 * right when the spill is on the left. */
-	private routeScope(
-		placements: Map<string, Placement>,
-		transitions: InternalTx[],
-		width: number,
-		height: number,
-		horizontal: boolean,
-	): { routed: RoutedEdge[]; shiftX: number; width: number; height: number } {
-		const nodes = new Map<string, RoutePlacement>();
-		let diamonds = false;
-		for (const p of placements.values()) {
-			if (p.node.kind === "choice") diamonds = true;
-			nodes.set(p.node.id, {
-				id: p.node.id,
-				x: p.x,
-				y: p.y,
-				width: p.node.width,
-				height: p.node.height,
-				cx: p.cx,
-				cy: p.cy,
-				virtual: p.node.kind === "virtual",
-			});
-		}
-		const edges: RouteEdge[] = [];
-		transitions.forEach((t, i) => {
-			if (t.phantom) return;
-			edges.push({
-				key: String(i),
-				from: t.from,
-				to: t.to,
-				// Sideways, text is placed after the turn (see `orient`).
-				label: horizontal ? undefined : t.label,
-				isBack: t.isBack,
-				chain: t.chain,
-			});
-		});
-		const options: RouteOptions = {
-			twinBow: TWIN_BOW,
-			channelOffset: BACK_CHANNEL_OFFSET,
-		};
-		if (diamonds) {
-			// An arrow meets a diamond on its outline, not on its box.
-			options.anchor = (node, role, aimX) => {
-				const y = role === "source" ? node.y + node.height : node.y;
-				if (placements.get(node.id)?.node.kind !== "choice") {
-					return { x: aimX, y };
-				}
-				const off = Math.min(Math.abs(aimX - node.cx), node.width / 2);
-				const rise = (off * node.height) / node.width;
-				return { x: aimX, y: role === "source" ? y - rise : y + rise };
-			};
-		}
-		const result = routeEdges(nodes, edges, options);
-		const shiftX = Math.max(0, -result.bounds.x1);
-		const routed = shiftX
-			? result.edges.map((e) => ({
-					...e,
-					d: translatePath(e.d, shiftX, 0),
-					label: e.label ? { ...e.label, x: e.label.x + shiftX } : undefined,
-				}))
-			: result.edges;
-		return {
-			routed,
-			shiftX,
-			width: Math.max(width, result.bounds.x2) + shiftX,
-			height: Math.max(height, result.bounds.y2),
-		};
-	}
-
-	private renderLayoutEdges(
-		layout: LayoutResult,
-		offsetX: number,
-		offsetY: number,
-		out: string[],
-	): void {
-		const routed = layout.routed;
-		for (const e of routed) {
+	/** The transitions of every scope, each scope's before those of the
+	 * scopes inside it. */
+	private renderLayoutEdges(out: string[]): void {
+		for (const { edge, d, label } of this.routes("outerFirst")) {
 			out.push(
-				`<path d="${translatePath(e.d, offsetX, offsetY)}" fill="none" stroke="${COLOR_EDGE}" stroke-width="1" marker-end="url(#state-arr)"/>`,
+				`<path d="${d}" fill="none" stroke="${COLOR_EDGE}" stroke-width="1" marker-end="url(#state-arr)"/>`,
 			);
-			if (e.label) {
+			if (label) {
 				out.push(
 					this.transitionLabel(
-						e.label.x + offsetX,
-						e.label.y + offsetY,
-						layout.transitions[Number(e.key)]?.lines ?? [e.label.text],
-						e.label.anchor,
+						label.x,
+						label.y,
+						edge.original.lines ?? [label.text],
+						label.anchor,
 					),
 				);
-			}
-		}
-		for (const p of layout.placements.values()) {
-			const n = p.node;
-			if ((n.kind === "compound" || n.kind === "region") && n.innerLayout) {
-				const inner = this.innerOrigin(n, p.x + offsetX, p.y + offsetY);
-				this.renderLayoutEdges(n.innerLayout, inner.x, inner.y, out);
 			}
 		}
 	}
@@ -1116,8 +778,8 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 
 	/** Twin pairs (A→B and B→A) draw both labels beside the pair, so a
 	 * column needs room for the wider of the two before its neighbour. */
-	private twinLabelRoom(transitions: InternalTx[]): number {
-		const pairs = new Map<string, InternalTx[]>();
+	private twinLabelRoom(transitions: ScopeEdge<ResolvedTx>[]): number {
+		const pairs = new Map<string, ScopeEdge<ResolvedTx>[]>();
 		for (const t of transitions) {
 			if (t.from === t.to || t.phantom) continue;
 			const key = t.from < t.to ? `${t.from}|${t.to}` : `${t.to}|${t.from}`;
@@ -1145,25 +807,13 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 	/** Every box drawn, where it is on the screen. */
 	private placedBoxes(): Map<string, { rect: Rect; compound: boolean }> {
 		const out = new Map<string, { rect: Rect; compound: boolean }>();
-		const walk = (layout: LayoutResult, ox: number, oy: number) => {
-			for (const p of layout.placements.values()) {
-				const n = p.node;
-				if (n.kind === "virtual") continue;
-				const x = p.x + ox;
-				const y = p.y + oy;
-				if (n.kind !== "region") {
-					out.set(n.id, {
-						rect: { x, y, width: n.width, height: n.height },
-						compound: n.kind === "compound",
-					});
-				}
-				if (n.innerLayout) {
-					const inner = this.innerOrigin(n, x, y);
-					walk(n.innerLayout, inner.x, inner.y);
-				}
-			}
-		};
-		walk(this.layout, 0, 0);
+		for (const { node: n, x, y } of this.boxes()) {
+			if (n.kind === "virtual" || n.kind === "region") continue;
+			out.set(n.id, {
+				rect: { x, y, width: n.width, height: n.height },
+				compound: n.kind === "compound",
+			});
+		}
 		return out;
 	}
 
@@ -1178,7 +828,7 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 	 * by, or from a side. Up, or wherever a box stands in the way of the
 	 * above: round a channel beside the diagram. */
 	private drawCrossEdges(bounds: Bounds): void {
-		if (this.crossTx.length === 0) return;
+		if (this.crossScopeEdges.length === 0) return;
 		const placed = this.placedBoxes();
 		/** Per direction: the upright runs drawn so far, and where the next
 		 * channel goes. */
@@ -1186,9 +836,9 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 			FlowAxis,
 			{ runs: Array<{ x: number; y1: number; y2: number }>; channel: number }
 		>();
-		for (const t of this.crossTx) {
-			const dir = this.edgeDir(t);
-			const frame = frameOf(dir, this.layout.width, this.layout.height);
+		for (const t of this.crossScopeEdges) {
+			const frame = this.frameFor(t);
+			const dir = frame.dir;
 			const flow = (id: string | undefined): Box | undefined => {
 				const found = id === undefined ? undefined : placed.get(id);
 				if (!found) return undefined;
@@ -1419,7 +1069,7 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 				});
 			}
 			this.crossParts.push(...this.crossPath(screen, bands));
-			for (const p of screen) grow(bounds, p.x, p.y, p.x, p.y);
+			for (const p of screen) cover(bounds, p.x, p.y, p.x, p.y);
 
 			const lines = t.lines ?? [];
 			if (!t.label || lines.length === 0) continue;
@@ -1438,7 +1088,7 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 						? label.x - w
 						: label.x - w / 2;
 			const half = (lines.length * EDGE_LABEL_LINE) / 2;
-			grow(bounds, x1, label.y - half - 6, x1 + w, label.y + half);
+			cover(bounds, x1, label.y - half - 6, x1 + w, label.y + half);
 		}
 	}
 
@@ -1584,8 +1234,8 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 			const drawn = this.drawNote(note, placed);
 			if (!drawn) continue;
 			placed.push(drawn);
-			if (sideways) grow(bounds, drawn.y1, drawn.x1, drawn.y2, drawn.x2);
-			else grow(bounds, drawn.x1, drawn.y1, drawn.x2, drawn.y2);
+			if (sideways) cover(bounds, drawn.y1, drawn.x1, drawn.y2, drawn.x2);
+			else cover(bounds, drawn.x1, drawn.y1, drawn.x2, drawn.y2);
 		}
 	}
 
@@ -1599,7 +1249,7 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 		const turn = (r: Rect): Rect =>
 			sideways ? { x: r.y, y: r.x, width: r.height, height: r.width } : r;
 		const rectOf = (id: string): Rect | undefined => {
-			const p = this.findPlacement(layout, id, 0, 0);
+			const p = this.findPlacement(id);
 			return (
 				p &&
 				turn({ x: p.x, y: p.y, width: p.node.width, height: p.node.height })
@@ -1687,30 +1337,6 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 		);
 		return { x1: x, y1: y, x2: x + w, y2: y + h };
 	}
-
-	private findPlacement(
-		layout: LayoutResult,
-		id: string,
-		offsetX: number,
-		offsetY: number,
-	): { node: LayoutNode; x: number; y: number } | undefined {
-		const direct = layout.placements.get(id);
-		if (direct) {
-			return {
-				node: direct.node,
-				x: direct.x + offsetX,
-				y: direct.y + offsetY,
-			};
-		}
-		for (const p of layout.placements.values()) {
-			const inner = p.node.innerLayout;
-			if (!inner) continue;
-			const origin = this.innerOrigin(p.node, p.x + offsetX, p.y + offsetY);
-			const hit = this.findPlacement(inner, id, origin.x, origin.y);
-			if (hit) return hit;
-		}
-		return undefined;
-	}
 }
 
 /** Where the text of a transition between scopes goes, by the shape of
@@ -1760,7 +1386,7 @@ function crossLabelAt(
 	};
 }
 
-function grow(
+function cover(
 	bounds: Bounds,
 	x1: number,
 	y1: number,
