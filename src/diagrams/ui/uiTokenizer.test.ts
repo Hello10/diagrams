@@ -72,8 +72,9 @@ describe("tokenize", () => {
 		expect(moduleRef).toBeDefined();
 	});
 
-	test("an @ with no name after it is not a hook", () => {
-		expect(lex("@ something")).toEqual(["identifier:something"]);
+	test("a sigil with no name after it is not a token of the language", () => {
+		expect(lex("@ something")).toEqual(["unknown:@", "identifier:something"]);
+		expect(lex("# ~")).toEqual(["unknown:#", "unknown:~"]);
 		expect(tokenize("Nav@{x}").some((t) => t.type === "hook")).toBe(false);
 	});
 
@@ -99,11 +100,13 @@ describe("tokenize", () => {
 		]);
 	});
 
-	test("a paren that does not follow a name is not a token", () => {
+	test("a paren that does not follow a name is unknown", () => {
 		expect(lex('Text "x" (wide)')).toEqual([
 			"identifier:Text",
 			"string:x",
+			"unknown:(",
 			"identifier:wide",
+			"unknown:)",
 		]);
 	});
 
@@ -125,10 +128,59 @@ describe("tokenize", () => {
 		]);
 	});
 
-	test("a word in square brackets is one bracket token, for the parser to reject", () => {
-		const tokens = tokenize('Button "Go" [primary]');
-		const bracket = tokens.find((t) => t.type === "bracket");
-		expect(bracket?.value).toBe("[primary]");
+	test("a character the language has no use for is an unknown token, one per run", () => {
+		expect(lex('Button "Go" [primary]')).toEqual([
+			"identifier:Button",
+			"string:Go",
+			"unknown:[",
+			"identifier:primary",
+			"unknown:]",
+		]);
+		expect(lex("Text [[a]] & !?! b %% note")).toEqual([
+			"identifier:Text",
+			"unknown:[[",
+			"identifier:a",
+			"unknown:]]",
+			"unknown:&",
+			"unknown:!?!",
+			"identifier:b",
+			"unknown:%%",
+			"identifier:note",
+		]);
+		expect(lex("a = b : c")).toEqual([
+			"identifier:a",
+			"unknown:=",
+			"identifier:b",
+			"unknown::",
+			"identifier:c",
+		]);
+	});
+
+	test("an unknown token spans its run", () => {
+		const [run] = tokenize("  Text !?! x").filter((t) => t.type === "unknown");
+		expect(run).toMatchObject({ value: "!?!", line: 1, col: 8, endCol: 11 });
+	});
+
+	test("a comma is punctuation", () => {
+		expect(lex('use "@acme/ui" Stack, Text')).toEqual([
+			"identifier:use",
+			"string:@acme/ui",
+			"identifier:Stack",
+			"identifier:,",
+			"identifier:Text",
+		]);
+	});
+
+	test("a line ends at \\n or \\r\\n", () => {
+		const strip = (source: string) =>
+			tokenize(source).map(({ type, value, line, col }) => ({
+				type,
+				value,
+				line,
+				col,
+			}));
+		const lf = 'screen Home route=/ @a\n  Text "x"\n\n  Link "y" to=Home\nend';
+		expect(strip(lf.replaceAll("\n", "\r\n"))).toEqual(strip(lf));
 	});
 
 	test("produces comment tokens for %% lines", () => {
@@ -143,14 +195,39 @@ describe("tokenize", () => {
 		]);
 	});
 
-	test("a title's text keeps its colon, digits, and ampersand as words", () => {
-		expect(lex("title: Search & browse 2")).toEqual([
+	test("title, accTitle, and accDescr take the rest of their line as one text token", () => {
+		expect(lex("title Orders (beta) & more: 50% [live] --> {{x}}")).toEqual([
 			"identifier:title",
-			"identifier::",
-			"identifier:Search",
-			"identifier:&",
-			"identifier:browse",
-			"identifier:2",
+			"text:Orders (beta) & more: 50% [live] --> {{x}}",
+		]);
+		expect(lex('accTitle: "Quoted" key=value #a ~b @c  ')).toEqual([
+			"identifier:accTitle",
+			'text:"Quoted" key=value #a ~b @c',
+		]);
+		expect(lex("  accDescr   :   Where the gigs are")).toEqual([
+			"identifier:accDescr",
+			"text:Where the gigs are",
+		]);
+		expect(lex("title::-)")).toEqual(["identifier:title", "text::-)"]);
+	});
+
+	test("a text line with no text is the keyword alone", () => {
+		expect(lex("title")).toEqual(["identifier:title"]);
+		expect(lex("title :  ")).toEqual(["identifier:title"]);
+	});
+
+	test("a word that only starts like title is an ordinary word", () => {
+		expect(lex("titled Foo")).toEqual(["identifier:titled", "identifier:Foo"]);
+		expect(lex("title.length => x")).toEqual([
+			"identifier:title.length",
+			"arrow:=>",
+			"identifier:x",
+		]);
+		expect(lex("title=Foo")).toEqual(["attribute:title=Foo"]);
+		expect(lex("Card(title) title")).toEqual([
+			"identifier:Card",
+			"bracket:(title)",
+			"identifier:title",
 		]);
 	});
 
@@ -237,14 +314,14 @@ describe("tokenize", () => {
 		]);
 	});
 
-	test("handles unclosed brackets and quotes", () => {
-		const result = tokenize('a [b c\nd key="val');
-		expect(result).toEqual(
-			expect.arrayContaining([
-				expect.objectContaining({ type: "bracket", value: "[b c" }),
-				expect.objectContaining({ type: "attribute", value: "key=val" }),
-			]),
-		);
+	test("handles an unclosed paren list and an unclosed quote", () => {
+		expect(lex('Card(band\nInput placeholder="val')).toEqual([
+			"identifier:Card",
+			"unknown:(",
+			"identifier:band",
+			"identifier:Input",
+			"attribute:placeholder=val",
+		]);
 	});
 
 	test("a run of digits is a word", () => {
@@ -322,5 +399,7 @@ describe("token end positions", () => {
 			"(band)",
 			"(picked)",
 		]);
+		expect(ends("  title:  Sign-in flow  ", "text")).toEqual(["Sign-in flow"]);
+		expect(ends('Text "x" !?! y', "unknown")).toEqual(["!?!"]);
 	});
 });

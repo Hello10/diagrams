@@ -9,6 +9,10 @@ const INDENT_WIDTH = 2;
  * it can say which arrow it got. A lone `-` is punctuation. */
 const ARROW = /[-=]+>|--+/y;
 
+/** A line that is `title`, `accTitle`, or `accDescr`, then text: the
+ * keyword, an optional `:`, and the rest of the line as it is written. */
+const TEXT_LINE = /^(title|accTitle|accDescr)(?![\w$.=])\s*:?\s*(.*)$/s;
+
 type LexState = {
 	tokens: Token[];
 	currentIndent: number;
@@ -18,12 +22,16 @@ type LexState = {
  * Tokenize a ui document into a flat Token[].
  *
  * The tokenizer works at the lexical level only: words, strings,
- * attributes, the arrow, the sigils, argument lists, comments, and
- * directives. Which word is a keyword, and what a statement is, are
- * `UiParser`'s to say.
+ * attributes, the arrow, the sigils, argument lists, comments,
+ * directives, and the text of a title line. It knows the three words
+ * whose line is text and no other keyword: which word is one, and what a
+ * statement is, are `UiParser`'s to say. Every character of a line is
+ * whitespace or part of a token, but for the colon a text line may have
+ * after its keyword: one the language has no use for is an `unknown`
+ * token, which the parser reports.
  */
 export function tokenize(source: string): Token[] {
-	const lines = source.split("\n");
+	const lines = source.split(/\r?\n/);
 	const state: LexState = { tokens: [], currentIndent: 0 };
 
 	for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
@@ -95,6 +103,20 @@ function lexLine(state: LexState, line: string, lineNum: number): void {
 		return;
 	}
 
+	// Title and accessibility text: the keyword, then one text token.
+	const textLine = TEXT_LINE.exec(raw);
+	if (textLine) {
+		const keyword = textLine[1] ?? "";
+		const text = (textLine[2] ?? "").trimEnd();
+		emit(state, "identifier", keyword, lineNum, col + 1, indentLevel);
+		if (text) {
+			const end = line.trimEnd().length + 1;
+			emit(state, "text", text, lineNum, end - text.length, indentLevel, end);
+		}
+		emit(state, "newline", "", lineNum, line.length + 1, indentLevel);
+		return;
+	}
+
 	// Tokenize the content of the line
 	lexContent(state, raw, lineNum, col, indentLevel);
 	emit(state, "newline", "", lineNum, line.length + 1, indentLevel);
@@ -151,28 +173,6 @@ function lexContent(
 					indentLevel,
 					colOffset + raw.length + 1,
 				);
-				pos = raw.length;
-			}
-			continue;
-		}
-
-		// Square brackets are not in the language. `[…]` is one token all the
-		// same: the parser reports it whole, and a title's text keeps it.
-		if (raw[pos] === "[") {
-			const closeBracket = raw.indexOf("]", pos + 1);
-			if (closeBracket !== -1) {
-				emit(
-					state,
-					"bracket",
-					raw.slice(pos, closeBracket + 1),
-					lineNum,
-					col,
-					indentLevel,
-				);
-				pos = closeBracket + 1;
-			} else {
-				// Unclosed bracket — consume to end of line
-				emit(state, "bracket", raw.slice(pos), lineNum, col, indentLevel);
 				pos = raw.length;
 			}
 			continue;
@@ -333,15 +333,13 @@ function lexContent(
 		}
 
 		// Punctuation that is a token of its own. `{`, `}`, and `;` shape
-		// blocks, `:` may follow `title`, and the parser has a message for a
-		// lone `-`. `&` is kept for a title's text, which is rebuilt from
-		// tokens.
+		// blocks, `,` separates the names of a `use` or an `api`, and the
+		// parser has a message for a lone `-`.
 		if (
-			raw[pos] === ":" ||
 			raw[pos] === "{" ||
 			raw[pos] === "}" ||
 			raw[pos] === ";" ||
-			raw[pos] === "&" ||
+			raw[pos] === "," ||
 			raw[pos] === "-"
 		) {
 			const punctuation = raw[pos];
@@ -359,7 +357,18 @@ function lexContent(
 			continue;
 		}
 
-		// Unknown character — skip it
+		// A character the language has no use for. A run of them is one token.
+		const last = state.tokens[state.tokens.length - 1];
+		if (
+			last?.type === "unknown" &&
+			last.line === lineNum &&
+			last.endCol === col
+		) {
+			last.value += raw[pos];
+			last.endCol++;
+		} else {
+			emit(state, "unknown", raw[pos] ?? "", lineNum, col, indentLevel);
+		}
 		pos++;
 	}
 }

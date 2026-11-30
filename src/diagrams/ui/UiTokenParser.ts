@@ -3,7 +3,9 @@ import type { Token, TokenType } from "./uiTokens.ts";
 
 /**
  * Base for the ui diagram's parser: a recursive descent over the token
- * stream of `uiTokenizer.ts`.
+ * stream of `uiTokenizer.ts`. A character the tokenizer had no use for is
+ * an error here, once per run, and is not part of the stream the parser
+ * reads.
  */
 export abstract class UiTokenParser<AST extends DiagramAST> {
 	protected tokens: Token[];
@@ -11,9 +13,12 @@ export abstract class UiTokenParser<AST extends DiagramAST> {
 	protected errors: ParseError[];
 
 	constructor(tokens: Token[]) {
-		this.tokens = tokens;
+		this.tokens = tokens.filter((t) => t.type !== "unknown");
 		this.pos = 0;
 		this.errors = [];
+		for (const t of tokens) {
+			if (t.type === "unknown") this.error(`Unexpected "${t.value}"`, t);
+		}
 	}
 
 	abstract parse(): ParseResult<AST>;

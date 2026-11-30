@@ -1,4 +1,4 @@
-import { parse, render, toPlaintext } from "../../api.ts";
+import { highlight, parse, render, toPlaintext } from "../../api.ts";
 import { assertOk } from "../../testUtils.ts";
 import {
 	clearUiLibraryAdapters,
@@ -1100,5 +1100,168 @@ end`;
 			"when",
 			"Button",
 		]);
+	});
+});
+
+describe("title and accessibility text", () => {
+	const titled = (line: string) =>
+		`ui\n  ${line}\n  ${STD} Text\n  screen Home route=/\n    Text "x"\n  end\nend`;
+	const TEXTS = [
+		"Orders (beta)",
+		"Sign-in flow",
+		"Hello {{name}}",
+		"Hello Foo{bar}",
+		"Search & browse",
+		"Orders [beta]",
+		"Home > Bands [live]",
+		"Loading ..",
+		"a ((b))",
+		"a ([b])",
+		"A -.-> B",
+		"A -->|x| B",
+		"Ok :-)",
+		"Tickets: buy, sell; 50% off",
+		"What's on",
+		'"Quoted" key=value #tag ~op @mode $event',
+		"%% not a comment",
+		"end",
+	];
+
+	test("the text is the rest of the line, exactly as written", () => {
+		for (const text of TEXTS) {
+			expect(assertOk<UiAST>(parse(titled(`title ${text}`))).title).toBe(text);
+			expect(assertOk<UiAST>(parse(titled(`accTitle ${text}`))).accTitle).toBe(
+				text,
+			);
+			expect(assertOk<UiAST>(parse(titled(`accDescr ${text}`))).accDescr).toBe(
+				text,
+			);
+		}
+	});
+
+	test("the text is trimmed, and an optional colon after the keyword is not part of it", () => {
+		for (const line of [
+			"title Sign-in flow",
+			"title: Sign-in flow",
+			"title:Sign-in flow",
+			"title   :   Sign-in flow   ",
+			"title\tSign-in flow\t",
+		]) {
+			expect(assertOk<UiAST>(parse(titled(line))).title).toBe("Sign-in flow");
+		}
+		expect(assertOk<UiAST>(parse(titled("title: :-)"))).title).toBe(":-)");
+		expect(assertOk<UiAST>(parse(titled("title :-)"))).title).toBe("-)");
+	});
+
+	test("a keyword with no text sets nothing", () => {
+		for (const line of ["title", "title:", "accTitle   ", "accDescr :"]) {
+			const ast = assertOk<UiAST>(parse(titled(line)));
+			expect(ast.title).toBeUndefined();
+			expect(ast.accTitle).toBeUndefined();
+			expect(ast.accDescr).toBeUndefined();
+		}
+	});
+
+	test("toPlaintext writes a title that reads back the same", () => {
+		for (const text of [...TEXTS, ":-)", ": two colons"]) {
+			const ast = assertOk<UiAST>(
+				parse(
+					titled(`title: ${text}\n  accTitle: ${text}\n  accDescr: ${text}`),
+				),
+			);
+			const written = toPlaintext(ast);
+			const back = assertOk<UiAST>(parse(written));
+			expect(back.title).toBe(text);
+			expect(back.accTitle).toBe(text);
+			expect(back.accDescr).toBe(text);
+			expect(toPlaintext(back)).toBe(written);
+		}
+		expect(
+			toPlaintext(assertOk<UiAST>(parse(titled("title: Sign-in flow")))),
+		).toContain("\n  title Sign-in flow\n");
+	});
+
+	test("the keyword starts its line", () => {
+		const r = parse(titled('use "@m" A; title Gigs'));
+		expect(r.ok).toBe(false);
+		if (r.ok) return;
+		expect(
+			r.errors
+				.filter((e) => e.severity === "error")
+				.map((e) => `L${e.line}:${e.col} ${e.message}`),
+		).toEqual(["L2:21 title is a line of its own: `title Text`"]);
+	});
+
+	test("a title line highlights as a keyword and a label", () => {
+		const src = titled("title: Orders (beta) --> [x]");
+		const line = highlight(src)
+			.filter((s) => s.line === 2)
+			.map((s) => `${s.kind}:${src.slice(s.from, s.to)}`);
+		expect(line).toEqual(["keyword:title", "label:Orders (beta) --> [x]"]);
+	});
+});
+
+describe("characters outside the language", () => {
+	const HEAD = `ui\n  ${STD} Stack, Text, Button\n  screen Home route=/ @a @b\n`;
+	const line = (text: string) => `${HEAD}    ${text}\n  end\nend`;
+	const errors = (src: string) => {
+		const r = parse(src);
+		return r.ok ? [] : r.errors.map((e) => `L${e.line}:${e.col} ${e.message}`);
+	};
+
+	test("each is an error at its line and column, and the document does not parse", () => {
+		expect(errors(line('Button "Go" [disabled]'))).toEqual([
+			'L4:17 Unexpected "["',
+			'L4:26 Unexpected "]"',
+		]);
+		expect(errors(line('Button "Go" (disabled)'))).toEqual([
+			'L4:17 Unexpected "("',
+			'L4:26 Unexpected ")"',
+		]);
+		expect(errors(line('Button "Go" & disabled'))).toEqual([
+			'L4:17 Unexpected "&"',
+		]);
+		expect(errors(line('Button "Go" $click => go Home(id'))).toContain(
+			'L4:34 Unexpected "("',
+		);
+		expect(errors(line('Text "x" …'))).toEqual(['L4:14 Unexpected "…"']);
+		expect(errors(`ui !\n  ${STD} Text\nend`)).toEqual(['L1:4 Unexpected "!"']);
+	});
+
+	test("a run of them is one error", () => {
+		expect(errors(line('Text "x" !?!'))).toEqual(['L4:14 Unexpected "!?!"']);
+		expect(errors(line('Text "x" [[ ]]'))).toEqual([
+			'L4:14 Unexpected "[["',
+			'L4:17 Unexpected "]]"',
+		]);
+	});
+
+	test("a comment is a line of its own; one trailing a statement is not read", () => {
+		expect(errors(line('Text "x" %% primary'))).toContain(
+			'L4:14 Unexpected "%%"',
+		);
+		expect(parse(line('%% a note\n    Text "x"')).ok).toBe(true);
+	});
+
+	test("a comma separates the names of a use or an api, and nothing else", () => {
+		expect(errors(line('Button "Go" primary, disabled'))).toEqual([
+			'L4:24 Unexpected "," on Button line',
+		]);
+		expect(
+			errors(HEAD.replace("@a @b", "@a, @b") + '    Text "x"\n  end\nend'),
+		).toEqual(['L3:25 Unexpected "," on screen line']);
+	});
+
+	test("what the parser reads is the document without them", () => {
+		const r = parse(line('Button "Go" [disabled]'));
+		expect(r.ok).toBe(false);
+		if (r.ok) return;
+		const button = (r.partialAst as UiAST).components.Home?.tree[0];
+		expect(button?.flags).toEqual(["disabled"]);
+	});
+
+	test("a document with \\r\\n line ends parses to the same AST", () => {
+		const src = `${BASIC}\n`;
+		expect(parse(src.replaceAll("\n", "\r\n"))).toEqual(parse(src));
 	});
 });

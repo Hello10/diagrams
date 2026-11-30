@@ -9,11 +9,11 @@ import type { Token } from "./uiTokens.ts";
  */
 export function tokenHighlight(
 	source: string,
-	classify: (tokens: Token[], lines: string[]) => HighlightRange[],
+	classify: (tokens: Token[]) => HighlightRange[],
 ): HighlightRange[] {
 	const tokens = tokenize(source);
 	const lines = source.split("\n");
-	return [...lexicalRanges(tokens, lines), ...classify(tokens, lines)];
+	return [...lexicalRanges(tokens, lines), ...classify(tokens)];
 }
 
 /** What is known from the token type alone. */
@@ -34,6 +34,7 @@ function lexicalRanges(tokens: Token[], lines: string[]): HighlightRange[] {
 				out.push(mark(t, "operator"));
 				break;
 			case "bracket":
+			case "text":
 				out.push(mark(t, "label"));
 				break;
 			case "attribute": {
@@ -64,7 +65,8 @@ export function mark(token: Token, kind: HighlightKind): HighlightRange {
 	return { line: token.line, col: token.col, endCol: token.endCol, kind };
 }
 
-/** The tokens of each line that carries a statement, in order. */
+/** The tokens of each line that carries a statement, in order, as the
+ * parser reads them. */
 export function statements(tokens: Token[]): Token[][] {
 	const out: Token[][] = [];
 	let current: Token[] = [];
@@ -75,7 +77,8 @@ export function statements(tokens: Token[]): Token[][] {
 			t.type === "indent" ||
 			t.type === "dedent" ||
 			t.type === "comment" ||
-			t.type === "directive"
+			t.type === "directive" ||
+			t.type === "unknown"
 		)
 			continue;
 		if (t.line !== line) {
@@ -89,37 +92,6 @@ export function statements(tokens: Token[]): Token[][] {
 	return out;
 }
 
-/** From `col` to the end of the line, without the whitespace at either end. */
-function restOfLine(
-	lines: string[],
-	line: number,
-	col: number,
-	kind: HighlightKind,
-): HighlightRange[] {
-	const text = lines[line - 1] ?? "";
-	let start = col - 1;
-	while (start < text.length && /\s/.test(text[start] as string)) start++;
-	const end = text.trimEnd().length;
-	return start < end ? [{ line, col: start + 1, endCol: end + 1, kind }] : [];
-}
-
 export function isWord(token: Token | undefined, ...words: string[]): boolean {
 	return token?.type === "identifier" && words.includes(token.value);
-}
-
-/** `title`, `accTitle`, and `accDescr`: a keyword, then free text. Returns
- * undefined for any other statement. */
-export function metaLine(
-	statement: Token[],
-	lines: string[],
-): HighlightRange[] | undefined {
-	const first = statement[0];
-	if (!first || !isWord(first, "title", "accTitle", "accDescr"))
-		return undefined;
-	const next = statement[1];
-	const from = isWord(next, ":") ? next?.endCol : first.endCol;
-	return [
-		mark(first, "keyword"),
-		...restOfLine(lines, first.line, from ?? first.endCol, "label"),
-	];
 }

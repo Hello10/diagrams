@@ -228,27 +228,28 @@ The UI diagram reads through a tokenizer. Its four files are in `src/diagrams/ui
 | `UiTokenParser.ts` | The base of `UiParser`: token navigation (`peek` / `consume` / `consumeIf`), trivia handling (`skipTrivia`, `skipToEndOfLine`), `error()` and `warn()` |
 | `uiTokenHighlight.ts` | Highlighting from tokens (§4.9) |
 
-The tokenizer operates at the lexical level only. Keyword classification, statement structure, and semantics are the parser's job.
+The tokenizer operates at the lexical level only. Keyword classification, statement structure, and semantics are the parser's job; the one thing the tokenizer knows about keywords is that a line starting with `title`, `accTitle`, or `accDescr` is text. Every character of a line is whitespace or part of a token, but for the optional `:` after one of those three keywords.
 
 Token types:
 
 | Type | Examples |
 |------|----------|
-| `identifier` | `Stack`, `screen`, `band.name`, `$click`, `:`, `{`, `}`, `;`, `&`, `-` (single-char punctuation and runs of digits are emitted as identifiers for parser convenience; `;` separates overrides) |
+| `identifier` | `Stack`, `screen`, `band.name`, `$click`, `{`, `}`, `;`, `,`, `-` (single-char punctuation and runs of digits are emitted as identifiers for parser convenience; `;` separates overrides, `,` separates the names of a `use` or an `api`) |
 | `hash` | `#query` (a handle: an element id) |
 | `hook` | `@shows` (an `@`-prefixed identifier; the `@` must be followed by an identifier-start char per §2.2; identifiers containing `/` are emitted as `identifier`, not `hook`; the parser reads a hook as a mode) |
 | `tilde` | `~signIn`, `~band.loading` (an operation, with an optional mode path) |
 | `string` | `"double-quoted text"` (unclosed strings consume to end of line) |
 | `attribute` | `key=value`, `key="value with spaces"`, or `key=Call(a=b, c)` (an unquoted value may carry one parenthesised call, spaces included) |
-| `arrow` | `=>`, the ui arrow. The longest-match list also holds Mermaid arrow lexemes such as `-->`, which the parser rejects with "The ui arrow is =>" |
-| `labeled-arrow` | An arrow lexeme with `\|label\|` directly after it; no ui statement uses one |
+| `arrow` | `=>`, the ui arrow. Any other run of `-` or `=` that ends in `>`, and two or more `-`, is an arrow token too (`-->`, `->`, `==>`, `--`), which the parser rejects with "The ui arrow is =>" |
 | `bracket` | `(band)`, `(id=picked.id)` directly after a name: a parameter or argument list (literal text including the brackets) |
+| `text` | The rest of a line that starts with `title`, `accTitle`, or `accDescr`: what follows the keyword and an optional `:`, trimmed and otherwise as written. The keyword before it is an `identifier` |
+| `unknown` | A run of characters no other token takes: `[`, `&`, `%%` after a statement, a `(` that does not follow a name. The parser reports each run as `Unexpected "["` at its line and column, and the document does not parse |
 | `comment` | `%% comment text` |
 | `directive` | `%%{...}%%` (single-line directive block) |
 | `indent`, `dedent` | Synthetic tokens emitted when indent level changes |
 | `newline` | Line boundary |
 
-Indentation is two spaces or one tab per level. Mixed indentation rounds down. Blank lines do not change indent. Indentation is presentational for every UI-diagram block (all close on `end` or are brace blocks); a tree line uses indent presence as the signal for "do you have a body."
+A line ends at `\n` or `\r\n`. Indentation is two spaces or one tab per level. Mixed indentation rounds down. Blank lines do not change indent. Indentation is presentational for every UI-diagram block (all close on `end` or are brace blocks); a tree line uses indent presence as the signal for "do you have a body."
 
 Every token carries its `line`, `col`, and `endCol` (1-indexed, `endCol` exclusive). A token's `value` can be shorter than its source text, since strings lose their quotes, comments their `%%`, and handles and operations their sigil; `endCol` is what keeps highlighting exact.
 
@@ -1086,6 +1087,8 @@ A condition is a data path (true when it holds a value), a mode `@name`, or an i
 
 **Theme.** `%%{theme ink=#002676 accent=#FDB515}%%` anywhere at document level sets the rendering colors, in the language's own `key=value` form. `ink` is the interface's own color: frame borders, buttons, headings, text, the flow's screen outlines. `accent` is the callout badges, which draw as an accent disc with a numeral in white or in the ink, whichever contrasts with the accent, so a badge is distinct from any control it sits on. Both are hex colors; either may be left out. The defaults are `ink=#1f2937 accent=#3299f6`. Grays for secondary text, lines, and surfaces are the renderer's and are not themed.
 
+**Title.** `title Text`, `accTitle Text`, and `accDescr Text`, each on a line of its own at document level. The text is the rest of the line as written, trimmed. A `:` after the keyword is optional and is not part of the text: `title: Sign-in flow` and `title Sign-in flow` are the same. What each is for is in §4.5.
+
 **Data and scope.** One namespace per component, every name declared once: parameters, route parameters, the names of its `in` and `out` operations, and document-level `in`. List items are in scope in the list body, a mode's parameter inside that mode, a handler's parameter on its line. A bare lowercase name is always data; an instance's one readable property is `#handle.value`. A node bound to data that is not in hand is not drawn, so a frame in `~band.loading` shows what does not depend on `band`.
 
 **Checks.** All structural. The parser reports an error for each:
@@ -1103,6 +1106,7 @@ A condition is a data path (true when it holds a value), a mode `@name`, or an i
 - io declared after the tree; a tree line after a component-level `when`; `empty` on an `out`; anything but outcomes in an io block
 - duplicate handles, modes, or declarations; no screen at `/`
 - retired words from earlier drafts (`state`, `entry`, `repeat`, `reads`, `writes`, `emits`, `on`, `if`, `data=`, `-->`), each with what replaced it
+- a character the language has no use for, such as `[`, `&`, a `(` that does not follow a name, or `%%` after a statement (a comment is a line of its own): `Unexpected "["` at its line and column, once per run of such characters, with the rest of the line read as if they were not there; a comma anywhere but between the names of a `use` or an `api`
 
 **Recovery.** One mistake is one error. A line that fails is given up at the point of failure and the next line parses on its own; a check that would only follow from the dropped part (an emit the lost handler would have handled) is not made. Blocks recover by indentation: an `end` sits at the indent of the line that opened its block, so in an indented body a line that comes back to the opener's indent, or an `end` shallower than it, reports the opener as missing its `end` and leaves the line for the enclosing block; an `end` deeper than the opener is reported as extra and skipped. A standard leaf element (`Text`, `Button`, `Input`, …) has no body, so a line indented under one is the next line of the enclosing block. A second line under a `when` case is one error naming the rule. Editors can rely on each error pointing at the line to change.
 

@@ -5,14 +5,16 @@
  */
 
 export type TokenType =
-	| "identifier" // Any bare word: Stack, screen, band.name, $click; a run of digits; one of : { } ; & -
+	| "identifier" // Any bare word: Stack, screen, band.name, $click; a run of digits; one of { } ; , -
 	| "hook" // @name — a mode: @shows
 	| "string" // "double-quoted values"
 	| "attribute" // key=value pairs
 	| "arrow" // => — and an arrow that is not the language's, such as -->
-	| "bracket" // (…) directly after a name — parameters, arguments, a value; also [...]
+	| "bracket" // (…) directly after a name — parameters, arguments, a value
 	| "hash" // #id — an instance handle
 	| "tilde" // ~name — an io operation
+	| "text" // The rest of a title, accTitle, or accDescr line, as written
+	| "unknown" // A run of characters the language has no use for: [, &, a stray (
 	| "indent" // Synthetic: emitted when indent level increases
 	| "dedent" // Synthetic: emitted when indent level decreases
 	| "newline" // Line boundary
