@@ -189,12 +189,12 @@ describe("sequence.dgrm structural assertions", () => {
 		expect(ast.title).toBe("User sign-in flow");
 	});
 
-	test("captures all four participants with aliases", () => {
+	test("captures all four participants with their labels", () => {
 		expect(ast.participants).toEqual([
-			{ actor: "U", alias: "User", kind: "participant" },
-			{ actor: "B", alias: "Browser", kind: "actor" },
-			{ actor: "A", alias: "Auth Service", kind: "participant" },
-			{ actor: "DB", alias: "Database", kind: "participant" },
+			{ id: "U", label: "User", kind: "participant" },
+			{ id: "B", label: "Browser", kind: "actor" },
+			{ id: "A", label: "Auth Service", kind: "participant" },
+			{ id: "DB", label: "Database", kind: "participant" },
 		]);
 	});
 
@@ -203,11 +203,11 @@ describe("sequence.dgrm structural assertions", () => {
 		expect(autonumber).toBeDefined();
 	});
 
-	test("captures alt with both branches and their conditions", () => {
+	test("captures alt with both branches and their labels", () => {
 		const alt = ast.statements.find((s) => s.kind === "alt");
 		expect(alt?.branches).toHaveLength(2);
-		expect(alt?.branches[0]?.condition).toBe("Credentials valid");
-		expect(alt?.branches[1]?.condition).toBe("Credentials invalid");
+		expect(alt?.branches[0]?.label).toBe("Credentials valid");
+		expect(alt?.branches[1]?.label).toBe("Credentials invalid");
 	});
 
 	test("captures loop, par, rect, and break groups", () => {

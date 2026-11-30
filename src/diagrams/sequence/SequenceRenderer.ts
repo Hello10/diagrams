@@ -8,14 +8,12 @@ import {
 	COLOR_EDGE_DASHED,
 	COLOR_LABEL,
 	COLOR_NODE_FILL,
-	COLOR_NOTE_BORDER,
-	COLOR_NOTE_FILL,
-	COLOR_NOTE_FOLD,
 	COLOR_SUBGRAPH_BORDER,
 	COLOR_TEXT,
 	FONT_SIZE_BODY,
 	FONT_SIZE_LABEL,
 } from "../../style.ts";
+import { isCssColor } from "../../styling.ts";
 import {
 	arrowMarker,
 	edgeLabel,
@@ -28,16 +26,11 @@ import {
 	LABEL_LINE_HEIGHT,
 	labelLines,
 	linesWidth,
+	plainLabel,
 	renderLines,
 	type TextLine,
+	wrapLabel,
 } from "../../text.ts";
-import {
-	encodeLabel,
-	isColorName,
-	isColorValue,
-	oneLine,
-	wrapText,
-} from "./sequenceText.ts";
 import type {
 	ActivationStatement,
 	ArrowType,
@@ -69,7 +62,6 @@ const PADDING = 20;
 const NOTE_MIN_WIDTH = 100;
 const NOTE_RIGHT_GAP = 20; // gap between a lifeline and a note beside it
 const NOTE_HORIZONTAL_PAD = 12;
-const NOTE_FOLD = 8;
 /** Width a wrapped message or note keeps to when nothing else sets one. */
 const WRAP_WIDTH = 150;
 
@@ -246,7 +238,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 	constructor(ast: SequenceDiagramAST) {
 		super(ast);
 		this.columns = ast.participants.map((participant) => {
-			const lines = labelLines(participant.alias ?? participant.actor);
+			const lines = labelLines(participant.label ?? participant.id);
 			const symbol = participant.kind;
 			return {
 				participant,
@@ -260,7 +252,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 			};
 		});
 		for (const column of this.columns) {
-			this.columnOf.set(column.participant.actor, column);
+			this.columnOf.set(column.participant.id, column);
 		}
 		this.actorHeight = Math.max(
 			ACTOR_HEIGHT,
@@ -327,7 +319,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 		out.push(...ctx.backgroundParts);
 
 		for (const column of this.columns) {
-			const id = column.participant.actor;
+			const id = column.participant.id;
 			const top = ctx.lifelineStart.get(id) ?? lifelineTop;
 			const bottom = ctx.lifelineEnd.get(id) ?? lifelineBottom;
 			out.push(
@@ -358,7 +350,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 		out.push(...ctx.parts);
 
 		for (const column of this.columns) {
-			const id = column.participant.actor;
+			const id = column.participant.id;
 			if (!ctx.lifelineStart.has(id)) {
 				out.push(this.renderSymbol(column, this.actorTop));
 			}
@@ -387,8 +379,8 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 		}
 		lines.push("sequenceDiagram");
 		if (ast.wrap) lines.push("  %%{wrap}%%");
-		if (ast.title) lines.push(`  title ${encodeLabel(oneLine(ast.title))}`);
-		if (ast.accTitle) lines.push(`  accTitle: ${oneLine(ast.accTitle)}`);
+		if (ast.title) lines.push(`  title ${encodeLabel(plainLabel(ast.title))}`);
+		if (ast.accTitle) lines.push(`  accTitle: ${plainLabel(ast.accTitle)}`);
 		if (ast.accDescr) {
 			if (ast.accDescr.includes("\n")) {
 				lines.push("  accDescr {");
@@ -405,15 +397,15 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 		// participants that exist by then.
 		const boxes = ast.boxes;
 		const created = createdIn(ast.statements);
-		const index = new Map(ast.participants.map((p, i) => [p.actor, i]));
+		const index = new Map(ast.participants.map((p, i) => [p.id, i]));
 		const boxOf = new Map<string, ParticipantBox>();
 		let inline = true;
 		let previous = -1;
 		for (const box of boxes) {
-			const at = box.participants.map((id) => index.get(id) ?? -1);
+			const at = box.actors.map((id) => index.get(id) ?? -1);
 			const first = at[0] ?? -1;
 			const together = at.every((i, n) => i === first + n);
-			const late = box.participants.some((id) => created.has(id));
+			const late = box.actors.some((id) => created.has(id));
 			if (first < 0 || first <= previous || !together || late) {
 				inline = false;
 			}
@@ -421,7 +413,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 		}
 		if (inline) {
 			for (const box of boxes) {
-				for (const id of box.participants) boxOf.set(id, box);
+				for (const id of box.actors) boxOf.set(id, box);
 			}
 		}
 
@@ -434,8 +426,8 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 			const menus: string[] = [];
 			for (let i = from; i < ast.participants.length; i++) {
 				const p = ast.participants[i];
-				if (!p || created.has(p.actor)) break;
-				const box = boxOf.get(p.actor);
+				if (!p || created.has(p.id)) break;
+				const box = boxOf.get(p.id);
 				if (box !== open) {
 					if (open) out.push(`${indent}end`);
 					if (box) out.push(`${indent}${boxHeader(box)}`);
@@ -507,9 +499,9 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 		if (!inline) {
 			for (const box of boxes) {
 				lines.push(`  ${boxHeader(box)}`);
-				for (const id of box.participants) {
+				for (const id of box.actors) {
 					const p = ast.participants[index.get(id) ?? -1];
-					if (p) lines.push(`    participant ${p.actor}`);
+					if (p) lines.push(`    participant ${p.id}`);
 				}
 				lines.push("  end");
 			}
@@ -530,7 +522,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 			const b = cols[i + 1] as Column;
 			gaps.push(Math.max(ACTOR_SPACING, (a.width + b.width) / 2 + ACTOR_GAP));
 		}
-		const indexOf = new Map(cols.map((c, i) => [c.participant.actor, i]));
+		const indexOf = new Map(cols.map((c, i) => [c.participant.id, i]));
 		const grow = (from: number, to: number, need: number) => {
 			// A gap past either end is the margin, which `reach` sees to.
 			if (from < 0 || to > gaps.length || to <= from) return;
@@ -619,7 +611,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 	): (Extent & { first: number; last: number }) | null {
 		let span: (Extent & { first: number; last: number }) | null = null;
 		this.columns.forEach((column, i) => {
-			if (!box.participants.includes(column.participant.actor)) return;
+			if (!box.actors.includes(column.participant.id)) return;
 			const extra = this.boxExtra.get(box) ?? 0;
 			const lo = column.x - column.width / 2 - BOX_PAD - extra;
 			const hi = column.x + column.width / 2 + BOX_PAD + extra;
@@ -730,7 +722,9 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 		const from = this.columnOf.get(stmt.from);
 		const to = this.columnOf.get(stmt.to);
 		const between = from && to ? Math.abs(to.x - from.x) - 20 : 0;
-		return labelLines(wrapText(stmt.label, Math.max(between, WRAP_WIDTH)));
+		return labelLines(
+			wrapLabel(stmt.label, Math.max(between, WRAP_WIDTH), FONT_SIZE_LABEL),
+		);
 	}
 
 	private noteLines(stmt: NoteStatement): TextLine[] {
@@ -741,7 +735,9 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 			const b = this.columnOf.get(stmt.actors[1] ?? "");
 			if (a && b) limit = Math.max(limit, Math.abs(b.x - a.x) + 60);
 		}
-		return labelLines(wrapText(stmt.text, limit - NOTE_HORIZONTAL_PAD * 2));
+		return labelLines(
+			wrapLabel(stmt.text, limit - NOTE_HORIZONTAL_PAD * 2, FONT_SIZE_LABEL),
+		);
 	}
 
 	private noteSize(stmt: NoteStatement): {
@@ -890,7 +886,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 			const tx = x1 + SELF_LOOP + 6;
 			ctx.parts.push(
 				lines.length === 1
-					? edgeLabel(tx, arrowY, oneLine(stmt.label))
+					? edgeLabel(tx, arrowY, plainLabel(stmt.label))
 					: startLines(lines, tx, arrowY),
 			);
 			if (stmt.central) {
@@ -971,21 +967,18 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 		const rect = this.noteRect(stmt);
 		if (!rect) return y;
 		const noteY = y + 4;
-		if (rect.lines.length === 1) {
-			ctx.parts.push(
-				renderStickyNote({
-					x: rect.x,
-					y: noteY,
-					width: rect.width,
-					height: rect.height,
-					text: oneLine(stmt.text),
-				}),
-			);
-		} else {
-			ctx.parts.push(
-				stickyNote(rect.x, noteY, rect.width, rect.height, rect.lines),
-			);
-		}
+		ctx.parts.push(
+			renderStickyNote({
+				x: rect.x,
+				y: noteY,
+				width: rect.width,
+				height: rect.height,
+				text: rect.lines
+					.map((line) => line.map((run) => run.text).join(""))
+					.join("\n"),
+				lineHeight: LABEL_LINE_HEIGHT,
+			}),
+		);
 		return y + rect.height + 8;
 	}
 
@@ -1047,7 +1040,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 			ctx.parts.push(
 				`<rect x="${x}" y="${innerY}" width="${tag}" height="18" fill="${first ? COLOR_CHROME_MID : COLOR_SUBGRAPH_BORDER}"/>`,
 				`<text x="${x + tag / 2}" y="${innerY + 13}" text-anchor="middle" font-size="10" fill="white" font-weight="bold">${svgEsc(word)}</text>`,
-				`<text x="${x + tag + 8}" y="${innerY + 13}" font-size="${FONT_SIZE_LABEL}" font-weight="bold" fill="${COLOR_EDGE}">${svgEsc(oneLine(section.label))}</text>`,
+				`<text x="${x + tag + 8}" y="${innerY + 13}" font-size="${FONT_SIZE_LABEL}" font-weight="bold" fill="${COLOR_EDGE}">${svgEsc(plainLabel(section.label))}</text>`,
 			);
 			innerY += first ? GROUP_HEADER : BRANCH_HEADER;
 			innerY = this.renderList(section.statements, ctx, innerY);
@@ -1073,7 +1066,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 		const innerY = this.renderList(stmt.statements, ctx, y + GROUP_HEADER / 2);
 		const bottom = innerY + GROUP_BOTTOM_PAD;
 		ctx.anchorY = bottom;
-		const fill = isColorValue(stmt.color)
+		const fill = isCssColor(stmt.color)
 			? stmt.color.trim()
 			: "rgba(220, 235, 250, 0.5)";
 		ctx.backgroundParts[slot] =
@@ -1098,7 +1091,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 			);
 			if (box.label) {
 				out.push(
-					`<text x="${(span.lo + span.hi) / 2}" y="${top + 16}" text-anchor="middle" font-weight="bold" fill="${COLOR_TEXT}">${svgEsc(oneLine(box.label))}</text>`,
+					`<text x="${(span.lo + span.hi) / 2}" y="${top + 16}" text-anchor="middle" font-weight="bold" fill="${COLOR_TEXT}">${svgEsc(plainLabel(box.label))}</text>`,
 				);
 			}
 		}
@@ -1205,7 +1198,7 @@ function labelBelow(symbol: ParticipantKind): boolean {
  * used as written. An opaque one is laid on as a tint: the box sits behind
  * the lifelines, the messages, and its own title, which must stay legible. */
 function boxFill(color: string | undefined): string {
-	if (!color || !isColorValue(color)) return 'fill="none"';
+	if (!color || !isCssColor(color)) return 'fill="none"';
 	const c = color.trim();
 	if (c.toLowerCase() === "transparent") return 'fill="none"';
 	const own =
@@ -1227,10 +1220,6 @@ function sectionsOf(stmt: BlockStatement): Section[] {
 		case "rect":
 			return [{ label: stmt.color, statements: stmt.statements }];
 		case "alt":
-			return stmt.branches.map((b) => ({
-				label: b.condition,
-				statements: b.statements,
-			}));
 		case "par":
 			return stmt.branches;
 		case "critical":
@@ -1310,33 +1299,24 @@ function startLines(lines: TextLine[], x: number, cy: number): string {
 	return `<text x="${x}" y="${first}" font-size="${FONT_SIZE_LABEL}" fill="${COLOR_LABEL}">${spans.join("")}</text>`;
 }
 
-/** A sticky note holding several lines: the shape `renderStickyNote` draws
- * for one. */
-function stickyNote(
-	x: number,
-	y: number,
-	w: number,
-	h: number,
-	lines: TextLine[],
-): string {
-	const body = `M ${x} ${y} L ${x + w} ${y} L ${x + w} ${y + h - NOTE_FOLD} L ${x + w - NOTE_FOLD} ${y + h} L ${x} ${y + h} Z`;
-	const fold = `M ${x + w - NOTE_FOLD} ${y + h} L ${x + w} ${y + h - NOTE_FOLD} L ${x + w - NOTE_FOLD} ${y + h - NOTE_FOLD} Z`;
-	return [
-		`<path d="${body}" fill="${COLOR_NOTE_FILL}" stroke="${COLOR_NOTE_BORDER}" stroke-width="1"/>`,
-		`<path d="${fold}" fill="${COLOR_NOTE_FOLD}" stroke="${COLOR_NOTE_BORDER}" stroke-width="1"/>`,
-		renderLines(lines, x + w / 2, y + h / 2, ` font-size="${FONT_SIZE_LABEL}"`),
-	].join("");
-}
-
 // ─── Plaintext helpers ───────────────────────────────────────────────────────
+
+/** Display text as sequence source: line breaks are `<br/>`, and `#` and
+ * `;` go out as entity codes, since one would start a comment and the
+ * other end the statement. */
+function encodeLabel(text: string): string {
+	return text
+		.replace(/[#;]/g, (c) => (c === "#" ? "#35;" : "#59;"))
+		.replace(/\n/g, "<br/>");
+}
 
 /** `participant A@{ "type": "queue" } as Label`. */
 function declaration(p: Participant): string {
-	const alias = p.alias === undefined ? "" : ` as ${encodeLabel(p.alias)}`;
+	const alias = p.label === undefined ? "" : ` as ${encodeLabel(p.label)}`;
 	if (p.kind === "participant" || p.kind === "actor") {
-		return `${p.kind} ${p.actor}${alias}`;
+		return `${p.kind} ${p.id}${alias}`;
 	}
-	return `participant ${p.actor}@{ "type": "${p.kind}" }${alias}`;
+	return `participant ${p.id}@{ "type": "${p.kind}" }${alias}`;
 }
 
 /** The `links`, `properties`, and `details` of a participant. */
@@ -1344,22 +1324,22 @@ function menuLines(p: Participant, indent: string): string[] {
 	const out: string[] = [];
 	const json = (data: unknown) => encodeLabel(JSON.stringify(data));
 	if (p.links && Object.keys(p.links).length > 0) {
-		out.push(`${indent}links ${p.actor}: ${json(p.links)}`);
+		out.push(`${indent}links ${p.id}: ${json(p.links)}`);
 	}
 	if (p.properties && Object.keys(p.properties).length > 0) {
-		out.push(`${indent}properties ${p.actor}: ${json(p.properties)}`);
+		out.push(`${indent}properties ${p.id}: ${json(p.properties)}`);
 	}
 	if (p.details)
-		out.push(`${indent}details ${p.actor}: ${encodeLabel(p.details)}`);
+		out.push(`${indent}details ${p.id}: ${encodeLabel(p.details)}`);
 	return out;
 }
 
 /** `box Purple Label`. A label that begins with a colour name needs a
  * colour written before it, or the name would be read as the colour. */
 function boxHeader(box: ParticipantBox): string {
-	const label = box.label ? encodeLabel(oneLine(box.label)) : "";
+	const label = box.label ? encodeLabel(plainLabel(box.label)) : "";
 	const first = /^\w+/.exec(label)?.[0] ?? "";
-	const color = box.color ?? (isColorName(first) ? "transparent" : "");
+	const color = box.color ?? (isCssColor(first) ? "transparent" : "");
 	return ["box", color, label].filter(Boolean).join(" ");
 }
 

@@ -69,7 +69,7 @@ function activations(ast: SequenceDiagramAST): ActivationStatement[] {
 	);
 }
 
-const ids = (ast: SequenceDiagramAST) => ast.participants.map((p) => p.actor);
+const ids = (ast: SequenceDiagramAST) => ast.participants.map((p) => p.id);
 const kinds = (stmts: SequenceStatement[]) => stmts.map((s) => s.kind);
 
 // ─── Participants ─────────────────────────────────────────────────────────────
@@ -85,7 +85,7 @@ describe("participants", () => {
 	test("participant with alias", () => {
 		const ast = parse(d("participant C as Client"));
 		expect(ast.participants).toEqual([
-			{ actor: "C", alias: "Client", kind: "participant" },
+			{ id: "C", label: "Client", kind: "participant" },
 		]);
 	});
 
@@ -109,7 +109,7 @@ describe("participants", () => {
 		const ast = parse(
 			d("participant A as (legacy) A", "participant B as <<svc>> B"),
 		);
-		expect(ast.participants.map((p) => p.alias)).toEqual([
+		expect(ast.participants.map((p) => p.label)).toEqual([
 			"(legacy) A",
 			"<<svc>> B",
 		]);
@@ -170,8 +170,8 @@ describe("participants", () => {
 			),
 		);
 		expect(ast.participants).toEqual([
-			{ actor: "A", kind: "participant" },
-			{ actor: "B", kind: "actor" },
+			{ id: "A", kind: "participant" },
+			{ id: "B", kind: "actor" },
 		]);
 		expect(kinds(ast.statements)).toEqual([
 			"message",
@@ -195,7 +195,7 @@ describe("participants", () => {
 				const ast = parse(
 					d(`participant Alice@{ "type" : "${type}" }`, "Alice->>Bob: hi"),
 				);
-				expect(ast.participants[0]).toEqual({ actor: "Alice", kind: type });
+				expect(ast.participants[0]).toEqual({ id: "Alice", kind: type });
 				expect(messages(ast)).toHaveLength(1);
 			});
 		}
@@ -209,7 +209,7 @@ describe("participants", () => {
 					'participant kebab-case@{ "type"   :   "database"    }',
 				),
 			);
-			expect(ast.participants.map((p) => [p.actor, p.kind])).toEqual([
+			expect(ast.participants.map((p) => [p.id, p.kind])).toEqual([
 				["Carl", "database"],
 				["David", "database"],
 				["Eve", "database"],
@@ -226,9 +226,9 @@ describe("participants", () => {
 				),
 			);
 			expect(ast.participants).toEqual([
-				{ actor: "DB", kind: "database", alias: "User Database" },
-				{ actor: "U", kind: "actor" },
-				{ actor: "P", kind: "participant" },
+				{ id: "DB", kind: "database", label: "User Database" },
+				{ id: "U", kind: "actor" },
+				{ id: "P", kind: "participant" },
 			]);
 		});
 
@@ -237,18 +237,18 @@ describe("participants", () => {
 				d('participant API@{ "type": "boundary", "alias": "Public API" }'),
 			);
 			expect(ast.participants[0]).toEqual({
-				actor: "API",
+				id: "API",
 				kind: "boundary",
-				alias: "Public API",
+				label: "Public API",
 			});
 		});
 
 		test("an alias alone, without a type", () => {
 			const ast = parse(d('participant API@{ "alias": "Public API" }'));
 			expect(ast.participants[0]).toEqual({
-				actor: "API",
+				id: "API",
 				kind: "participant",
-				alias: "Public API",
+				label: "Public API",
 			});
 		});
 
@@ -258,7 +258,7 @@ describe("participants", () => {
 					'participant API@{ "type": "boundary", "alias": "Internal Name" } as External Name',
 				),
 			);
-			expect(ast.participants[0]?.alias).toBe("External Name");
+			expect(ast.participants[0]?.label).toBe("External Name");
 		});
 
 		test("the config may be written one entry per line", () => {
@@ -273,7 +273,7 @@ describe("participants", () => {
 			);
 			expect(ast.participants[0]).toMatchObject({
 				kind: "queue",
-				alias: "Jobs",
+				label: "Jobs",
 			});
 			expect(messages(ast)).toHaveLength(1);
 		});
@@ -300,8 +300,8 @@ describe("participants", () => {
 			d("Alice->>Bob: hi", "actor Alice", "actor Bob as Robert"),
 		);
 		expect(ast.participants).toEqual([
-			{ actor: "Alice", kind: "participant" },
-			{ actor: "Bob", kind: "actor", alias: "Robert" },
+			{ id: "Alice", kind: "participant" },
+			{ id: "Bob", kind: "actor", label: "Robert" },
 		]);
 	});
 
@@ -330,10 +330,10 @@ describe("create and destroy", () => {
 			),
 		);
 		expect(ast.participants).toEqual([
-			{ actor: "Alice", kind: "participant" },
-			{ actor: "Bob", kind: "participant" },
-			{ actor: "Carl", kind: "participant" },
-			{ actor: "D", kind: "actor", alias: "Donald" },
+			{ id: "Alice", kind: "participant" },
+			{ id: "Bob", kind: "participant" },
+			{ id: "Carl", kind: "participant" },
+			{ id: "D", kind: "actor", label: "Donald" },
 		]);
 		expect(kinds(ast.statements)).toEqual([
 			"message",
@@ -413,7 +413,7 @@ describe("boxes", () => {
 	test("colour name and label", () => {
 		const ast = box("box Purple Alice & John");
 		expect(ast.boxes).toEqual([
-			{ color: "Purple", label: "Alice & John", participants: ["A", "J"] },
+			{ color: "Purple", label: "Alice & John", actors: ["A", "J"] },
 		]);
 		expect(ids(ast)).toEqual(["A", "J", "B"]);
 		expect(kinds(ast.statements)).toEqual(["message", "message"]);
@@ -421,14 +421,14 @@ describe("boxes", () => {
 
 	test("label only: a first word that is not a colour is part of the label", () => {
 		expect(box("box Another Group").boxes).toEqual([
-			{ label: "Another Group", participants: ["A", "J"] },
+			{ label: "Another Group", actors: ["A", "J"] },
 		]);
 	});
 
 	test("colour functions, with and without a label", () => {
 		expect(box("box rgb(33,66,99)").boxes[0]).toEqual({
 			color: "rgb(33,66,99)",
-			participants: ["A", "J"],
+			actors: ["A", "J"],
 		});
 		expect(box("box rgba(33,66,99,0.5) Back end").boxes[0]).toMatchObject({
 			color: "rgba(33,66,99,0.5)",
@@ -446,12 +446,12 @@ describe("boxes", () => {
 		expect(box("box transparent Aqua").boxes[0]).toEqual({
 			color: "transparent",
 			label: "Aqua",
-			participants: ["A", "J"],
+			actors: ["A", "J"],
 		});
 	});
 
 	test("a box with neither colour nor label", () => {
-		expect(box("box").boxes).toEqual([{ participants: ["A", "J"] }]);
+		expect(box("box").boxes).toEqual([{ actors: ["A", "J"] }]);
 	});
 
 	test("participants in a box keep their kind and alias", () => {
@@ -459,9 +459,9 @@ describe("boxes", () => {
 			d("box Team", 'actor U@{ "type": "entity" } as User', "end"),
 		);
 		expect(ast.participants[0]).toEqual({
-			actor: "U",
+			id: "U",
 			kind: "entity",
-			alias: "User",
+			label: "User",
 		});
 	});
 
@@ -476,11 +476,11 @@ describe("boxes", () => {
 			),
 		);
 		expect(ast.participants[0]).toEqual({
-			actor: "A",
-			alias: "Alice",
+			id: "A",
+			label: "Alice",
 			kind: "participant",
 		});
-		expect(ast.boxes[0]?.participants).toEqual(["A", "B"]);
+		expect(ast.boxes[0]?.actors).toEqual(["A", "B"]);
 	});
 
 	test("a participant belongs to one box", () => {
@@ -1030,13 +1030,11 @@ describe("blocks", () => {
 		const alt = ast.statements[0];
 		expect(alt?.kind).toBe("alt");
 		if (alt?.kind !== "alt") return;
-		expect(alt.branches.map((b) => [b.condition, b.statements.length])).toEqual(
-			[
-				["a", 1],
-				["b", 1],
-				["", 1],
-			],
-		);
+		expect(alt.branches.map((b) => [b.label, b.statements.length])).toEqual([
+			["a", 1],
+			["b", 1],
+			["", 1],
+		]);
 		expect(kinds(ast.statements)).toEqual(["alt", "message"]);
 	});
 
@@ -1178,7 +1176,7 @@ describe("blocks", () => {
 		expect(ast.statements[0]).toMatchObject({ kind: "loop", label: "" });
 		expect(ast.statements[1]).toMatchObject({ label: "(retry up to 3)" });
 		expect(ast.statements[2]).toMatchObject({
-			branches: [{ condition: "!ok" }],
+			branches: [{ label: "!ok" }],
 		});
 	});
 
@@ -1255,7 +1253,7 @@ describe("actor menus", () => {
 		);
 		expect(ast.participants).toEqual([
 			{
-				actor: "Alice",
+				id: "Alice",
 				kind: "participant",
 				links: {
 					Dashboard: "https://dashboard.contoso.com/alice",
@@ -1263,7 +1261,7 @@ describe("actor menus", () => {
 				},
 			},
 			{
-				actor: "John",
+				id: "John",
 				kind: "participant",
 				links: { Wiki: "https://wiki.contoso.com/john" },
 			},
@@ -1291,7 +1289,7 @@ describe("actor menus", () => {
 			),
 		);
 		expect(ast.participants[0]).toEqual({
-			actor: "a",
+			id: "a",
 			kind: "participant",
 			properties: { class: "internal-service-actor", icon: "@clock" },
 			details: "service-card",
@@ -1353,14 +1351,6 @@ describe("metadata", () => {
 		);
 	});
 
-	test("a front matter title names the diagram", () => {
-		const ast = parse(
-			"---\ntitle: My Sequence\nconfig:\n  theme: default\n---\nsequenceDiagram\n  Alice->>Bob: Hello",
-		);
-		expect(ast.title).toBe("My Sequence");
-		expect(messages(ast)).toHaveLength(1);
-	});
-
 	test("comment lines and blank lines are skipped", () => {
 		const ast = parse(
 			"%% Payment flow\n\n    sequenceDiagram\n\n    %% A->>B: not a message\n    Client->>Payments: Charge card\n",
@@ -1405,8 +1395,8 @@ describe("metadata", () => {
 		expect(parse(d("A->>B: hi"))).toEqual({
 			type: "sequenceDiagram",
 			participants: [
-				{ actor: "A", kind: "participant" },
-				{ actor: "B", kind: "participant" },
+				{ id: "A", kind: "participant" },
+				{ id: "B", kind: "participant" },
 			],
 			boxes: [],
 			statements: [

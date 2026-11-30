@@ -41,11 +41,15 @@ export const PARTICIPANT_KINDS: readonly ParticipantKind[] = [
 	"queue",
 ];
 
+/** A participant as declared. Statements and boxes refer to one by its
+ * id, in a field named `actor` or `actors`, Mermaid's word for the
+ * reference. */
 export type Participant = {
-	actor: string; // identifier used in the diagram source
-	/** The label drawn, from `as …` or the config's `alias`. Line breaks
-	 * are `\n`. */
-	alias?: string;
+	/** The name the source uses for it. */
+	id: string;
+	/** The text drawn, from `as …` or the config's `alias`, when it is not
+	 * the id. Line breaks are `\n`. */
+	label?: string;
 	/** From the keyword (`participant` or `actor`), or from
 	 * `@{ "type": … }` when the declaration has one. */
 	kind: ParticipantKind;
@@ -62,8 +66,8 @@ export type ParticipantBox = {
 	/** A CSS colour as written (`Purple`, `rgb(33,66,99)`, `transparent`). */
 	color?: string;
 	label?: string;
-	/** Ids of the participants declared inside the box. */
-	participants: string[];
+	/** The participants declared inside the box. */
+	actors: string[];
 };
 
 export type SequenceStatement =
@@ -133,8 +137,10 @@ export type ArrowType = (typeof ARROW_TYPES)[number];
 
 export type NoteStatement = {
 	kind: "note";
+	/** Where the note sits, as written. */
 	position: "over" | "left of" | "right of";
-	actors: string[]; // one or two actor names
+	/** The participant it is beside, or the one or two it is over. */
+	actors: string[];
 	/** Note text as displayed: entity codes decoded, line breaks `\n`. */
 	text: string;
 	/** `wrap:` (true) or `nowrap:` (false) before the text. */
@@ -175,7 +181,8 @@ export type OptStatement = {
 
 export type AltStatement = {
 	kind: "alt";
-	branches: { condition: string; statements: SequenceStatement[] }[];
+	/** The `alt` branch, then each `else`. */
+	branches: { label: string; statements: SequenceStatement[] }[];
 };
 
 export type ParStatement = {

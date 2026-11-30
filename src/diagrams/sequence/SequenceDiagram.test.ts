@@ -41,7 +41,7 @@ describe("sequenceDiagram detect()", () => {
 describe("sequenceDiagram parse()", () => {
 	test("parses participants", () => {
 		const ast = assertOk<SequenceDiagramAST>(parse(BASIC_SEQUENCE));
-		expect(ast.participants.map((p) => p.actor)).toContain("Alice");
+		expect(ast.participants.map((p) => p.id)).toContain("Alice");
 	});
 
 	test("parses messages", () => {
@@ -77,9 +77,19 @@ describe("sequenceDiagram parse()", () => {
 	test("auto-registers implicit participants from messages", () => {
 		const src = `sequenceDiagram\n  X ->> Y: Go`;
 		const ast = assertOk<SequenceDiagramAST>(parse(src));
-		const actors = ast.participants.map((p) => p.actor);
+		const actors = ast.participants.map((p) => p.id);
 		expect(actors).toContain("X");
 		expect(actors).toContain("Y");
+	});
+
+	test("a front matter title names the diagram", () => {
+		const ast = assertOk<SequenceDiagramAST>(
+			parse(
+				"---\ntitle: My Sequence\nconfig:\n  theme: default\n---\nsequenceDiagram\n  Alice->>Bob: Hello",
+			),
+		);
+		expect(ast.title).toBe("My Sequence");
+		expect(ast.statements).toHaveLength(1);
 	});
 
 	test("returns ok:false for empty source", () => {

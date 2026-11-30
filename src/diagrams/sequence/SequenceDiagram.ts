@@ -1,8 +1,6 @@
 import { Diagram } from "../../Diagram.ts";
 import type { HighlightRange } from "../../highlight.ts";
-import { tokenHighlight } from "../../tokenHighlight.ts";
 import type { ParseResult } from "../../types.ts";
-import { sequenceHighlight } from "./sequenceHighlight.ts";
 import { SequenceParser } from "./SequenceParser.ts";
 import { SequenceRenderer } from "./SequenceRenderer.ts";
 import type { SequenceDiagramAST } from "./sequenceTypes.ts";
@@ -21,15 +19,15 @@ export class SequenceDiagram extends Diagram<SequenceDiagramAST> {
 		return new SequenceParser(source).parse();
 	}
 
+	highlight(source: string): HighlightRange[] {
+		return new SequenceParser(source).highlight();
+	}
+
 	render(ast: SequenceDiagramAST): string {
 		return new SequenceRenderer(ast).render();
 	}
 
 	toPlaintext(ast: SequenceDiagramAST): string {
 		return new SequenceRenderer(ast).toPlaintext();
-	}
-
-	highlight(source: string): HighlightRange[] {
-		return tokenHighlight(source, sequenceHighlight);
 	}
 }

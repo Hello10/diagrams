@@ -1,6 +1,7 @@
-import { DiagramParser } from "../../DiagramParser.ts";
-import type { ParseResult } from "../../types.ts";
-import { decodeLabel, isColorValue, oneLine } from "./sequenceText.ts";
+import type { HighlightKind } from "../../highlight.ts";
+import { SourceParser } from "../../SourceParser.ts";
+import { isCssColor } from "../../styling.ts";
+import { decodeText, plainLabel } from "../../text.ts";
 import {
 	ARROW_TYPES,
 	type ArrowType,
@@ -15,20 +16,14 @@ import {
 } from "./sequenceTypes.ts";
 
 /**
- * Parses Mermaid sequence diagram source (the 12.x grammar) straight from
- * the text.
+ * The one reader of Mermaid sequence diagram source (the 12.x grammar).
  *
- * The shared tokenizer cannot carry this grammar: participant ids hold
- * spaces and dashes, message text runs to the end of the line whatever it
- * holds, and the arrows are their own alphabet. So the parser scans the
- * source itself, statement by statement, the way Mermaid's lexer does, and
- * anything it does not recognise is an error rather than a guess.
+ * It scans the source statement by statement, the way Mermaid's lexer does:
+ * participant ids hold spaces and dashes, message text runs to the end of
+ * its statement whatever it holds, and the arrows are their own alphabet.
+ * What it reads goes into the AST and is marked for highlighting; anything
+ * it does not recognise is an error rather than a guess.
  */
-
-/** `#` and `;` inside an entity code (`#9829;`), swapped for these while
- * scanning so that neither reads as a comment or a statement end. */
-const ENTITY_HASH = "";
-const ENTITY_SEMI = "";
 
 /** Words Mermaid's lexer reads as keywords wherever a token starts, so none
  * of them can begin a participant id in a message or a note. */
@@ -47,6 +42,10 @@ const ACTOR =
 /** Mermaid's `NUM` token, which comes before `ACTOR`. */
 const NUMBER_THEN_SPACE = /(?:\d+(?:\.\d{1,2})?|\.\d{1,2})(?=[ \n])/y;
 
+/** Free text, to the end of its statement: a `;`, a `#` comment, or the end
+ * of the line. The `#` and `;` of an entity code (`#9829;`) are text. */
+const TEXT = /(?:#\w+;|[^#\n;])*/y;
+
 const ARROWS_LONGEST_FIRST = [...ARROW_TYPES].sort(
 	(a, b) => b.length - a.length,
 );
@@ -62,16 +61,12 @@ const BRANCH_OF: Partial<Record<Block, string>> = {
 	critical: "option",
 };
 
-type Declared = {
-	participant: Participant;
-	box?: ParticipantBox;
-};
+type Section = { label: string; statements: SequenceStatement[] };
 
-export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
-	private readonly src: string;
-	private at = 0;
+export class SequenceParser extends SourceParser<SequenceDiagramAST> {
 	private participants: Participant[] = [];
-	private declared = new Map<string, Declared>();
+	private byId = new Map<string, Participant>();
+	private boxOf = new Map<string, ParticipantBox>();
 	private boxes: ParticipantBox[] = [];
 	private title: string | undefined;
 	private accTitle: string | undefined;
@@ -84,34 +79,35 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 	private pendingCreate: { actor: string; at: number } | undefined;
 	/** A `destroy` waiting for the message that ends its participant. */
 	private pendingDestroy: { actor: string; at: number } | undefined;
-	/** Set by a syntax error: the rest of its line is unreadable. */
-	private lost = false;
 
-	/** The parser reads the source text itself, not a token stream. */
 	constructor(source: string) {
-		super([]);
-		this.src = this.prepare(source);
+		super(source);
+		// The base blanks directives out of `src`; what they say is read here.
+		for (const m of source.matchAll(/%%\{([\s\S]*?)\}%%/g)) {
+			this.readDirective(m[1] ?? "");
+		}
 	}
 
-	parse(): ParseResult<SequenceDiagramAST> {
-		this.readFrontMatter();
-		this.parseHeader();
+	protected read(): SequenceDiagramAST {
+		this.skipBlankAndComments();
+		if (!this.keyword(/sequenceDiagram(?![A-Za-z0-9_])/y)) {
+			this.fail("A sequence diagram starts with sequenceDiagram.", this.at);
+		}
 		const statements: SequenceStatement[] = [];
 		this.parseDocument(statements, null);
 		if (this.pendingCreate) {
-			this.report(
+			this.fail(
 				`create ${this.pendingCreate.actor} is not followed by a message to ${this.pendingCreate.actor}.`,
 				this.pendingCreate.at,
 			);
 		}
 		if (this.pendingDestroy) {
-			this.report(
+			this.fail(
 				`destroy ${this.pendingDestroy.actor} is not followed by a message to or from ${this.pendingDestroy.actor}.`,
 				this.pendingDestroy.at,
 			);
 		}
-
-		const ast: SequenceDiagramAST = {
+		return {
 			type: "sequenceDiagram",
 			title: this.title,
 			accTitle: this.accTitle,
@@ -122,24 +118,6 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 			wrap: this.wrap,
 			mirrorActors: this.mirrorActors,
 		};
-		return this.result(ast);
-	}
-
-	// ─── Source preparation ──────────────────────────────────────────────────
-
-	/** Read the directives, then blank them and the comment lines, keeping
-	 * every character's position. Entity codes are masked so that their `#`
-	 * and `;` do not read as a comment or a statement end. */
-	private prepare(source: string): string {
-		const blank = (text: string) => text.replace(/[^\n]/g, " ");
-		return source
-			.replace(/\r/g, " ")
-			.replace(/%%\{([\s\S]*?)\}%%/g, (whole, body: string) => {
-				this.readDirective(body);
-				return blank(whole);
-			})
-			.replace(/^[ \t]*%%.*$/gm, blank)
-			.replace(/#(\w+);/g, `${ENTITY_HASH}$1${ENTITY_SEMI}`);
 	}
 
 	/** `%%{wrap}%%` and the two `init` settings the renderer honours. The
@@ -166,27 +144,6 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 		if (config.wrap === true || sequence.wrap === true) this.wrap = true;
 	}
 
-	/** A `---` block before the header: its `title` names the diagram. The
-	 * public `parse()` strips it first; this is for direct use. */
-	private readFrontMatter(): void {
-		const m = /^\s*---[ \t]*\n([\s\S]*?)\n[ \t]*---[ \t]*(?=\n|$)/.exec(
-			this.src,
-		);
-		if (!m) return;
-		const title = /^[ \t]*title[ \t]*:[ \t]*(.*)$/m.exec(m[1] ?? "");
-		const text = title?.[1]?.trim();
-		if (text) {
-			this.title = /^(".*"|'.*')$/.test(text) ? text.slice(1, -1) : text;
-		}
-		this.at = m[0].length;
-	}
-
-	private parseHeader(): void {
-		this.skipBlank();
-		if (this.match(/sequenceDiagram(?![A-Za-z0-9_])/y)) return;
-		this.report("A sequence diagram starts with sequenceDiagram.", this.at);
-	}
-
 	// ─── Document ────────────────────────────────────────────────────────────
 
 	/** Statements up to the end of the source, or up to the word that ends
@@ -196,9 +153,10 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 		within: Block | null,
 	): string | null {
 		while (true) {
-			this.skipBlank();
+			this.skipBlankAndComments();
 			if (this.at >= this.src.length) return null;
 			const start = this.at;
+			const before = this.errors.length;
 			const word = this.peekKeyword();
 			// `end-user->>API: hi`: Mermaid reads the keyword first, so the
 			// id cannot be written this way. Say so, not "end without …".
@@ -208,32 +166,23 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 					`"${this.src.slice(start, start + word.length)}" is a keyword and cannot start a participant id: "${this.statementText(start)}".`,
 					start,
 				);
-				this.recover(start);
-				continue;
-			}
-			if (word === "end" || (word && BRANCH_WORDS.has(word))) {
+			} else if (word === "end" || (word && BRANCH_WORDS.has(word))) {
 				if (word === "end" && within) return word;
 				if (within && BRANCH_OF[within] === word) return word;
-				this.at += word.length;
+				this.keyword(KEYWORD);
 				this.fail(
 					word === "end"
 						? "end without an open block."
 						: `${word} outside ${blockOf(word)}.`,
 					start,
 				);
-				this.recover(start);
-				continue;
+			} else {
+				this.parseStatement(out, word);
 			}
-			this.parseStatement(out, word);
-			this.recover(start);
+			// A statement that could not be read takes the rest of its line
+			// with it, and the scan always moves forward.
+			if (this.errors.length > before || this.at === start) this.skipLine();
 		}
-	}
-
-	/** After a statement that began at `start`: drop the rest of the line
-	 * if the statement could not be read, and always move forward. */
-	private recover(start: number): void {
-		if (this.lost || this.at === start) this.skipLine();
-		this.lost = false;
 	}
 
 	private parseStatement(out: SequenceStatement[], word: string | null): void {
@@ -241,19 +190,20 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 		switch (word) {
 			case "participant":
 			case "actor":
-				this.at += word.length;
-				this.parseParticipant(word, false, start);
-				this.endStatement();
+				this.keyword(KEYWORD);
+				if (this.parseParticipant(word, false, start) !== undefined) {
+					this.endStatement();
+				}
 				return;
 			case "create": {
-				this.at += word.length;
+				this.keyword(KEYWORD);
 				this.skipSpaces();
 				const kind = this.peekKeyword();
 				if (kind !== "participant" && kind !== "actor") {
 					this.fail("Expected participant or actor after create.", this.at);
 					return;
 				}
-				this.at += kind.length;
+				this.keyword(KEYWORD);
 				const actor = this.parseParticipant(kind, true, start);
 				if (actor === undefined) return;
 				this.endStatement();
@@ -262,7 +212,7 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 				return;
 			}
 			case "destroy": {
-				this.at += word.length;
+				this.keyword(KEYWORD);
 				const actor = this.scanName("destroy");
 				if (actor === undefined) return;
 				this.endStatement();
@@ -271,7 +221,7 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 				return;
 			}
 			case "box":
-				this.at += word.length;
+				this.keyword(KEYWORD);
 				this.parseBox(start);
 				return;
 			case "loop":
@@ -282,20 +232,20 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 			case "par":
 			case "par_over":
 			case "critical":
-				this.at += word.length;
+				this.keyword(KEYWORD);
 				this.parseBlock(word, start, out);
 				return;
 			case "note":
-				this.at += word.length;
+				this.keyword(KEYWORD);
 				this.parseNote(out);
 				return;
 			case "activate":
 			case "deactivate":
-				this.at += word.length;
+				this.keyword(KEYWORD);
 				this.parseActivation(word === "activate", start, out);
 				return;
 			case "autonumber":
-				this.at += word.length;
+				this.keyword(KEYWORD);
 				this.parseAutonumber(start, out);
 				return;
 			case "sequencediagram":
@@ -308,26 +258,34 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 			default:
 		}
 
-		if (this.match(/title:?[ \t]+(?=[^#\n;])/iy)) {
-			this.title = oneLine(this.restOfText().text) || undefined;
+		if (this.keyword(/(title):?[ \t]+(?=[^#\n;])/iy)) {
+			this.title = plainLabel(this.text("label", false).text) || undefined;
 			return;
 		}
-		if (this.match(/accTitle[ \t]*:[ \t]*/iy)) {
-			this.accTitle = this.restOfLine() || undefined;
+		if (this.keyword(/(accTitle)[ \t]*:[ \t]*/iy)) {
+			this.accTitle = this.labelToEndOfLine() || undefined;
 			return;
 		}
-		if (this.match(/accDescr[ \t]*:[ \t]*/iy)) {
-			this.accDescr = this.restOfLine() || undefined;
+		if (this.keyword(/(accDescr)[ \t]*:[ \t]*/iy)) {
+			this.accDescr = this.labelToEndOfLine() || undefined;
 			return;
 		}
-		if (this.match(/accDescr[ \t]*\{/iy)) {
+		if (this.keyword(/(accDescr)[ \t]*\{/iy)) {
 			const close = this.src.indexOf("}", this.at);
 			if (close === -1) {
 				this.fail("accDescr { has no closing }.", start);
 				return;
 			}
+			// Each line is text; the indentation around it is not.
+			for (let from = this.at; from < close;) {
+				const nl = this.src.indexOf("\n", from);
+				const to = nl === -1 || nl > close ? close : nl;
+				this.markTrimmed(from, "label", to);
+				from = to + 1;
+			}
 			this.accDescr =
-				unmask(this.src.slice(this.at, close))
+				this.src
+					.slice(this.at, close)
 					.split("\n")
 					.map((line) => line.trim())
 					.filter(Boolean)
@@ -335,7 +293,7 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 			this.at = close + 1;
 			return;
 		}
-		const menu = this.match(
+		const menu = this.keyword(
 			/(links|link|properties|details)(?=[ \t]+[^/\\+()<>:\n,;\s-])/iy,
 		);
 		if (menu?.[1]) {
@@ -347,7 +305,7 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 
 	// ─── Participants ────────────────────────────────────────────────────────
 
-	/** `participant` or `actor`, then an id, an optional `@{ … }`, and an
+	/** After `participant` or `actor`: an id, an optional `@{ … }`, and an
 	 * optional `as` label. Returns the id. */
 	private parseParticipant(
 		keyword: "participant" | "actor",
@@ -356,46 +314,49 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 		box?: ParticipantBox,
 	): string | undefined {
 		this.skipSpaces();
-		let actor: string;
+		const nameAt = this.at;
+		let id: string;
 		let config: { type?: ParticipantKind; alias?: string } | undefined;
-		let alias: string | undefined;
+		let label: string | undefined;
 
 		const withConfig = this.match(/([^<>:\n,;@\s]+)[ \t]*@\{/y);
 		const withAlias = withConfig
 			? null
 			: this.match(/([^<>:\n,;@\s]+)(?=[ \t]+as(?:[ \t]|\n|$))/iy);
 		if (withConfig?.[1]) {
-			actor = withConfig[1];
+			id = withConfig[1];
+			this.mark(nameAt, nameAt + id.length, "type");
 			config = this.parseConfig(this.at - 2);
 			if (!config) return undefined;
 		} else if (withAlias?.[1]) {
-			actor = withAlias[1];
+			id = withAlias[1];
+			this.mark(nameAt, this.at, "type");
 		} else {
 			const name = this.scanName(keyword);
 			if (name === undefined) return undefined;
-			actor = name;
+			id = name;
 		}
 
-		if (this.match(/[ \t]+as(?=[ \t]|\n|$)/iy)) {
-			const label = this.restOfText().text;
-			if (!label) {
+		if (this.keyword(/[ \t]+(as)(?=[ \t]|\n|$)/iy)) {
+			const alias = this.text().text;
+			if (!alias) {
 				this.fail("Expected a label after as.", this.at);
 				return undefined;
 			}
-			alias = label;
+			label = alias;
 		}
 
-		this.addParticipant(
-			actor,
+		this.declare(
+			id,
 			{
 				kind: config?.type ?? keyword,
-				alias: alias ?? config?.alias,
+				label: label ?? config?.alias,
 				created,
 			},
 			start,
 			box,
 		);
-		return actor;
+		return id;
 	}
 
 	/** The rest of a statement as one id: after `participant`, `actor`,
@@ -403,8 +364,7 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 	private scanName(after: string): string | undefined {
 		this.skipSpaces();
 		const start = this.at;
-		const m = this.match(/[^\n;#]*/y);
-		const name = m ? m[0].trim() : "";
+		const name = (this.match(TEXT)?.[0] ?? "").trim();
 		if (!name) {
 			this.fail(`Expected a participant after ${after}.`, start);
 			return undefined;
@@ -412,12 +372,13 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 		const bad = /[<>:,@]/.exec(name);
 		if (bad) {
 			this.fail(
-				`A participant id cannot contain "${bad[0]}": "${unmask(name)}". Give it a label with as.`,
+				`A participant id cannot contain "${bad[0]}": "${name}". Give it a label with as.`,
 				start,
 			);
 			return undefined;
 		}
-		return unmask(name);
+		this.markTrimmed(start, "type");
+		return name;
 	}
 
 	/** The body of `@{ … }`, from just past the `{`: `"type"` and `"alias"`,
@@ -430,7 +391,8 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 			this.fail("@{ has no closing }.", start);
 			return undefined;
 		}
-		const body = unmask(this.src.slice(this.at, close));
+		const bodyAt = this.at;
+		const body = this.src.slice(bodyAt, close);
 		this.at = close + 1;
 
 		const config: { type?: ParticipantKind; alias?: string } = {};
@@ -439,20 +401,35 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 			this.fail(`@{ … } has an unclosed quote: "${body.trim()}".`, start);
 			return undefined;
 		}
-		for (const entry of entries) {
-			const m =
-				/^\s*(?:"([^"]*)"|'([^']*)'|([\w-]+))\s*:\s*(?:"([^"]*)"|'([^']*)'|([^"'\s][^"']*?))\s*$/.exec(
-					entry,
-				);
+		const QUOTED = `"[^"]*"|'[^']*'`;
+		const entry = new RegExp(
+			`^(\\s*)(${QUOTED}|[\\w-]+)(\\s*:\\s*)(${QUOTED}|[^"'\\s][^"']*?)\\s*$`,
+		);
+		for (const { text, offset } of entries) {
+			const m = entry.exec(text);
 			if (!m) {
 				this.fail(
-					`@{ … } entry "${entry.trim()}" is not a "key": "value" pair.`,
+					`@{ … } entry "${text.trim()}" is not a "key": "value" pair.`,
 					start,
 				);
 				return undefined;
 			}
-			const key = m[1] ?? m[2] ?? m[3] ?? "";
-			const value = m[4] ?? m[5] ?? m[6] ?? "";
+			const [, lead = "", rawKey = "", colon = "", rawValue = ""] = m;
+			const keyAt = bodyAt + offset + lead.length;
+			const valueAt = keyAt + rawKey.length + colon.length;
+			const quoted = (raw: string) => /^["']/.test(raw);
+			this.mark(
+				keyAt,
+				keyAt + rawKey.length,
+				quoted(rawKey) ? "string" : "property",
+			);
+			this.mark(
+				valueAt,
+				valueAt + rawValue.length,
+				quoted(rawValue) ? "string" : "data",
+			);
+			const key = quoted(rawKey) ? rawKey.slice(1, -1) : rawKey;
+			const value = quoted(rawValue) ? rawValue.slice(1, -1) : rawValue;
 			if (key === "type") {
 				if (!PARTICIPANT_KINDS.includes(value as ParticipantKind)) {
 					this.fail(
@@ -463,7 +440,7 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 				}
 				config.type = value as ParticipantKind;
 			} else if (key === "alias") {
-				config.alias = decodeLabel(value);
+				config.alias = decode(value);
 			}
 		}
 		return config;
@@ -472,54 +449,57 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 	/** Add a participant, or apply a later declaration to one already
 	 * there. As in Mermaid, a later declaration that gives no label leaves
 	 * the participant as it was. */
-	private addParticipant(
-		actor: string,
-		given: { kind: ParticipantKind; alias?: string; created: boolean },
+	private declare(
+		id: string,
+		given: { kind: ParticipantKind; label?: string; created: boolean },
 		at: number,
 		box?: ParticipantBox,
 	): void {
-		const existing = this.declared.get(actor);
+		const existing = this.byId.get(id);
 		if (existing) {
 			if (given.created) {
-				this.report(
-					`${actor} already exists: a created participant needs an id of its own.`,
+				this.fail(
+					`${id} already exists: a created participant needs an id of its own.`,
 					at,
 				);
 				return;
 			}
 			if (box) {
-				if (existing.box && existing.box !== box) {
-					this.report(
-						`${actor} is already in another box: a participant belongs to one box.`,
+				const current = this.boxOf.get(id);
+				if (current && current !== box) {
+					this.fail(
+						`${id} is already in another box: a participant belongs to one box.`,
 						at,
 					);
 					return;
 				}
-				if (!existing.box) {
-					existing.box = box;
-					box.participants.push(actor);
+				if (!current) {
+					this.boxOf.set(id, box);
+					box.actors.push(id);
 				}
 			}
-			if (given.alias === undefined) return;
-			const p = existing.participant;
-			p.kind = given.kind;
-			p.alias = given.alias;
+			if (given.label === undefined) return;
+			existing.kind = given.kind;
+			existing.label = given.label;
 			return;
 		}
-		const participant: Participant = { actor, kind: given.kind };
-		if (given.alias !== undefined) participant.alias = given.alias;
+		const participant: Participant = { id, kind: given.kind };
+		if (given.label !== undefined) participant.label = given.label;
 		this.participants.push(participant);
-		this.declared.set(actor, { participant, box });
-		if (box) box.participants.push(actor);
+		this.byId.set(id, participant);
+		if (box) {
+			this.boxOf.set(id, box);
+			box.actors.push(id);
+		}
 	}
 
 	/** A participant named by a message or a note, declared if new. */
-	private ensure(actor: string): Participant {
-		const existing = this.declared.get(actor);
-		if (existing) return existing.participant;
-		const participant: Participant = { actor, kind: "participant" };
+	private ensure(id: string): Participant {
+		const existing = this.byId.get(id);
+		if (existing) return existing;
+		const participant: Participant = { id, kind: "participant" };
 		this.participants.push(participant);
-		this.declared.set(actor, { participant });
+		this.byId.set(id, participant);
 		return participant;
 	}
 
@@ -527,41 +507,53 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 
 	/** `box [colour] [label]`, participant declarations, `end`. */
 	private parseBox(start: number): void {
-		const header = oneLine(this.restOfText().text);
-		const box: ParticipantBox = { participants: [] };
-		const m = /^((?:rgba?|hsla?)\s*\([^)]*\)|\w+)?\s*(.*)$/.exec(header) ?? [];
+		this.skipSpaces();
+		const headerAt = this.at;
+		const header = (this.match(TEXT)?.[0] ?? "").trim();
+		this.skipComment();
+		const box: ParticipantBox = { actors: [] };
+		const m =
+			/^((?:rgba?|hsla?)\s*\([^)]*\)|\w+)?(\s*)(.*)$/.exec(header) ?? [];
 		const first = m[1] ?? "";
-		if (first && isColorValue(first)) {
+		if (first && isCssColor(first)) {
 			box.color = first;
-			if (m[2]) box.label = m[2];
+			this.mark(headerAt, headerAt + first.length, "data");
+			const labelAt = headerAt + first.length + (m[2] ?? "").length;
+			this.mark(labelAt, headerAt + header.length, "label");
+			if (m[3]) box.label = plainLabel(decode(m[3]));
 		} else if (header) {
-			box.label = header;
+			this.mark(headerAt, headerAt + header.length, "label");
+			box.label = plainLabel(decode(header));
 		}
 		this.boxes.push(box);
 
 		while (true) {
-			this.skipBlank();
+			this.skipBlankAndComments();
 			if (this.at >= this.src.length) {
 				this.fail("box has no end.", start);
 				return;
 			}
 			const lineStart = this.at;
+			const before = this.errors.length;
 			const word = this.peekKeyword();
 			if (word === "end") {
-				this.at += word.length;
+				this.keyword(KEYWORD);
 				return;
 			}
 			if (word === "participant" || word === "actor") {
-				this.at += word.length;
-				this.parseParticipant(word, false, lineStart, box);
-				this.endStatement();
+				this.keyword(KEYWORD);
+				if (this.parseParticipant(word, false, lineStart, box) !== undefined) {
+					this.endStatement();
+				}
 			} else {
 				this.fail(
 					`A box holds participant and actor declarations only, found ${this.describeHere()}.`,
 					lineStart,
 				);
 			}
-			this.recover(lineStart);
+			if (this.errors.length > before || this.at === lineStart) {
+				this.skipLine();
+			}
 		}
 	}
 
@@ -574,68 +566,41 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 		out: SequenceStatement[],
 	): void {
 		const kind: Block = word === "par_over" ? "par" : (word as Block);
-		const sections: { label: string; statements: SequenceStatement[] }[] = [];
-		let label = this.restOfText().text;
+		const sections: Section[] = [];
+		const label = () =>
+			plainLabel(this.text(kind === "rect" ? "data" : "label").text);
+		let next = label();
 		while (true) {
 			const statements: SequenceStatement[] = [];
-			sections.push({ label, statements });
+			sections.push({ label: next, statements });
 			const stop = this.parseDocument(statements, kind);
 			if (stop === null) {
 				this.fail(`${word} has no end.`, start);
 				break;
 			}
-			this.at += stop.length;
+			this.keyword(KEYWORD);
 			if (stop === "end") break;
-			label = this.restOfText().text;
+			next = label();
 		}
 
-		const first = sections[0] ?? { label: "", statements: [] };
+		const [first = { label: "", statements: [] }, ...rest] = sections;
 		switch (kind) {
 			case "loop":
 			case "opt":
 			case "break":
-				out.push({
-					kind,
-					label: oneLine(first.label),
-					statements: first.statements,
-				});
+				out.push({ kind, ...first });
 				return;
 			case "rect":
-				out.push({
-					kind,
-					color: oneLine(first.label),
-					statements: first.statements,
-				});
+				out.push({ kind, color: first.label, statements: first.statements });
 				return;
 			case "alt":
-				out.push({
-					kind,
-					branches: sections.map((s) => ({
-						condition: oneLine(s.label),
-						statements: s.statements,
-					})),
-				});
+				out.push({ kind, branches: sections });
 				return;
 			case "par":
-				out.push({
-					kind,
-					overlap: word === "par_over",
-					branches: sections.map((s) => ({
-						label: oneLine(s.label),
-						statements: s.statements,
-					})),
-				});
+				out.push({ kind, overlap: word === "par_over", branches: sections });
 				return;
 			case "critical":
-				out.push({
-					kind,
-					label: oneLine(first.label),
-					statements: first.statements,
-					options: sections.slice(1).map((s) => ({
-						label: oneLine(s.label),
-						statements: s.statements,
-					})),
-				});
+				out.push({ kind, ...first, options: rest });
 				return;
 		}
 	}
@@ -644,7 +609,7 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 
 	private parseNote(out: SequenceStatement[]): void {
 		this.skipSpaces();
-		const where = this.match(/(left of|right of|over)(?![A-Za-z0-9_])/iy);
+		const where = this.keyword(/(left of|right of|over)(?![A-Za-z0-9_])/iy);
 		if (!where?.[1]) {
 			this.fail(
 				`Expected left of, right of, or over after note, found ${this.describeHere()}.`,
@@ -686,7 +651,7 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 			);
 			return;
 		}
-		const { text, wrap } = this.restOfText();
+		const { text, wrap } = this.text();
 		for (const actor of actors) this.ensure(actor);
 		out.push({
 			kind: "note",
@@ -721,7 +686,7 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 	): void {
 		const open = this.active.get(actor) ?? 0;
 		if (!active && open < 1) {
-			this.report(`${actor} is not active: nothing to deactivate.`, at);
+			this.fail(`${actor} is not active: nothing to deactivate.`, at);
 			return;
 		}
 		this.active.set(actor, open + (active ? 1 : -1));
@@ -737,19 +702,26 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 		};
 		this.skipSpaces();
 		const number = /(\d+(?:\.\d{1,2})?|\.\d{1,2})(?=[ \t]|\n|;|$)/y;
-		if (this.match(/off(?![A-Za-z0-9_])/iy)) {
+		if (this.keyword(/off(?![A-Za-z0-9_])/iy)) {
 			statement.visible = false;
 		} else {
+			const firstAt = this.at;
 			const first = this.match(number);
 			if (first?.[1]) {
+				this.mark(firstAt, this.at, "data");
 				statement.start = Number(first[1]);
 				statement.step = 1;
 				this.skipSpaces();
+				const secondAt = this.at;
 				const second = this.match(number);
-				if (second?.[1]) statement.step = Number(second[1]);
+				if (second?.[1]) {
+					this.mark(secondAt, this.at, "data");
+					statement.step = Number(second[1]);
+				}
 			}
 		}
 		this.skipSpaces();
+		this.skipComment();
 		if (!this.atStatementEnd()) {
 			this.fail(
 				`autonumber takes off, or a start and a step with at most two decimals, found ${this.describeHere()}.`,
@@ -774,16 +746,16 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 			);
 			return;
 		}
-		const raw = this.restOfText().raw;
+		const raw = this.text("label", false).raw;
 		const participant = this.ensure(actor);
 		if (word === "details") {
-			if (raw) participant.details = decodeLabel(raw);
+			if (raw) participant.details = decode(raw);
 			return;
 		}
 		if (word === "link") {
 			const sep = raw.indexOf("@");
-			const label = sep === -1 ? "" : decodeLabel(raw.slice(0, sep).trim());
-			const url = sep === -1 ? "" : decodeLabel(raw.slice(sep + 1).trim());
+			const label = sep === -1 ? "" : decode(raw.slice(0, sep).trim());
+			const url = sep === -1 ? "" : decode(raw.slice(sep + 1).trim());
 			if (!label || !url) {
 				this.fail("link needs a label and a URL: link A: Label @ URL.", start);
 				return;
@@ -825,8 +797,10 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 	private parseMessage(out: SequenceStatement[]): void {
 		const start = this.at;
 		if (this.numberHere()) return;
-		const from = unmask(this.match(ACTOR)?.[0].trim() ?? "");
+		const from = (this.match(ACTOR)?.[0] ?? "").trim();
+		const fromEnd = this.at;
 		this.skipSpaces();
+		const operatorAt = this.at;
 		const centralFrom = from !== "" && this.match(/\(\)/y) !== null;
 		this.skipSpaces();
 		const arrow = from === "" ? undefined : this.scanArrow();
@@ -837,9 +811,11 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 			);
 			return;
 		}
+		this.markTrimmed(start, "type", fromEnd);
 		this.skipSpaces();
 		const suffixAt = this.at;
 		const suffix = this.match(/\+|-|\(\)/y)?.[0];
+		this.markTrimmed(operatorAt, "operator");
 		if (centralFrom && (suffix === "+" || suffix === "-")) {
 			this.fail(
 				`${suffix} cannot follow the arrow of a message that leaves a () connection.`,
@@ -857,11 +833,11 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 			);
 			return;
 		}
-		const { text, wrap } = this.restOfText();
+		const { text, wrap } = this.text();
 
 		if (this.pendingCreate) {
 			if (to !== this.pendingCreate.actor) {
-				this.report(
+				this.fail(
 					`create ${this.pendingCreate.actor} must be followed by a message to ${this.pendingCreate.actor}.`,
 					this.pendingCreate.at,
 				);
@@ -872,7 +848,7 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 				to !== this.pendingDestroy.actor &&
 				from !== this.pendingDestroy.actor
 			) {
-				this.report(
+				this.fail(
 					`destroy ${this.pendingDestroy.actor} must be followed by a message to or from ${this.pendingDestroy.actor}.`,
 					this.pendingDestroy.at,
 				);
@@ -915,13 +891,13 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 			return undefined;
 		}
 		if (this.numberHere()) return undefined;
-		const m = this.match(ACTOR);
-		const name = m ? m[0].trim() : "";
+		const name = (this.match(ACTOR)?.[0] ?? "").trim();
 		if (!name) {
 			this.fail(`Expected a participant, found ${this.describeHere()}.`, start);
 			return undefined;
 		}
-		return unmask(name);
+		this.markTrimmed(start, "type");
+		return name;
 	}
 
 	/** Mermaid reads digits followed by a space as a number, not as an id:
@@ -929,7 +905,7 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 	private numberHere(): boolean {
 		NUMBER_THEN_SPACE.lastIndex = this.at;
 		const m = NUMBER_THEN_SPACE.exec(this.src);
-		if (!m) return false;
+		if (!m || m.index !== this.at) return false;
 		this.fail(
 			`A participant id that is a number cannot be followed by a space: "${m[0]} ". Write it against what follows, as in 1->>2: text.`,
 			this.at,
@@ -953,131 +929,94 @@ export class SequenceParser extends DiagramParser<SequenceDiagramAST> {
 
 	// ─── Scanning ────────────────────────────────────────────────────────────
 
-	/** Match `re` (sticky) at the current position and move past it. */
-	private match(re: RegExp): RegExpExecArray | null {
-		re.lastIndex = this.at;
-		const m = re.exec(this.src);
-		if (m) this.at += m[0].length;
-		return m;
-	}
-
-	/** The keyword at the current position, lower-cased, without moving. */
+	/** The keyword at the position, lower-cased, without moving past it.
+	 * `this.keyword(KEYWORD)` then reads and marks it. */
 	private peekKeyword(): string | null {
 		KEYWORD.lastIndex = this.at;
 		const m = KEYWORD.exec(this.src);
-		return m?.[1] ? m[1].toLowerCase() : null;
+		return m?.[1] && m.index === this.at ? m[1].toLowerCase() : null;
 	}
 
-	private skipSpaces(): void {
-		while (this.src[this.at] === " " || this.src[this.at] === "\t") {
-			this.at += 1;
+	/** A `#` here starts a comment that runs to the end of the line, as
+	 * does a `%%` after a statement. */
+	private skipComment(): void {
+		if (this.src[this.at] !== "#" && !this.src.startsWith("%%", this.at)) {
+			return;
+		}
+		const from = this.at;
+		this.skipLine();
+		this.markTrimmed(from, "comment");
+	}
+
+	private skipBlankAndComments(): void {
+		while (true) {
+			const before = this.at;
+			this.skipBlank();
+			this.skipComment();
+			if (this.at === before) return;
 		}
 	}
 
-	/** Skip whitespace, `;` separators, and comments: `#` or `%%` to the
-	 * end of the line. */
-	private skipBlank(): void {
-		while (this.at < this.src.length) {
-			const c = this.src[this.at];
-			if (c === " " || c === "\t" || c === "\n" || c === ";") {
-				this.at += 1;
-			} else if (c === "#" || this.src.startsWith("%%", this.at)) {
-				this.skipLine();
-			} else {
-				return;
-			}
+	/** Free text up to the end of the statement, marked as `kind`. With
+	 * `settings`, a `wrap:` or `nowrap:` in front is a setting, not text.
+	 * `raw` is the text as written; `text` is it decoded, line by line. */
+	private text(
+		kind: HighlightKind = "label",
+		settings = true,
+	): { text: string; raw: string; wrap?: boolean } {
+		this.skipSpaces();
+		let from = this.at;
+		let raw = (this.match(TEXT)?.[0] ?? "").trim();
+		const end = this.at;
+		this.skipComment();
+		const prefix = settings ? /^:?(no)?wrap:/.exec(raw) : null;
+		if (prefix) {
+			this.mark(from, from + prefix[0].length, "keyword");
+			from += prefix[0].length;
+			raw = raw.slice(prefix[0].length).trim();
 		}
-	}
-
-	private lineEnd(): number {
-		const end = this.src.indexOf("\n", this.at);
-		return end === -1 ? this.src.length : end;
-	}
-
-	private skipLine(): void {
-		this.at = this.lineEnd();
-	}
-
-	/** The rest of the line, whatever it holds: for `accTitle` and
-	 * `accDescr`. */
-	private restOfLine(): string {
-		const end = this.lineEnd();
-		const text = unmask(this.src.slice(this.at, end)).trim();
-		this.at = end;
-		return text;
-	}
-
-	/** Free text up to the end of the statement: a `;`, a `#` comment, or
-	 * the end of the line. A `wrap:` or `nowrap:` in front is a setting, not
-	 * text. `raw` is the text as written; `text` is it decoded. */
-	private restOfText(): { text: string; raw: string; wrap?: boolean } {
-		const m = this.match(/[^#\n;]*/y);
-		let raw = unmask(m ? m[0] : "").trim();
-		if (this.src[this.at] === "#") this.skipLine();
-		const prefix = /^:?(no)?wrap:/.exec(raw);
-		if (prefix) raw = raw.slice(prefix[0].length).trim();
-		const text = decodeLabel(raw)
+		this.markTrimmed(from, kind, end);
+		const text = decode(raw)
 			.split("\n")
 			.map((line) => line.trim())
 			.join("\n");
 		return prefix ? { text, raw, wrap: !prefix[1] } : { text, raw };
 	}
 
-	private atStatementEnd(): boolean {
-		const c = this.src[this.at];
-		return (
-			c === undefined ||
-			c === "\n" ||
-			c === ";" ||
-			c === "#" ||
-			this.src.startsWith("%%", this.at)
-		);
+	/** The rest of the line as label text, whatever it holds: for
+	 * `accTitle` and `accDescr`. */
+	private labelToEndOfLine(): string {
+		const from = this.at;
+		const text = this.restOfLine().trim();
+		this.markTrimmed(from, "label");
+		return text;
 	}
 
 	/** After a statement that does not take the rest of its line. */
 	private endStatement(): void {
-		if (this.lost) return;
 		this.skipSpaces();
+		this.skipComment();
 		if (this.atStatementEnd()) return;
 		this.fail(`Unexpected ${this.describeHere()}.`, this.at);
 	}
 
 	private statementText(start: number): string {
-		const end = this.lineEnd();
-		const text = unmask(this.src.slice(start, end)).trim();
+		const text = this.src.slice(start, this.lineEnd()).trim();
 		return text.length > 40 ? `${text.slice(0, 40)}…` : text;
 	}
+}
 
-	private describeHere(): string {
-		const word = /^\S{1,20}/.exec(
-			unmask(this.src.slice(this.at, this.lineEnd())),
-		);
-		return word ? `"${word[0]}"` : "end of line";
-	}
-
-	/** A syntax error: what follows on the line cannot be read. */
-	private fail(message: string, offset: number): void {
-		this.report(message, offset);
-		this.lost = true;
-	}
-
-	/** An error in a statement that was read to its end. */
-	private report(message: string, offset: number): void {
-		const before = this.src.slice(0, Math.max(0, offset));
-		const line = before.split("\n").length;
-		const col = offset - before.lastIndexOf("\n");
-		this.errors.push({ message, line, col, severity: "error" });
-	}
+/** Sequence text as it displays: entity codes decoded, and a line break
+ * for each `<br>`. Unlike a flowchart label it does not break at a
+ * backslash-n, which Mermaid draws here as the two characters it is. */
+function decode(raw: string): string {
+	const KEEP = "\uE000";
+	return decodeText(raw.replace(/\\n/g, `\\${KEEP}n`)).replaceAll(KEEP, "");
 }
 
 /** The block a branch word belongs to, for error messages. */
 function blockOf(word: string): string {
 	return word === "else" ? "alt" : word === "and" ? "par" : "critical";
-}
-
-/** Put the `#` and `;` of entity codes back. */
-function unmask(text: string): string {
-	return text.replaceAll(ENTITY_HASH, "#").replaceAll(ENTITY_SEMI, ";");
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -1088,34 +1027,37 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function decoded(data: Record<string, unknown>): Record<string, unknown> {
 	const out: Record<string, unknown> = {};
 	for (const [key, value] of Object.entries(data)) {
-		out[decodeLabel(key)] =
-			typeof value === "string" ? decodeLabel(value) : value;
+		out[decode(key)] = typeof value === "string" ? decode(value) : value;
 	}
 	return out;
 }
 
-/** The entries of an `@{ … }` body: split at commas and line ends outside
- * quotes. Undefined when a quote is left open. */
-function splitEntries(body: string): string[] | undefined {
-	const entries: string[] = [];
+/** The entries of an `@{ … }` body, each with where it starts in the body:
+ * split at commas and line ends outside quotes. Undefined when a quote is
+ * left open. */
+function splitEntries(
+	body: string,
+): { text: string; offset: number }[] | undefined {
+	const entries: { text: string; offset: number }[] = [];
 	let current = "";
+	let offset = 0;
 	let quote: string | undefined;
-	for (const c of body) {
+	for (let i = 0; i < body.length; i++) {
+		const c = body[i] as string;
 		if (quote) {
 			if (c === quote) quote = undefined;
 			else if (c === "\n") return undefined;
 			current += c;
-		} else if (c === '"' || c === "'") {
-			quote = c;
-			current += c;
 		} else if (c === "," || c === "\n") {
-			entries.push(current);
+			entries.push({ text: current, offset });
 			current = "";
+			offset = i + 1;
 		} else {
+			if (c === '"' || c === "'") quote = c;
 			current += c;
 		}
 	}
 	if (quote) return undefined;
-	entries.push(current);
-	return entries.filter((entry) => entry.trim() !== "");
+	entries.push({ text: current, offset });
+	return entries.filter((entry) => entry.text.trim() !== "");
 }

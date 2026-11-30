@@ -190,3 +190,27 @@ function markdownRuns(line: string): TextRun[] {
 	}
 	return runs;
 }
+
+/** `text` broken at spaces so that no line is wider than `maxWidth`. Lines
+ * already broken stay broken; a word wider than the limit keeps its line. */
+export function wrapLabel(
+	text: string,
+	maxWidth: number,
+	fontSize: number = FONT_SIZE_BODY,
+): string {
+	const out: string[] = [];
+	for (const line of text.split("\n")) {
+		let current = "";
+		for (const word of line.split(/\s+/).filter(Boolean)) {
+			const next = current ? `${current} ${word}` : word;
+			if (current && estimateTextWidth(next, fontSize) > maxWidth) {
+				out.push(current);
+				current = word;
+			} else {
+				current = next;
+			}
+		}
+		out.push(current);
+	}
+	return out.join("\n");
+}
