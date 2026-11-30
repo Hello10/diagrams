@@ -1,6 +1,7 @@
 import { Diagram } from "../../Diagram.ts";
 import type { HighlightRange } from "../../highlight.ts";
-import type { ParseResult, Token } from "../../types.ts";
+import { tokenHighlight } from "../../tokenHighlight.ts";
+import type { ParseResult } from "../../types.ts";
 import { sequenceHighlight } from "./sequenceHighlight.ts";
 import { SequenceParser } from "./SequenceParser.ts";
 import { SequenceRenderer } from "./SequenceRenderer.ts";
@@ -16,9 +17,7 @@ export class SequenceDiagram extends Diagram<SequenceDiagramAST> {
 		return /^\s*sequenceDiagram(?![A-Za-z0-9_])/.test(firstLine);
 	}
 
-	/** The parser scans the source text; the shared token stream cannot
-	 * carry this grammar. */
-	parse(_tokens: Token[], source = ""): ParseResult<SequenceDiagramAST> {
+	parse(source: string): ParseResult<SequenceDiagramAST> {
 		return new SequenceParser(source).parse();
 	}
 
@@ -30,7 +29,7 @@ export class SequenceDiagram extends Diagram<SequenceDiagramAST> {
 		return new SequenceRenderer(ast).toPlaintext();
 	}
 
-	override highlight(tokens: Token[], lines: string[]): HighlightRange[] {
-		return sequenceHighlight(tokens, lines);
+	highlight(source: string): HighlightRange[] {
+		return tokenHighlight(source, sequenceHighlight);
 	}
 }

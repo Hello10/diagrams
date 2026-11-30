@@ -30,7 +30,7 @@ import {
 	linesWidth,
 	renderLines,
 	type TextLine,
-} from "../flowchart/flowchartText.ts";
+} from "../../text.ts";
 import {
 	encodeLabel,
 	isColorName,

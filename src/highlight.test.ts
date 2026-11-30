@@ -320,15 +320,11 @@ describe("highlight", () => {
 		expect(highlight("")).toEqual([]);
 	});
 
-	test("a source of no known type gets the lexical layer", () => {
-		expect(spans('whatever "text" --> %% no\n%% note')).toEqual([
-			'string:"text"',
-			"operator:-->",
-			"comment:%% note",
-		]);
+	test("a source of no known type gets no spans", () => {
+		expect(spans('whatever "text" --> %% no\n%% note')).toEqual([]);
 	});
 
-	test("a registered diagram without a classifier still gets the lexical layer", () => {
+	test("a diagram's ranges become ordered spans, later ranges winning", () => {
 		class Plain extends Diagram {
 			readonly type = "plain";
 			readonly name = "Plain";
@@ -337,6 +333,13 @@ describe("highlight", () => {
 			}
 			parse() {
 				return { ok: true as const, ast: { type: "plain" } };
+			}
+			highlight() {
+				return [
+					{ line: 2, col: 3, endCol: 14, kind: "label" as const },
+					{ line: 2, col: 8, endCol: 14, kind: "string" as const },
+					{ line: 1, col: 1, endCol: 6, kind: "keyword" as const },
+				];
 			}
 			render() {
 				return "";
@@ -348,7 +351,11 @@ describe("highlight", () => {
 		const before = getRegisteredDiagrams();
 		registerDiagram(new Plain());
 		try {
-			expect(spans('plain\n  word "text"')).toEqual(['string:"text"']);
+			expect(spans('plain\n  word "text"')).toEqual([
+				"keyword:plain",
+				"label:word ",
+				'string:"text"',
+			]);
 		} finally {
 			clearRegistry();
 			for (const d of before) registerDiagram(d);

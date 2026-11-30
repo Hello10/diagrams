@@ -1,7 +1,9 @@
 import type { RenderDiagnostics } from "../../diagnostics.ts";
 import { Diagram } from "../../Diagram.ts";
 import type { HighlightRange } from "../../highlight.ts";
-import type { ParseResult, Token } from "../../types.ts";
+import { tokenHighlight } from "../../tokenHighlight.ts";
+import { tokenize } from "../../tokenizer.ts";
+import type { ParseResult } from "../../types.ts";
 import { classHighlight } from "./classHighlight.ts";
 import { ClassParser } from "./ClassParser.ts";
 import { ClassRenderer } from "./ClassRenderer.ts";
@@ -16,9 +18,9 @@ export class ClassDiagram extends Diagram<ClassDiagramAST> {
 		return l === "classdiagram" || l === "class";
 	}
 
-	parse(tokens: Token[], source?: string): ParseResult<ClassDiagramAST> {
-		const parser = new ClassParser(tokens);
-		if (source) parser.setSource(source.split("\n"));
+	parse(source: string): ParseResult<ClassDiagramAST> {
+		const parser = new ClassParser(tokenize(source));
+		parser.setSource(source.split("\n"));
 		return parser.parse();
 	}
 
@@ -34,7 +36,7 @@ export class ClassDiagram extends Diagram<ClassDiagramAST> {
 		return new ClassRenderer(ast).diagnostics();
 	}
 
-	override highlight(tokens: Token[], lines: string[]): HighlightRange[] {
-		return classHighlight(tokens, lines);
+	highlight(source: string): HighlightRange[] {
+		return tokenHighlight(source, classHighlight);
 	}
 }

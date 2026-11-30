@@ -1,10 +1,5 @@
-import {
-	type HighlightRange,
-	isWord,
-	mark,
-	metaLine,
-	statements,
-} from "../../highlight.ts";
+import type { HighlightRange } from "../../highlight.ts";
+import { isWord, mark, metaLine, statements } from "../../tokenHighlight.ts";
 import type { Token } from "../../types.ts";
 import { KEYWORDS } from "./UiParser.ts";
 import { UI_IO_MODES } from "./uiTypes.ts";

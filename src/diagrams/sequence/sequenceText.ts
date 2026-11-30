@@ -1,6 +1,6 @@
 import { FONT_SIZE_LABEL } from "../../style.ts";
 import { estimateTextWidth } from "../../svg.ts";
-import { decodeText } from "../flowchart/FlowchartParser.ts";
+import { decodeText } from "../../text.ts";
 
 /**
  * Text handling shared by the sequence parser and renderer: how source text

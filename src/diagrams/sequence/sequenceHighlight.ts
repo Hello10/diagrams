@@ -1,11 +1,11 @@
+import type { HighlightRange } from "../../highlight.ts";
 import {
-	type HighlightRange,
 	isWord,
 	mark,
 	metaLine,
 	restOfLine,
 	statements,
-} from "../../highlight.ts";
+} from "../../tokenHighlight.ts";
 import type { Token } from "../../types.ts";
 import { ARROW_TYPES } from "./sequenceTypes.ts";
 
