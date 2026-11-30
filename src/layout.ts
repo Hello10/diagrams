@@ -1,7 +1,7 @@
 /**
- * Shared hierarchical-layout primitives used by both the flowchart and state
- * renderers. Each function is pure: it operates on the inputs it's given and
- * returns (or mutates) explicit output, with no module-level state.
+ * Shared hierarchical-layout primitives. Each function is pure: it operates
+ * on the inputs it's given and returns (or mutates) explicit output, with no
+ * module-level state.
  *
  * The pipeline is:
  *   1. `classifyBackEdges` — DFS to detect cycle-closing edges.
@@ -16,9 +16,9 @@
  *   6. `barycenterLoneRanks` — re-centre lone-rank rows on the average X of
  *      their connected neighbours; iterate to convergence.
  *
- * Each renderer keeps any domain-specific work (cluster-member adjacency for
- * flowchart subgraphs, compound recursion for state, lane computation, etc.)
- * in its own file and threads it in via callbacks or post-passes.
+ * `ScopedRenderer` runs the pipeline once per scope for the diagrams whose
+ * boxes nest (flowchart, state, class); a renderer's own work (lane
+ * computation, node sizes, …) is threaded in through its hooks.
  */
 
 /** Minimum shape a layout function needs from a node: an id and a box size. */

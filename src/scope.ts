@@ -42,6 +42,23 @@ export function ancestorChain(
 	return chain;
 }
 
+/** Every scope that holds `id`, innermost first. The root scope, which
+ * holds everything, is left out. */
+export function scopesOf(
+	id: string,
+	containing: Map<string, string>,
+): string[] {
+	const scopes: string[] = [];
+	for (
+		let scope = containing.get(id);
+		scope && scope !== ROOT_SCOPE;
+		scope = containing.get(scope)
+	) {
+		scopes.push(scope);
+	}
+	return scopes;
+}
+
 /** LCA + per-side immediate-child ancestor for a `from → to` edge. For
  * `Resolve (in Validate) → Cache (in root)`, the LCA is root and the
  * phantom participants are `Validate → Cache`. Returns `null` only if one

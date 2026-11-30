@@ -13,6 +13,7 @@
  * points included) lies inside the box.
  */
 
+import { clamp } from "../../numbers.ts";
 import { svgEsc } from "../../svg.ts";
 
 // ─── Names ───────────────────────────────────────────────────────────────────
@@ -239,10 +240,6 @@ const HEAD_RADIUS = 12;
 const TRIANGLE_CLEAR = 0.6;
 /** Gap between a triangle's label and its base. */
 const TRIANGLE_BASE_GAP = 8;
-
-function clamp(value: number, low: number, high: number): number {
-	return Math.max(low, Math.min(high, value));
-}
 
 /** Amplitude of a document's wavy bottom edge; the wave spans twice this. */
 function docAmplitude(h: number): number {

@@ -17,7 +17,10 @@ import { isCssColor } from "../../styling.ts";
 import {
 	arrowMarker,
 	edgeLabel,
+	endMarker,
 	estimateTextWidth,
+	type MarkerHead,
+	markerHeads,
 	renderStickyNote,
 	renderTitle,
 	svgEsc,
@@ -125,47 +128,24 @@ function markerId(head: Head, start: boolean): string {
 	return start ? `${base}-start` : base;
 }
 
-/** A `<marker>` for one head. A head at the start of a line is drawn
- * mirrored, so that it works where `auto-start-reverse` does not. */
-function markerDef(head: Head, start: boolean): string {
-	const id = markerId(head, start);
-	if (id === "arr") return arrowMarker("arr");
-	const stroke = `fill="none" stroke="${COLOR_EDGE}" stroke-width="1.2"`;
-	const fill = `fill="${COLOR_EDGE}"`;
-	// Each head is drawn pointing right in a box `size` wide, tip at `tip`.
-	const shapes: Record<
-		Head,
-		{ size: number; tip: number; d: string; paint: string }
-	> = {
-		filled: { size: 10, tip: 10, d: "M 0 0 L 10 5 L 0 10 z", paint: fill },
-		"half-top": { size: 10, tip: 10, d: "M 0 0 L 10 5 L 0 5 z", paint: fill },
-		"half-bottom": {
-			size: 10,
-			tip: 10,
-			d: "M 0 5 L 10 5 L 0 10 z",
-			paint: fill,
-		},
-		open: { size: 12, tip: 11, d: "M 2 1.5 L 11 6 L 2 10.5", paint: stroke },
-		cross: {
-			size: 12,
-			tip: 11,
-			d: "M 3 2 L 11 10 M 11 2 L 3 10",
-			paint: stroke,
-		},
-		"stick-top": { size: 12, tip: 11, d: "M 2 1 L 11 6", paint: stroke },
-		"stick-bottom": { size: 12, tip: 11, d: "M 2 11 L 11 6", paint: stroke },
-	};
-	const shape = shapes[head];
-	const d = start ? mirror(shape.d, shape.size) : shape.d;
-	const refX = start ? shape.size - shape.tip : shape.tip;
-	return `<marker id="${id}" markerWidth="${shape.size}" markerHeight="${shape.size}" refX="${refX}" refY="${shape.size / 2}" orient="auto" markerUnits="strokeWidth"><path d="${d}" ${shape.paint}/></marker>`;
-}
+/** The shape each head is drawn with. */
+const HEAD_SHAPES: Record<Head, MarkerHead> = {
+	filled: markerHeads.arrow(),
+	"half-top": markerHeads.halfTop(),
+	"half-bottom": markerHeads.halfBottom(),
+	open: markerHeads.open(),
+	cross: markerHeads.cross(),
+	"stick-top": markerHeads.stickTop(),
+	"stick-bottom": markerHeads.stickBottom(),
+};
 
-/** Path data flipped left to right within a box `size` wide. */
-function mirror(d: string, size: number): string {
-	return d.replace(/([ML]) ([\d.]+) /g, (_, cmd: string, x: string) => {
-		return `${cmd} ${size - Number(x)} `;
-	});
+/** A `<marker>` for one head. */
+function markerDef(head: Head, start: boolean): string {
+	return endMarker(
+		markerId(head, start),
+		HEAD_SHAPES[head],
+		start ? "start" : "end",
+	);
 }
 
 // ─── Layout types ────────────────────────────────────────────────────────────

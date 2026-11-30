@@ -1,3 +1,4 @@
+import { tenths } from "./numbers.ts";
 import { FONT_SIZE_LABEL } from "./style.ts";
 import { estimateTextWidth } from "./svg.ts";
 
@@ -95,10 +96,6 @@ export function frameOf(dir: FlowAxis, width: number, height: number): Frame {
 	}
 }
 
-function fmt(v: number): string {
-	return String(Math.round(v * 10) / 10);
-}
-
 /** Path data with every point passed through `map`. Handles the absolute
  * M, L, Q and C commands the router and renderers write. */
 export function mapPath(
@@ -116,7 +113,7 @@ export function mapPath(
 			continue;
 		}
 		const [x, y] = map(Number(t), Number(tokens[i + 1]));
-		out.push(fmt(x), fmt(y));
+		out.push(tenths(x), tenths(y));
 		i += 2;
 	}
 	return out.join(" ");
