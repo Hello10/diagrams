@@ -2,6 +2,14 @@ import type { RenderDiagnostics } from "./diagnostics.ts";
 import type { HighlightRange } from "./highlight.ts";
 import type { DiagramAST, ParseResult } from "./types.ts";
 
+/** True when a source's first line opens with one of `headers`: the
+ * header alone, or followed by a space or a `;` and more. Case matters, as
+ * it does to Mermaid. */
+export function opensWith(firstLine: string, ...headers: string[]): boolean {
+	const head = firstLine.trim().split(/[\s;]+/)[0];
+	return head !== undefined && headers.includes(head);
+}
+
 /**
  * Abstract base class for all diagram types.
  *

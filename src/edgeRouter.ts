@@ -1,4 +1,6 @@
 import { computeFanLanes } from "./edges.ts";
+// `n` keeps the path templates below readable.
+import { clamp, tenths as n } from "./numbers.ts";
 import { FONT_SIZE_LABEL } from "./style.ts";
 import { estimateTextWidth } from "./svg.ts";
 
@@ -105,10 +107,6 @@ const STRAIGHT_GAP = 12;
 
 type Pt = { x: number; y: number };
 
-/** One decimal, no float noise in path data. */
-function n(v: number): string {
-	return String(Math.round(v * 10) / 10);
-}
 type Box = { x1: number; y1: number; x2: number; y2: number };
 
 export function routeEdges(
@@ -264,9 +262,7 @@ export function routeEdges(
 			? [to.cx]
 			: exitPinned
 				? [exitAt(e)]
-				: [entryAt(e), exitAt(e), (lo + hi) / 2].map((c) =>
-						Math.max(lo, Math.min(hi, c)),
-					);
+				: [entryAt(e), exitAt(e), (lo + hi) / 2].map((c) => clamp(c, lo, hi));
 		const x = wanted.find(
 			(c) => c >= lo && c <= hi && !blocked(c) && !crowded(c),
 		);

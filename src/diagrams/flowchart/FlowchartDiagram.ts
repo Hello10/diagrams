@@ -1,4 +1,4 @@
-import { Diagram } from "../../Diagram.ts";
+import { Diagram, opensWith } from "../../Diagram.ts";
 import type { HighlightRange } from "../../highlight.ts";
 import type { ParseResult } from "../../types.ts";
 import { FlowchartParser } from "./FlowchartParser.ts";
@@ -10,8 +10,7 @@ export class FlowchartDiagram extends Diagram<FlowchartAST> {
 	readonly name = "Flowchart";
 
 	detect(firstLine: string): boolean {
-		const head = firstLine.trim().split(/[\s;]+/)[0];
-		return head === "flowchart" || head === "graph" || head === "flowchart-elk";
+		return opensWith(firstLine, "flowchart", "graph", "flowchart-elk");
 	}
 
 	parse(source: string): ParseResult<FlowchartAST> {

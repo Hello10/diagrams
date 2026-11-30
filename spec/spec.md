@@ -60,7 +60,38 @@ The UI tokenizer (§4.2) matches `@` as a `hook` token **only when followed by a
 
 ### 2.3 Deliberate divergences
 
-None today. The library aims to be Mermaid-compatible everywhere it overlaps with Mermaid grammar.
+The library reads every diagram Mermaid 12.4.0 documents, and means the same by it. It departs from Mermaid in the places below, each on purpose. Most accept something Mermaid rejects or mis-reads; a few reject something Mermaid lets through as a mistake.
+
+**Every Mermaid diagram**
+
+- Anything that is not the diagram's syntax is an error with a line and column. Mermaid stops at the first error; the library reports all of them.
+- A comma written bare inside a style value stays with the value (`stroke-dasharray: 9,5`). Mermaid needs it escaped as `\,`.
+- `direction TD` is read as `TB` in state and class diagrams as well as flowcharts.
+
+**Flowchart**
+
+- `A --> B & C` draws as one arrow that branches, with one label. Mermaid draws separate arrows.
+- `&` separates nodes with or without spaces around it. Mermaid reads `A&B` as one id.
+- A bracket whose closer never comes is plain text where that is possible: `A(-5)` and `A[/usr/bin]` are a rounded node and a rectangle. Mermaid rejects both.
+- `style`, `class`, and `click` may name a node defined later in the source.
+
+**State**
+
+- One statement to a line. Mermaid reads `a b` as two states, which turns a typo into a box.
+- A state id has no `-` in it; `state a-b` is an error.
+- `<<choice>>`, `<<fork>>`, and `<<join>>` take effect wherever they are declared, including after the state is first used.
+- `classDef`, `class`, and `style` inside a composite state apply. Mermaid ignores them there.
+- An id may begin with `click`, `href`, or `default`.
+
+**Class**
+
+- Two bare words where a class name goes (`Foo Bar --> Baz`) are an error. Mermaid joins them into `FooBar`.
+- A bare name on a line, or a `style`, `cssClass`, or `link` that names a class never declared, draws nothing and is reported as a warning. Mermaid is silent.
+
+**Sequence**
+
+- A `box` colour with no transparency of its own is laid on at 20% opacity, so the title and the messages stay legible. Mermaid fills it solid.
+- A destroyed participant's lifeline ends in a cross, with no box at its foot.
 
 ### 2.4 Coverage gaps
 
@@ -80,19 +111,11 @@ The library's purpose is to support **living specifications** — documentation 
 | 3 | Flowchart | `flowchart` (also `graph`, `flowchart-elk`) | Implemented to the Mermaid 12.4.0 grammar (§5.3) |
 | 3 | Class | `classDiagram` (also `classDiagram-v2`) | Implemented to the Mermaid 12.4.0 grammar (§5.5) |
 
-### Tier A — core spec coverage (Phase 3 priorities)
-
-The remaining diagram to implement. It maps to the persistence layer of a living spec; with class and flowchart it completes the most universal spec surfaces.
-
-| Diagram | Type key | Spec role |
-|---------|----------|-----------|
-| ER diagram | `erDiagram` | Persistence layer, entity relationships |
-
-### Tier B — secondary spec coverage
+### Further diagram types
 
 Defensible spec material for specific domains, planning workflows, or software-development conventions. Split into two groups: ones we've already committed to (just not yet scheduled), and ones we'll pick up as demand surfaces.
 
-**Implementation planned: to be prioritized.** These will land after Tier A; the exact order is open.
+**Implementation planned: to be prioritized.** The order is open.
 
 | Diagram | Type key | Spec role |
 |---------|----------|-----------|
@@ -122,13 +145,13 @@ These Mermaid types exist but don't serve the living-spec goal. Documenting them
 - **Task tracking** (dynamic operational state, not spec material): Kanban
 - **Display-only viewer:** TreeView
 - **Redundant with what we already cover:** ZenUML (alternative sequence-diagram syntax — `sequenceDiagram` covers it)
-- **Redundant with Tier A:** C4 (Architecture covers the same need with a lighter, more recent Mermaid surface)
+- **Redundant with a planned type:** C4 (Architecture covers the same need with a lighter, more recent Mermaid surface)
 
 ### Active priorities
 
 1. The `ui` type in use by Jump specs; renderer gaps fixed as real screens expose them.
 2. Fix known renderer bugs in `state` and `sequence` when a Jump diagram hits them.
-3. Phase 3 — Tier A: **ER**. Architecture and user journey follow as the first Tier B work but aren't scheduled into Phase 3.
+3. Architecture and user journey are the next diagram types. Neither is scheduled.
 
 ## 4. Architecture
 
@@ -322,7 +345,7 @@ type BaseElementNode = {
 
 Diagram types extend `DiagramAST` with their own fields; each type's AST is in its `*Types.ts` and exported from the package (`UiAST`, `FlowchartAST`, `StateDiagramAST`, `SequenceDiagramAST`, `ClassDiagramAST`). `BaseElementNode` is the recommended shape for contained nodes in a new component-like grammar; no current type uses it (the UI diagram's `UiNode` carries structured handlers, cases, and children instead). Diagram-type-specific fields are declared on the concrete subtype, never added to `BaseElementNode`.
 
-`accTitle` and `accDescr` are the diagram's accessible name and description. Every renderer writes them as the SVG's `<title>` and `<desc>`, and neither is drawn. `title` is the heading above the diagram: the four Mermaid renderers and the UI flow draw it. Where each comes from:
+`accTitle` and `accDescr` are the diagram's accessible name and description. Every renderer writes them as the SVG's `<title>` and `<desc>`, and neither is drawn. `title` is the heading above the diagram, and every renderer draws it. Where each comes from:
 
 | Diagram | `title` | `accTitle`, `accDescr` |
 |---------|---------|------------------------|
@@ -404,12 +427,14 @@ What the diagrams have in common lives in `src/`, outside any one diagram's fold
 | `DiagramRenderer.ts` | The base of every renderer: the SVG envelope, with `accTitle` and `accDescr` as `<title>` and `<desc>`, and the room a title takes |
 | `text.ts` | Label text as Mermaid writes it: entity codes (`#quot;`, `#9829;`), `<br>` and `\n` line breaks, quoted and markdown strings, the bold and italic runs of a markdown string, a `<text>` element of several lines, word wrap, and the encoding that writes text back as source |
 | `styling.ts` | `classDef`, `class`, `:::`, `style`, and `linkStyle` resolved to the declarations that apply to one node or line, later ones winning; the link, tooltip, and callback a `click` statement gives; the check that a word is a CSS colour; the guard that keeps a script URL out of the SVG |
+| `ScopedRenderer.ts` | The base of the flowchart, state, and class renderers: the tree of nested scopes, each scope's flow direction, the recursive layout of a scope, where a thing sits in the whole drawing, and the walks that draw compounds, nodes, and edges. A renderer supplies its node sizes, its compound padding, and how it draws each thing |
 | `layout.ts` | The layered layout pipeline: back edges, ranks, virtual nodes for edges that span several ranks, order within a rank, positions |
 | `orientation.ts` | Flow direction: a scope is laid out down the page, then its boxes, paths, and labels are turned onto `LR`, `RL`, or `BT` |
 | `edgeRouter.ts` | Paths and label positions for the edges of a layered graph: straight drops, jogs, chains through virtual nodes, twin arcs for a two-way pair, a branching fork, back edges up a channel, self loops |
-| `svg.ts` | SVG primitives: the root element, escaping, text-width estimates, the diagram title, edge labels, the frame of a compound container, the sticky note |
+| `svg.ts` | SVG primitives: the root element, escaping, text-width estimates, the diagram title, edge labels, end markers (arrowheads, circles, crosses), the frame of a compound container, the sticky note |
+| `numbers.ts` | `clamp`, and the one-decimal format coordinates are written in |
 
-The flowchart, state, and class renderers lay out nested scopes (subgraphs, composite states, namespaces) the same way: a scope is laid out on its own with `layout.ts`, takes part in its parent's layout as one box of that size, and is turned onto its direction with `orientation.ts`. The flowchart and state renderers and the UI flow route their edges with `edgeRouter.ts`.
+The flowchart, state, and class renderers lay out nested scopes (subgraphs, composite states, namespaces) the same way, through `ScopedRenderer.ts`: a scope is laid out on its own with `layout.ts`, takes part in its parent's layout as one box of that size, and is turned onto its direction with `orientation.ts`. The flowchart and state renderers and the UI flow route their edges with `edgeRouter.ts`.
 
 ## 5. Diagram Types
 
@@ -930,7 +955,7 @@ Renderer-side concepts that aren't AST-level:
 
 #### Future enhancements
 
-Tracked here rather than in §9 because none of them block the next Tier A diagrams.
+Tracked here rather than in §9 because none of them block the next diagram types.
 
 - **Per-shape edge anchors for circles / double-circles.** Diamonds and cylinders already project source/target arrow endpoints onto the actual outline. Circles and double-circles still attach at the bbox edge — which happens to coincide with the circle's edge at center, but not for offset fan-out arrows.
 
@@ -1417,8 +1442,6 @@ Tracked at the spec level so the gap between current implementation and target i
 
 1. **UI limits.** The language and rendering limits in §5.4.4, and binding `api` to a schema so data paths can be checked. Fix each as a Jump diagram hits it.
 2. **State / sequence cleanup.** Fix the rendering limits called out in §5.1 / §5.2 when a Jump diagram hits them.
-3. **Phase 3 — ER.** Parser, AST, renderer, and structural-assertion fixture, including the cardinality markers (`||--o{`, `}o--||`, `||..||`, …).
-
-   Tier B's Architecture (`architecture-beta`) and User Journey (`journey`) are the next planned additions after Tier A.
+3. **Further diagram types.** Architecture (`architecture-beta`) and User Journey (`journey`) are the next planned additions (§3).
 
 Items beyond the diagram engine (skill integration, ARCH.md authoring, AI-consumable spec format) are deliberately out of scope for this document; they are the layer above and will be re-engaged after the engine is solid.

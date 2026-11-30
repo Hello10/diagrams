@@ -1,4 +1,4 @@
-import { encodeText } from "../../text.ts";
+import { encodeText, titleFrontMatter } from "../../text.ts";
 import {
 	type Home,
 	indexStates,
@@ -24,12 +24,7 @@ import type {
 export function statePlaintext(ast: StateDiagramAST): string {
 	const index = indexStates(ast);
 	const lines: string[] = [];
-	if (ast.title) {
-		// A title is front matter. One in quotes of its own is quoted again,
-		// since reading it takes a pair off.
-		const quoted = /^(".*"|'.*')$/.test(ast.title);
-		lines.push("---", `title: ${quoted ? `"${ast.title}"` : ast.title}`, "---");
-	}
+	if (ast.title) lines.push(...titleFrontMatter(ast.title));
 	lines.push("stateDiagram-v2");
 	if (ast.direction !== "TB") lines.push(`  direction ${ast.direction}`);
 	if (ast.accTitle) lines.push(`  accTitle: ${ast.accTitle}`);

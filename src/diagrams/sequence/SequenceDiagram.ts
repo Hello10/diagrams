@@ -1,4 +1,4 @@
-import { Diagram } from "../../Diagram.ts";
+import { Diagram, opensWith } from "../../Diagram.ts";
 import type { HighlightRange } from "../../highlight.ts";
 import type { ParseResult } from "../../types.ts";
 import { SequenceParser } from "./SequenceParser.ts";
@@ -12,7 +12,7 @@ export class SequenceDiagram extends Diagram<SequenceDiagramAST> {
 	/** `sequenceDiagram`, as Mermaid's own detector reads it. The header may
 	 * share its line with statements: `sequenceDiagram;A->>B: hi`. */
 	detect(firstLine: string): boolean {
-		return /^\s*sequenceDiagram(?![A-Za-z0-9_])/.test(firstLine);
+		return opensWith(firstLine, "sequenceDiagram");
 	}
 
 	parse(source: string): ParseResult<SequenceDiagramAST> {
