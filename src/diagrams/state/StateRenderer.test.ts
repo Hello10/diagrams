@@ -357,11 +357,127 @@ describe("accessibility and title", () => {
 });
 
 describe("direction", () => {
-	test("is read but not yet drawn: every direction lays out top to bottom", () => {
-		const body = "  [*] --> A\n  A --> B\n  state C {\n    c1 --> c2\n  }";
-		const plain = draw(body);
+	/** The centre of the box a state is drawn as. */
+	function at(svg: string, name: string): { x: number; y: number } {
+		const m = new RegExp(
+			`<rect x="([-\\d.]+)" y="([-\\d.]+)" width="([\\d.]+)" height="([\\d.]+)"[^>]*/>\\s*<text[^>]*>${name}</text>`,
+		).exec(svg);
+		if (!m) throw new Error(`no box for ${name}`);
+		return {
+			x: Number(m[1]) + Number(m[3]) / 2,
+			y: Number(m[2]) + Number(m[4]) / 2,
+		};
+	}
+	const chain = "  [*] --> A\n  A --> B : go";
+
+	test("the diagram flows the way it says", () => {
+		const down = draw(chain);
+		expect(at(down, "B").y).toBeGreaterThan(at(down, "A").y);
+		expect(at(down, "B").x).toBe(at(down, "A").x);
+		expect(draw(`  direction TB\n${chain}`)).toBe(down);
+		expect(draw(`  direction TD\n${chain}`)).toBe(down);
+
+		const up = draw(`  direction BT\n${chain}`);
+		expect(at(up, "B").y).toBeLessThan(at(up, "A").y);
+		expect(at(up, "B").x).toBe(at(up, "A").x);
+
+		const right = draw(`  direction LR\n${chain}`);
+		expect(at(right, "B").x).toBeGreaterThan(at(right, "A").x);
+		expect(at(right, "B").y).toBe(at(right, "A").y);
+
+		const left = draw(`  direction RL\n${chain}`);
+		expect(at(left, "B").x).toBeLessThan(at(left, "A").x);
+		expect(at(left, "B").y).toBe(at(left, "A").y);
+
+		for (const svg of [up, right, left]) {
+			expect(arrows(svg)).toBe(2);
+			expect(texts(svg)).toEqual(expect.arrayContaining(["A", "B", "go"]));
+		}
+	});
+
+	test("a composite flows its own way, top to bottom when it says none", () => {
+		const svg = draw(`  direction LR
+  A --> B
+  state B {
+    direction RL
+    a --> b
+  }
+  B --> C
+  state C {
+    c --> d
+  }`);
+		expect(at(svg, "b").x).toBeLessThan(at(svg, "a").x);
+		expect(at(svg, "b").y).toBe(at(svg, "a").y);
+		expect(at(svg, "d").y).toBeGreaterThan(at(svg, "c").y);
+		expect(at(svg, "d").x).toBe(at(svg, "c").x);
+	});
+
+	test("a composite a transition crosses into flows as what holds it", () => {
+		const svg = draw(`  direction LR
+  state B {
+    direction TB
+    a --> b
+  }
+  A --> a`);
+		expect(at(svg, "b").x).toBeGreaterThan(at(svg, "a").x);
+		expect(at(svg, "b").y).toBe(at(svg, "a").y);
+		expect(arrows(svg)).toBe(2);
+	});
+
+	test("a fork lies across the flow", () => {
+		const body = `  state f <<fork>>
+  [*] --> f
+  f --> A
+  f --> B`;
+		expect(draw(body)).toContain('width="72" height="8" rx="2"');
+		expect(draw(`  direction LR\n${body}`)).toContain(
+			'width="8" height="72" rx="2"',
+		);
+	});
+
+	test("the regions of a composite that flows sideways are one above another", () => {
+		const svg = draw(`  state Active {
+    direction LR
+    a1 --> a2
+    --
+    b1 --> b2
+  }`);
+		expect(at(svg, "b1").y).toBeGreaterThan(at(svg, "a1").y);
+		expect(at(svg, "b1").x).toBe(at(svg, "a1").x);
+		const divider =
+			/<line x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"[^>]*stroke-dasharray="5,4"/.exec(
+				svg,
+			);
+		expect(divider?.[2]).toBe(divider?.[4]);
+		expect(Number(divider?.[3])).toBeGreaterThan(Number(divider?.[1]));
+	});
+
+	test("sideways, a note goes above or below its state", () => {
+		const svg = draw(`  direction LR
+  A --> B
+  note left of A : above
+  note right of A : below`);
+		const y = (text: string) =>
+			Number(
+				new RegExp(`<text x="[-\\d.]+" y="([-\\d.]+)"[^>]*>${text}<`).exec(
+					svg,
+				)?.[1],
+			);
+		expect(y("above")).toBeLessThan(at(svg, "A").y);
+		expect(y("below")).toBeGreaterThan(at(svg, "A").y);
+	});
+
+	test("a transition between scopes is drawn in every direction", () => {
 		for (const direction of ["TB", "BT", "LR", "RL"]) {
-			expect(draw(`  direction ${direction}\n${body}`)).toBe(plain);
+			const svg = draw(`  direction ${direction}
+  Inactive --> Idle : in
+  state Active {
+    Idle --> Busy
+  }
+  Busy --> Inactive : out`);
+			expect(arrows(svg)).toBe(3);
+			expect(texts(svg)).toEqual(expect.arrayContaining(["in", "out"]));
+			expect(svg).not.toMatch(/NaN|undefined/);
 		}
 	});
 });

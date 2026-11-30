@@ -1,3 +1,9 @@
+/**
+ * state/StateHighlight.test.ts
+ *
+ * What the state diagram's one reader says each stretch of source is.
+ */
+
 import { highlight } from "../../api.ts";
 
 /** The spans on the line holding `needle`, as `kind:text`. */
@@ -54,12 +60,12 @@ describe("state diagram highlighting", () => {
 			"operator:-->",
 			"type:Still",
 			"operator::::",
-			"property:notMoving",
+			"type:notMoving",
 		]);
 		expect(line("  Crash:::bad --> [*] : boom", "Crash")).toEqual([
 			"type:Crash",
 			"operator::::",
-			"property:bad",
+			"type:bad",
 			"operator:-->",
 			"keyword:[*]",
 			"label:boom",
@@ -68,25 +74,22 @@ describe("state diagram highlighting", () => {
 
 	test("direction, classDef, class, style, and click", () => {
 		expect(line("  direction LR", "direction")).toEqual([
-			"keyword:direction",
-			"keyword:LR",
+			"keyword:direction LR",
 		]);
 		expect(line("  classDef movement font-style:italic;", "classDef")).toEqual([
 			"keyword:classDef",
-			"property:movement",
-			"label:font-style:italic;",
+			"type:movement",
+			"data:font-style:italic;",
 		]);
 		expect(line("  class Moving, Crash movement", "class")).toEqual([
 			"keyword:class",
-			"type:Moving",
-			"type:Crash",
-			"property:movement",
+			"type:Moving, Crash",
+			"type:movement",
 		]);
 		expect(line("  style id1,id2 fill:#bbb", "style")).toEqual([
 			"keyword:style",
-			"type:id1",
-			"type:id2",
-			"label:fill:#bbb",
+			"type:id1,id2",
+			"data:fill:#bbb",
 		]);
 		expect(line('  click S1 href "https://example.com"', "click")).toEqual([
 			"keyword:click",
@@ -106,9 +109,7 @@ describe("state diagram highlighting", () => {
 
 	test("hide empty description and scale", () => {
 		expect(line("  hide empty description", "hide")).toEqual([
-			"keyword:hide",
-			"keyword:empty",
-			"keyword:description",
+			"keyword:hide empty description",
 		]);
 		expect(line("  scale 350 width", "scale")).toEqual([
 			"keyword:scale",
@@ -142,8 +143,7 @@ describe("state diagram highlighting", () => {
 		]);
 		expect(line("  NOTE RIGHT OF s1 : shout", "NOTE")).toEqual([
 			"keyword:NOTE",
-			"keyword:RIGHT",
-			"keyword:OF",
+			"keyword:RIGHT OF",
 			"type:s1",
 			"label:shout",
 		]);
@@ -168,5 +168,47 @@ describe("state diagram highlighting", () => {
 		expect(line("  state A {\n    x\n    --\n    y\n  }", "--")).toEqual([
 			"operator:--",
 		]);
+	});
+});
+
+describe("one reading for the AST, the errors, and the highlighting", () => {
+	test("what the parser rejects keeps the marks made before it gave up", () => {
+		expect(line("  a --> b c", "a -->")).toEqual([
+			"type:a",
+			"operator:-->",
+			"type:b",
+		]);
+	});
+
+	test("a # comment, a directive, and front matter", () => {
+		const source =
+			'---\ntitle: T\n---\n%%{init: {"theme": "dark"}}%%\nstateDiagram-v2\n  # note to self\n  a';
+		expect(
+			highlight(source).map((s) => `${s.kind}:${source.slice(s.from, s.to)}`),
+		).toEqual([
+			"directive:---",
+			"directive:title: T",
+			"directive:---",
+			'directive:%%{init: {"theme": "dark"}}%%',
+			"keyword:stateDiagram-v2",
+			"comment:# note to self",
+			"type:a",
+		]);
+	});
+
+	test("half-typed source never throws", () => {
+		const source = `stateDiagram-v2
+  state "Long name" as s1 {
+    [*] --> a:::hot : go<br/>on
+    --
+    note right of a
+      body
+    end note
+  }
+  classDef hot fill:#f00
+  click s1 href "https://example.com"`;
+		for (let end = 0; end <= source.length; end++) {
+			expect(() => highlight(source.slice(0, end))).not.toThrow();
+		}
 	});
 });

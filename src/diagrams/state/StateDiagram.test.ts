@@ -165,7 +165,7 @@ describe("stateDiagram toPlaintext() writes what parses back to the same diagram
   s1 --> pick
   pick --> bar : go<br/>on`),
 		).toBe(`stateDiagram-v2
-  s1 : A "quoted" name
+  state "A #quot;quoted#quot; name" as s1
   state "Plain name" as s2
   s2 : and a second line
   state pick <<choice>>
@@ -287,6 +287,26 @@ describe("stateDiagram toPlaintext() writes what parses back to the same diagram
   note right of B
     see: the docs
   end note`);
+	});
+
+	test("text that would end early, or mean something else, is written in entity codes", () => {
+		const source = `stateDiagram-v2
+  state "say #quot;hi#quot;<br/>twice" as s
+  s : costs #35;1#59; a#58;:b
+  s --> t: 100#37;#37; sure#58;
+  click t "https://example.com/?q=#quot;x#quot;" "Go; now"
+  note right of t
+    a: b; c
+    #35;quot; is not a quote
+  end note`;
+		const ast = assertOk<StateDiagramAST>(parse(source));
+		expect(ast.states[0]).toMatchObject({
+			label: 'say "hi"\ntwice',
+			descriptions: ["costs #1; a::b"],
+		});
+		expect(ast.transitions[0]?.label).toBe("100%% sure:");
+		expect(ast.notes[0]?.text).toBe("a: b; c\n#quot; is not a quote");
+		expect(rewrite(source)).toBe(source);
 	});
 
 	test("a title goes back into front matter", () => {

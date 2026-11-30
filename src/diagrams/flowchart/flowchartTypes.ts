@@ -1,5 +1,7 @@
+import type { Click, ClassDefs, Styled } from "../../styling.ts";
+import type { LabelType } from "../../text.ts";
 import type { DiagramAST } from "../../types.ts";
-import type { MermaidShape } from "./flowchartShapes.ts";
+import type { NodeShape } from "./flowchartShapes.ts";
 
 export type FlowchartAST = DiagramAST & {
 	type: "flowchart";
@@ -7,39 +9,34 @@ export type FlowchartAST = DiagramAST & {
 	nodes: FlowNode[];
 	edges: FlowEdge[];
 	subgraphs: FlowSubgraph[];
-	/** `classDef` definitions: class name to its style declarations, each
-	 * `property:value`. The class named `default` applies to every node
-	 * that has no class of its own. */
-	classDefs?: Record<string, string[]>;
+	/** `classDef` definitions. The class named `default` applies to every
+	 * node. */
+	classDefs: ClassDefs;
 	/** `linkStyle default …`: declarations for every edge. */
 	defaultLinkStyle?: string[];
 	/** `linkStyle default interpolate …`: the curve for every edge. */
 	defaultInterpolate?: string;
 };
 
-/** Layout direction. Mermaid `TD` is an alias for `TB` — we normalize to `TB`. */
+/** The way a flowchart, or a subgraph, flows. Mermaid's `TD` is `TB`. */
 export type FlowDirection = "TB" | "BT" | "LR" | "RL";
 
-/** How a label was written. Markdown labels (`` "`…`" ``) carry `**bold**`,
- * `*italic*`, and line breaks. */
-export type FlowLabelType = "markdown";
+/** Every shape a node can take, by Mermaid's short name; the ellipse, which
+ * has only a bracket form, is `ellipse`. */
+export type FlowShape = NodeShape;
 
-export type FlowNode = {
+export type FlowNode = Styled & {
 	id: string;
-	/** Display text. A line break is `\n`. */
+	/** Display text; the id when absent. A line break is `\n`. */
 	label?: string;
-	labelType?: FlowLabelType;
+	labelType?: LabelType;
 	shape: FlowShape;
-	/** Classes from `:::name` and `class` statements, in order. */
-	classes?: string[];
-	/** Declarations from `style` statements, each `property:value`. */
-	styles?: string[];
 	/** `@{ icon: … }`: an icon node. */
 	icon?: FlowIcon;
 	/** `@{ img: … }`: an image node. */
 	image?: FlowImage;
 	/** `click` statement. */
-	click?: FlowClick;
+	click?: Click;
 };
 
 export type FlowIcon = {
@@ -58,68 +55,26 @@ export type FlowImage = {
 	constraint?: "on" | "off";
 };
 
-export type FlowClick = {
-	href?: string;
-	target?: "_self" | "_blank" | "_parent" | "_top";
-	tooltip?: string;
-	callback?: string;
-	callbackArgs?: string;
-};
+/** How an edge's line is drawn. An invisible edge shapes the layout and
+ * draws nothing. */
+export type FlowStroke = "normal" | "thick" | "dotted" | "invisible";
 
-/** The bracket shapes, plus every shape `@{ shape: … }` names that has no
- * bracket form (by Mermaid's short name). */
-export type FlowShape = FlowBracketShape | Exclude<MermaidShape, LegacyAlias>;
-
-export type FlowBracketShape =
-	| "rect" // [...]
-	| "round" // (...)
-	| "stadium" // ([...])
-	| "subroutine" // [[...]]
-	| "cylinder" // [(...)]
-	| "circle" // ((...))
-	| "double-circle" // (((...)))
-	| "diamond" // {...}
-	| "hexagon" // {{...}}
-	| "parallelogram" // [/.../]
-	| "parallelogram-alt" // [\...\]
-	| "trapezoid" // [/...\]
-	| "trapezoid-alt" // [\.../]
-	| "asymmetric" // >...]
-	| "ellipse"; // (-...-)
-
-/** Mermaid short names that are one of the bracket shapes. */
-type LegacyAlias =
-	| "rect"
-	| "rounded"
-	| "stadium"
-	| "fr-rect"
-	| "cyl"
-	| "circle"
-	| "dbl-circ"
-	| "diam"
-	| "hex"
-	| "lean-r"
-	| "lean-l"
-	| "trap-b"
-	| "trap-t"
-	| "odd";
-
+/** What sits at one end of an edge. */
 export type FlowMarker = "none" | "arrow" | "circle" | "cross";
 
-export type FlowEdge = {
+export type FlowEdge = Styled & {
 	from: string;
 	to: string;
 	/** Display text. A line break is `\n`. */
 	label?: string;
-	labelType?: FlowLabelType;
-	kind: FlowEdgeKind;
-	/** Marker at the target end. Absent means the kind's own: an arrowhead,
-	 * or none for `line` and `invisible`. */
-	endMarker?: FlowMarker;
-	/** Marker at the source end. Absent means none. */
-	startMarker?: FlowMarker;
-	/** Ranks the edge asks to span, when more than one (`--->` is 2). */
-	length?: number;
+	labelType?: LabelType;
+	stroke: FlowStroke;
+	/** The marker at the source end. */
+	start: FlowMarker;
+	/** The marker at the target end. */
+	end: FlowMarker;
+	/** Ranks the edge asks to span: 1, or more for `--->` and longer. */
+	length: number;
 	/** Set on the edges one source sends to several targets in one
 	 * statement (`A --> B & C`), the same number on each: they are drawn as
 	 * one arrow that branches, with one label. */
@@ -132,28 +87,16 @@ export type FlowEdge = {
 	curve?: string;
 	/** `@{ step: n }`: its place in a step-by-step flow. */
 	step?: number;
-	classes?: string[];
-	/** Declarations from `linkStyle` and `style`, each `property:value`. */
-	styles?: string[];
 };
 
-export type FlowEdgeKind =
-	| "arrow" // -->
-	| "line" // ---
-	| "thick" // ==>
-	| "dotted" // -.->
-	| "invisible"; // ~~~
-
-export type FlowSubgraph = {
+export type FlowSubgraph = Styled & {
 	id: string;
-	/** Display text. A line break is `\n`. */
+	/** Display text; the id when absent. A line break is `\n`. */
 	label?: string;
-	labelType?: FlowLabelType;
+	labelType?: LabelType;
 	direction?: FlowDirection;
 	/** IDs of nodes and nested subgraphs contained in this subgraph. */
 	children: string[];
 	/** `id@{ view: collapsed }`: drawn as one node. */
 	collapsed?: boolean;
-	classes?: string[];
-	styles?: string[];
 };

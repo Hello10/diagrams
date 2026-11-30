@@ -42,7 +42,7 @@ export function statePlaintext(ast: StateDiagramAST): string {
 		}
 	}
 	for (const [name, styles] of Object.entries(ast.classDefs ?? {})) {
-		lines.push(`  classDef ${name} ${styles.join(",")}`);
+		lines.push(`  classDef ${name} ${styleList(styles)}`);
 	}
 
 	lines.push(...new Writer(ast, index).scope(ast.states, {}, "  "));
@@ -58,15 +58,16 @@ export function statePlaintext(ast: StateDiagramAST): string {
 	}
 	for (const state of index.byId.values()) {
 		if (state.styles?.length) {
-			lines.push(`  style ${state.id} ${state.styles.join(",")}`);
+			lines.push(`  style ${state.id} ${styleList(state.styles)}`);
 		}
 	}
 	for (const state of index.byId.values()) {
-		if (!state.link) continue;
+		if (!state.click?.href) continue;
+		const href = `"${written(state.click.href, "quoted")}"`;
 		lines.push(
-			state.link.tooltip
-				? `  click ${state.id} "${state.link.href}" "${state.link.tooltip}"`
-				: `  click ${state.id} href "${state.link.href}"`,
+			state.click.tooltip
+				? `  click ${state.id} ${href} "${written(state.click.tooltip, "quoted")}"`
+				: `  click ${state.id} href ${href}`,
 		);
 	}
 	for (const note of ast.notes) lines.push(...noteLines(note));
@@ -82,16 +83,56 @@ function transitionHome(t: Transition, index: StateIndex): Home {
 }
 
 function noteLines(note: StateNote): string[] {
-	// One line holds neither a line break, a colon, nor a semicolon that
-	// is not an entity code's.
-	if (!/[\n:;]/.test(note.text.replace(/#\w+;/g, ""))) {
-		return [`  note ${note.position} ${note.state}: ${note.text}`];
+	// One line holds neither a line break, a colon, nor a semicolon.
+	if (!/[\n:;]/.test(note.text)) {
+		return [
+			`  note ${note.position} ${note.state}: ${written(note.text, "note")}`,
+		];
 	}
 	return [
 		`  note ${note.position} ${note.state}`,
-		...note.text.split("\n").map((line) => `    ${line}`),
+		...written(note.text, "note")
+			.split("\n")
+			// A line that would read as the closing one is spelt out of it.
+			.map((line) => `    ${line.replace(/^e(?=nd\s+note\b)/i, "#101;")}`),
 		"  end note",
 	];
+}
+
+/** Style declarations as one list. A comma inside a value is escaped. */
+function styleList(styles: string[]): string {
+	return styles.map((style) => style.replace(/,/g, "\\,")).join(",");
+}
+
+/** Text as source that reads back as `text`: in quotes, after a colon, or
+ * in a note. What would end it or mean something else there is written as
+ * an entity code, and a line break as `<br/>` where the form is one line. */
+function written(text: string, form: "quoted" | "colon" | "note"): string {
+	return text.replace(
+		/#(?=\w+;)|\\(?=n)|<(?=br\s*\/?>)|%%|"|^`|\n|;|:(?=:|$)/gi,
+		(found) => {
+			switch (found) {
+				case "#":
+					return "#35;";
+				case "\\":
+					return "#92;";
+				case "<":
+					return "#lt;";
+				case "%%":
+					return "#37;#37;";
+				case '"':
+					return form === "quoted" ? "#quot;" : found;
+				case "`":
+					return form === "quoted" ? "#96;" : found;
+				case "\n":
+					return form === "note" ? found : "<br/>";
+				case ";":
+					return form === "colon" ? "#59;" : found;
+				default:
+					return form === "colon" ? "#58;" : found;
+			}
+		},
+	);
 }
 
 /** A transition and where it comes in the diagram's list of them. */
@@ -178,42 +219,22 @@ class Writer {
 				if (isPlain(s) || this.firstInside.has(id)) made.add(id);
 				else declare(s);
 			}
-			const label = t.label ? `: ${t.label}` : "";
+			const label = t.label ? `: ${written(t.label, "colon")}` : "";
 			lines.push(`${indent}${t.from} --> ${t.to}${label}`);
 		}
 		catchUp(here.length);
 		return lines;
 	}
 
-	/** The lines that give a state its name: `state "text" as id`, or
-	 * `id : text` when the text holds a quote. With `always`, a state with
-	 * no name still gets a line, its bare id. */
-	private labelLines(
-		state: StateNode,
-		indent: string,
-		always: boolean,
-	): string[] {
-		if (state.label) {
-			return [
-				state.label.includes('"')
-					? `${indent}${state.id} : ${state.label}`
-					: `${indent}state "${state.label}" as ${state.id}`,
-			];
-		}
-		return always ? [`${indent}${state.id}`] : [];
-	}
-
+	/** A state's declaration, with its body when it is a composite. A state
+	 * that is no more than its id is declared by the id alone. */
 	private state(state: StateNode, indent: string): string[] {
 		const lines: string[] = [];
+		const named = state.label
+			? `"${written(state.label, "quoted")}" as ${state.id}`
+			: state.id;
 		if (isComposite(state)) {
-			const quoted =
-				state.label && !state.label.includes('"')
-					? `"${state.label}" as ${state.id}`
-					: state.id;
-			if (quoted === state.id) {
-				lines.push(...this.labelLines(state, indent, false));
-			}
-			lines.push(`${indent}state ${quoted} {`);
+			lines.push(`${indent}state ${named} {`);
 			const inner = `${indent}  `;
 			if (state.direction) lines.push(`${inner}direction ${state.direction}`);
 			const children = state.children ?? [];
@@ -234,12 +255,12 @@ class Writer {
 			lines.push(`${indent}}`);
 		} else if (isMarked(state)) {
 			lines.push(`${indent}state ${state.id} <<${state.kind}>>`);
-			if (state.label) lines.push(`${indent}${state.id} : ${state.label}`);
+			if (state.label) lines.push(`${indent}state ${named}`);
 		} else {
-			lines.push(...this.labelLines(state, indent, true));
+			lines.push(state.label ? `${indent}state ${named}` : indent + state.id);
 		}
 		for (const text of state.descriptions ?? []) {
-			lines.push(`${indent}${state.id} : ${text}`);
+			lines.push(`${indent}${state.id} : ${written(text, "colon")}`);
 		}
 		return lines;
 	}

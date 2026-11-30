@@ -1,11 +1,102 @@
-import { FONT_SIZE_BODY } from "../../style.ts";
-import { estimateTextWidth, svgEsc } from "../../svg.ts";
-import type { FlowLabelType } from "./flowchartTypes.ts";
+import { FONT_SIZE_BODY } from "./style.ts";
+import { estimateTextWidth, svgEsc } from "./svg.ts";
 
 /**
- * Label text for flowcharts: line breaks, and the bold and italic runs of a
- * markdown string (`` "`**bold** and *italic*`" ``).
+ * Label text as Mermaid writes it, for every diagram: entity codes, line
+ * breaks, and the bold and italic runs of a markdown string
+ * (`` "`**bold** and *italic*`" ``).
  */
+
+/** How a label was written, when not as plain text. A markdown label
+ * carries `**bold**`, `*italic*`, and line breaks. */
+export type LabelType = "markdown";
+
+/** Text read from source: what it says, and how it was written. */
+export type Text = { text: string; type?: LabelType };
+
+const NAMED_ENTITIES: Record<string, string> = {
+	quot: '"',
+	amp: "&",
+	lt: "<",
+	gt: ">",
+	apos: "'",
+	nbsp: "\u00a0",
+	copy: "©",
+	reg: "®",
+	trade: "™",
+	hearts: "♥",
+	larr: "←",
+	rarr: "→",
+	uarr: "↑",
+	darr: "↓",
+	harr: "↔",
+	hellip: "…",
+	mdash: "—",
+	ndash: "–",
+	laquo: "«",
+	raquo: "»",
+	deg: "°",
+	plusmn: "±",
+	times: "×",
+	divide: "÷",
+	euro: "€",
+	pound: "£",
+	yen: "¥",
+	cent: "¢",
+	sect: "§",
+	para: "¶",
+	bull: "•",
+	middot: "·",
+	check: "✓",
+	cross: "✗",
+	infin: "∞",
+	ne: "≠",
+	le: "≤",
+	ge: "≥",
+};
+
+/** Label text as it displays: `<br>` and `\n` become line breaks, and
+ * entity codes (`#quot;`, `#9829;`) become their characters. */
+export function decodeText(raw: string): string {
+	return raw
+		.replace(/<br\s*\/?>/gi, "\n")
+		.replace(/\\n/g, "\n")
+		.replace(/#(\w+);/g, (whole, code: string) => {
+			if (/^\d+$/.test(code)) return String.fromCodePoint(Number(code));
+			return NAMED_ENTITIES[code] ?? whole;
+		});
+}
+
+/** `"string"` or `` "`markdown`" `` starting at `at` in `src`, which may
+ * span lines: its text, and the offset just past it. Undefined when
+ * neither starts there or it never closes. */
+export function readQuoted(
+	src: string,
+	at: number,
+): { text: Text; end: number } | undefined {
+	const lines = (raw: string) =>
+		raw
+			.split("\n")
+			.map((line) => line.trim())
+			.join("\n");
+	if (src.startsWith('"`', at)) {
+		const close = src.indexOf('`"', at + 2);
+		if (close === -1) return undefined;
+		return {
+			text: { text: lines(src.slice(at + 2, close)).trim(), type: "markdown" },
+			end: close + 2,
+		};
+	}
+	if (src[at] === '"') {
+		const close = src.indexOf('"', at + 1);
+		if (close === -1) return undefined;
+		return {
+			text: { text: decodeText(lines(src.slice(at + 1, close))) },
+			end: close + 1,
+		};
+	}
+	return undefined;
+}
 
 export type TextRun = { text: string; bold?: boolean; italic?: boolean };
 export type TextLine = TextRun[];
@@ -18,7 +109,7 @@ export const LABEL_LINE_HEIGHT = 15;
 const ICON_REF = /\bfa[bsrldk]?:fa-[\w-]+[ \t]*/g;
 
 /** A label as lines of runs. */
-export function labelLines(label: string, type?: FlowLabelType): TextLine[] {
+export function labelLines(label: string, type?: LabelType): TextLine[] {
 	const text = label.replace(ICON_REF, "");
 	return text.split("\n").map((line) => {
 		const trimmed = line.trim();
@@ -28,7 +119,7 @@ export function labelLines(label: string, type?: FlowLabelType): TextLine[] {
 
 /** A label on one line with its markdown markers gone: for places that
  * draw plain text only. */
-export function plainLabel(label: string, type?: FlowLabelType): string {
+export function plainLabel(label: string, type?: LabelType): string {
 	return labelLines(label, type)
 		.map((line) => line.map((run) => run.text).join(""))
 		.filter(Boolean)

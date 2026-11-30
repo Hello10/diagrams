@@ -416,14 +416,39 @@ export function routeEdges(
 				node: RoutePlacement,
 				r: number,
 				side: "left" | "right",
-			) =>
-				(rows[r]?.ids ?? []).some((id) => {
-					const p = placements.get(id);
-					if (!p || p.virtual || p.id === node.id) return false;
-					return side === "right"
+			) => {
+				const onSide = (p: RoutePlacement) =>
+					side === "right"
 						? p.x >= node.x + node.width
 						: p.x + p.width <= node.x;
-				});
+				// Another node of its rank, or any box a level line from its
+				// middle would run into: boxes of one rank differ in height,
+				// so a tall neighbour need not share its centre line.
+				return (
+					(rows[r]?.ids ?? []).some((id) => {
+						const p = placements.get(id);
+						return !!p && !p.virtual && p.id !== node.id && onSide(p);
+					}) ||
+					boxes.some(
+						(p) =>
+							p.id !== node.id &&
+							onSide(p) &&
+							p.y < node.cy &&
+							p.y + p.height > node.cy,
+					)
+				);
+			};
+			// The bottom of everything standing beside a node: its rank's
+			// row, and any taller box that reaches further down.
+			const rankBottom = (node: RoutePlacement, r: number) =>
+				Math.max(
+					rows[r]?.bottom ?? node.y + node.height,
+					...boxes
+						.filter(
+							(p) => p.y < node.y + node.height && p.y + p.height > node.y,
+						)
+						.map((p) => p.y + p.height),
+				);
 			const side: "left" | "right" = !beside(to, rank, "right")
 				? "right"
 				: !beside(to, rank, "left")
@@ -443,8 +468,7 @@ export function routeEdges(
 					y: from.cy,
 				});
 			} else {
-				const below = rows[srcRank]?.bottom ?? from.y + from.height;
-				const gapY = below + 14 + channels[side] * 8;
+				const gapY = rankBottom(from, srcRank) + 14 + channels[side] * 8;
 				pts.push(
 					{ x: from.cx, y: from.y + from.height },
 					{ x: from.cx, y: gapY },
@@ -457,8 +481,7 @@ export function routeEdges(
 					{ x: side === "right" ? to.x + to.width : to.x, y: to.cy },
 				);
 			} else {
-				const gapY =
-					(rows[rank]?.bottom ?? to.y + to.height) + 14 + channels[side] * 8;
+				const gapY = rankBottom(to, rank) + 14 + channels[side] * 8;
 				const ex = to.x + to.width * 0.75;
 				pts.push(
 					{ x: apex, y: gapY },

@@ -1,23 +1,20 @@
-import { DiagramParser } from "../../DiagramParser.ts";
-import type { ParseResult, Token } from "../../types.ts";
+import type { HighlightKind } from "../../highlight.ts";
+import { SourceParser } from "../../SourceParser.ts";
+import { type ClassDefs, type Click, splitStyles } from "../../styling.ts";
+import { decodeText, readQuoted } from "../../text.ts";
 import type {
 	StateDiagramAST,
 	StateDirection,
-	StateLink,
 	StateNode,
 	StateNote,
 	Transition,
 } from "./stateTypes.ts";
 
 /**
- * Parses Mermaid state diagram source (the 12.x grammar) straight from the
- * text.
- *
- * The shared tokenizer cannot carry this grammar: descriptions, note
- * bodies, and style declarations are free text, ids take almost any
- * character, and `%%` ends a statement wherever it appears. So the parser
- * scans the source itself, statement by statement, and anything it does not
- * recognise is an error rather than a guess.
+ * The one reader of Mermaid state diagram source (the 12.x grammar): it
+ * scans the text statement by statement, builds the AST, and marks what
+ * each stretch is as it goes. Anything it does not recognise is an error
+ * rather than a guess.
  *
  * Front matter is not its business: `parse` in `api.ts` takes it off, and
  * the title in it, before the source gets here.
@@ -39,7 +36,7 @@ const ID = /(?!["#}])(?:(?!%%)[^\s:\-{])+/y;
 /** The text after a colon: a description or a transition's text. It runs
  * to the end of the line, a `%%` comment, or a `;`, and a colon in it must
  * have text after it. An entity code (`#quot;`) keeps its semicolon. */
-const DESCRIPTION = /[ \t]*:((?:(?!%%)(?:#\w+;|[^:\n;]|:[^:\n;]))+)/y;
+const DESCRIPTION = /[ \t]*:((?:(?!%%)(?:#\w+;|[^:\n;]|:(?=[^:\n;])))+)/y;
 
 /** The text of a note written on one line: the same, with no colon. */
 const NOTE_TEXT = /[ \t]*:((?:(?!%%)(?:#\w+;|[^:\n;]))+)/y;
@@ -56,9 +53,7 @@ type Endpoint = {
 /** How far a composite's body has got through its regions. */
 type Regions = { index: number; used: boolean };
 
-export class StateParser extends DiagramParser<StateDiagramAST> {
-	private src = "";
-	private at = 0;
+export class StateParser extends SourceParser<StateDiagramAST> {
 	private states: StateNode[] = [];
 	private byId = new Map<string, StateNode>();
 	/** The composite holding each state; null at the top level. */
@@ -66,35 +61,21 @@ export class StateParser extends DiagramParser<StateDiagramAST> {
 	private regions = new Map<string, Regions>();
 	private transitions: Transition[] = [];
 	private notes: StateNote[] = [];
-	private classDefs: Record<string, string[]> = Object.create(null) as Record<
-		string,
-		string[]
-	>;
+	private classDefs: ClassDefs = Object.create(null) as ClassDefs;
 	/** `class`, `style` and `click` statements, applied once every state is
 	 * known. */
 	private pendingClasses: Array<{ id: string; name: string }> = [];
 	private pendingStyles: Array<{ id: string; styles: string[] }> = [];
-	private pendingClicks: Array<{ id: string; link: StateLink; at: number }> =
-		[];
+	private pendingClicks: Array<{ id: string; click: Click; at: number }> = [];
 	/** Where each state got a description beyond its first. */
 	private extraDescriptionAt = new Map<string, number>();
 	private direction: StateDirection | undefined;
 	private accTitle: string | undefined;
 	private accDescr: string | undefined;
+	/** Errors so far, warnings left out. */
 	private failures = 0;
 
-	constructor(tokens: Token[] = []) {
-		super(tokens);
-	}
-
-	setSource(lines: string[]): this {
-		this.src = blankDirectives(
-			lines.map((line) => line.replace(/\r$/, "")).join("\n"),
-		);
-		return this;
-	}
-
-	parse(): ParseResult<StateDiagramAST> {
+	protected read(): StateDiagramAST {
 		this.parseHeader();
 		this.parseDocument(null, 0);
 		this.finish();
@@ -109,7 +90,7 @@ export class StateParser extends DiagramParser<StateDiagramAST> {
 		if (this.accDescr) ast.accDescr = this.accDescr;
 		if (this.direction) ast.direction = this.direction;
 		if (Object.keys(this.classDefs).length > 0) ast.classDefs = this.classDefs;
-		return this.result(ast);
+		return ast;
 	}
 
 	// ─── Document ────────────────────────────────────────────────────────────
@@ -117,8 +98,8 @@ export class StateParser extends DiagramParser<StateDiagramAST> {
 	/** `stateDiagram-v2` or `stateDiagram`; a statement may follow it on the
 	 * same line. */
 	private parseHeader(): void {
-		this.skipBlank();
-		if (this.match(/stateDiagram(-v2)?(?=\s|$)/iy)) return;
+		this.skipToStatement();
+		if (this.keyword(/stateDiagram(?:-v2)?(?=\s|$)/iy)) return;
 		this.fail(
 			"A state diagram starts with stateDiagram-v2 or stateDiagram.",
 			this.at,
@@ -129,7 +110,7 @@ export class StateParser extends DiagramParser<StateDiagramAST> {
 	 * `within`. */
 	private parseDocument(within: StateNode | null, openedAt: number): void {
 		while (true) {
-			this.skipBlank();
+			this.skipToStatement();
 			if (this.at >= this.src.length) {
 				if (within) {
 					this.fail(`state ${within.id} { has no closing }.`, openedAt);
@@ -155,9 +136,9 @@ export class StateParser extends DiagramParser<StateDiagramAST> {
 	private endStatement(within: StateNode | null): void {
 		this.skipSpaces();
 		const c = this.src[this.at];
-		if (c === undefined || c === "\n" || c === "#") return;
+		if (c === undefined || c === "\n" || c === "\r") return;
 		if (c === "}" && within) return;
-		if (this.src.startsWith("%%", this.at)) return;
+		if (this.comment()) return;
 		this.fail(`Unexpected ${this.describeHere()}.`, this.at);
 	}
 
@@ -173,68 +154,59 @@ export class StateParser extends DiagramParser<StateDiagramAST> {
 				this.fail("direction is one of TB, TD, BT, LR, RL.", start);
 				return;
 			}
+			this.mark(start, this.at, "keyword");
 			if (within) within.direction = value;
 			else this.direction = value;
 			return;
 		}
 		// Likewise `accTitle` and `accDescr`, keywords only before `:` or `{`.
-		if (this.match(/accTitle[ \t]*:[ \t]*/iy)) {
-			this.accTitle = this.restText() || undefined;
+		if (this.keyword(/(accTitle)[ \t]*:[ \t]*/iy)) {
+			this.accTitle = this.rest("label") || undefined;
 			return;
 		}
-		if (this.match(/accDescr[ \t]*:[ \t]*/iy)) {
-			this.accDescr = this.restText() || undefined;
+		if (this.keyword(/(accDescr)[ \t]*:[ \t]*/iy)) {
+			this.accDescr = this.rest("label") || undefined;
 			return;
 		}
-		if (this.match(/accDescr[ \t]*\{/iy)) {
+		if (this.keyword(/(accDescr)[ \t]*\{/iy)) {
 			const close = this.src.indexOf("}", this.at);
 			if (close === -1) {
 				this.fail("accDescr { has no closing }.", start);
 				return;
 			}
-			this.accDescr =
-				this.src
-					.slice(this.at, close)
-					.split("\n")
-					.map((line) => line.trim())
-					.filter(Boolean)
-					.join("\n") || undefined;
+			const lines: string[] = [];
+			while (this.at < close) {
+				const from = this.at;
+				this.at = Math.min(this.lineEnd(), close);
+				this.markTrimmed(from, "label");
+				const line = this.src.slice(from, this.at).trim();
+				if (line) lines.push(line);
+				if (this.at < close) this.at += 1;
+			}
+			this.accDescr = lines.join("\n") || undefined;
 			this.at = close + 1;
 			return;
 		}
 		// Parsed for Mermaid's sake; neither changes the picture there or here.
-		if (this.match(/hide[ \t]+empty[ \t]+description(?![^\s}%])/iy)) return;
-		if (this.match(/scale[ \t]+/iy)) {
-			if (!this.match(/\d+[ \t]+width(?![^\s}%])/iy)) {
+		if (this.keyword(/hide[ \t]+empty[ \t]+description(?![^\s}%])/iy)) return;
+		if (this.keyword(/(scale)[ \t]+/iy)) {
+			const from = this.at;
+			const size = this.keyword(/\d+[ \t]+(width)(?![^\s}%])/iy);
+			if (!size) {
 				this.fail("scale takes a number and width: scale 350 width.", start);
+				return;
 			}
+			this.mark(from, from + size[0].search(/[ \t]/), "data");
 			return;
 		}
-		if (this.match(/classDef[ \t]+/iy)) {
-			this.parseClassDef(start);
-			return;
-		}
-		if (this.match(/class[ \t]+/iy)) {
-			this.parseClass(start);
-			return;
-		}
-		if (this.match(/style[ \t]+/iy)) {
-			this.parseStyle(start);
-			return;
-		}
-		if (this.match(/click[ \t]+/iy)) {
-			this.parseClick(start);
-			return;
-		}
-		if (this.match(/state[ \t]+/iy)) {
-			this.parseState(within, start);
-			return;
-		}
-		if (this.match(/note[ \t]+/iy)) {
-			this.parseNote(within, start);
-			return;
-		}
+		if (this.keyword(/(classDef)[ \t]+/iy)) return this.parseClassDef(start);
+		if (this.keyword(/(class)[ \t]+/iy)) return this.parseClass(start);
+		if (this.keyword(/(style)[ \t]+/iy)) return this.parseStyle(start);
+		if (this.keyword(/(click)[ \t]+/iy)) return this.parseClick(start);
+		if (this.keyword(/(state)[ \t]+/iy)) return this.parseState(within, start);
+		if (this.keyword(/(note)[ \t]+/iy)) return this.parseNote(within, start);
 		if (this.match(/--(?!>)/y)) {
+			this.mark(start, this.at, "operator");
 			if (!within) {
 				this.fail("-- separates regions inside a composite state.", start);
 				return;
@@ -265,7 +237,9 @@ export class StateParser extends DiagramParser<StateDiagramAST> {
 			return;
 		}
 		this.skipSpaces();
+		const arrowAt = this.at;
 		if (this.match(/-->/y)) {
+			this.mark(arrowAt, this.at, "operator");
 			this.skipSpaces();
 			const toAt = this.at;
 			const to = this.readEndpoint();
@@ -326,34 +300,61 @@ export class StateParser extends DiagramParser<StateDiagramAST> {
 		let star = false;
 		if (this.src.startsWith("[*]", this.at)) {
 			this.at += 3;
+			this.mark(at, this.at, "keyword");
 			id = "[*]";
 			star = true;
 		} else {
-			const m = this.match(ID);
-			if (!m) return null;
-			id = m[0];
+			const found = this.id();
+			if (found === undefined) return null;
+			id = found;
 		}
 		const endpoint: Endpoint = { id, star, at };
-		if (this.match(/[ \t]*:::[ \t]*/y)) {
-			const name = this.match(ID);
-			if (!name) {
+		const separator = this.match(/([ \t]*):::[ \t]*/y);
+		if (separator) {
+			const from = this.at - separator[0].length + (separator[1] ?? "").length;
+			this.mark(from, from + 3, "operator");
+			const name = this.id();
+			if (name === undefined) {
 				this.fail("Expected a class name after :::.", this.at);
 				return null;
 			}
-			endpoint.className = name[0];
+			endpoint.className = name;
 		}
 		return endpoint;
 	}
 
-	/** `: text`, if a colon is next. */
+	/** An id at the position, marked as a name. */
+	private id(): string | undefined {
+		const from = this.at;
+		const m = this.match(ID);
+		if (!m) return undefined;
+		this.mark(from, this.at, "type");
+		return m[0];
+	}
+
+	/** `: text`, if a colon is next: the text as it reads. */
 	private readDescription(): string | undefined {
-		const text = this.match(DESCRIPTION)?.[1]?.trim();
-		if (text) return text;
+		const from = this.at;
+		const m = this.match(DESCRIPTION);
+		const text = m?.[1]?.trim();
+		if (m && text) {
+			this.markTrimmed(from + m[0].length - (m[1] ?? "").length, "label");
+			return decodeText(text);
+		}
 		this.skipSpaces();
 		if (this.src[this.at] === ":") {
 			this.fail("Expected text after the colon.", this.at);
 		}
 		return undefined;
+	}
+
+	/** A quoted string at the position, marked as one: what it says. */
+	private quoted(): string | undefined {
+		const found = readQuoted(this.src, this.at);
+		if (!found) return undefined;
+		this.mark(this.at, found.end, "string");
+		this.at = found.end;
+		return found.text.text;
 	}
 
 	/** `state id`, `state "description" as id`, either with a `{ … }` body,
@@ -370,35 +371,39 @@ export class StateParser extends DiagramParser<StateDiagramAST> {
 				this.fail("State name must be a single word.", this.at);
 				return;
 			}
+			const idAt = this.at + (marker[1] ?? "").indexOf(id);
+			this.mark(idAt, idAt + id.length, "type");
 			const node = this.mention(id, within, this.at);
 			node.kind = (marker[2] ?? marker[3] ?? "").toLowerCase() as
 				| "fork"
 				| "join"
 				| "choice";
 			this.at += marker[0].length;
+			this.markTrimmed(
+				this.at - marker[0].length + (marker[1] ?? "").length,
+				"keyword",
+			);
 			return;
 		}
 
 		let node: StateNode;
 		if (this.src[this.at] === '"') {
-			const close = this.src.indexOf('"', this.at + 1);
-			if (close === -1) {
+			const description = this.quoted();
+			if (description === undefined) {
 				this.fail("The state description has no closing quote.", this.at);
 				return;
 			}
-			const description = this.src.slice(this.at + 1, close).trim();
-			this.at = close + 1;
-			if (!this.match(/[ \t]*as[ \t]+/iy)) {
+			if (!this.keyword(/[ \t]*(as)[ \t]+/iy)) {
 				this.fail("Expected as and an id after the description.", this.at);
 				return;
 			}
 			const idAt = this.at;
-			const id = this.match(ID);
-			if (!id) {
+			const id = this.id();
+			if (id === undefined) {
 				this.fail("Expected a state id after as.", idAt);
 				return;
 			}
-			node = this.mention(id[0], within, idAt);
+			node = this.mention(id, within, idAt);
 			if (description) this.describe(node, description, start);
 			// `state "text" as id : more text`
 			const before = this.failures;
@@ -407,8 +412,8 @@ export class StateParser extends DiagramParser<StateDiagramAST> {
 			if (more !== undefined) this.describe(node, more, start);
 		} else {
 			const idAt = this.at;
-			const id = this.match(ID);
-			if (!id) {
+			const id = this.id();
+			if (id === undefined) {
 				this.fail("state needs a name.", idAt);
 				return;
 			}
@@ -417,6 +422,7 @@ export class StateParser extends DiagramParser<StateDiagramAST> {
 			const ended =
 				next === undefined ||
 				next === "\n" ||
+				next === "\r" ||
 				next === "{" ||
 				next === "}" ||
 				next === "#" ||
@@ -425,7 +431,7 @@ export class StateParser extends DiagramParser<StateDiagramAST> {
 				this.fail("State name must be a single word.", idAt);
 				return;
 			}
-			node = this.mention(id[0], within, idAt);
+			node = this.mention(id, within, idAt);
 		}
 
 		this.skipSpaces();
@@ -507,39 +513,40 @@ export class StateParser extends DiagramParser<StateDiagramAST> {
 	private parseNote(within: StateNode | null, start: number): void {
 		if (this.src[this.at] === '"') {
 			// `note "text" as N1`: Mermaid reads it and draws nothing.
-			const text = this.readQuoted();
-			if (text === undefined) {
+			if (this.quoted() === undefined) {
 				this.fail("The note text has no closing quote.", this.at);
 				return;
 			}
-			if (!this.match(/[ \t]*as[ \t]*/iy) || !this.match(ID)) {
+			if (!this.keyword(/[ \t]*(as)[ \t]*/iy) || this.id() === undefined) {
 				this.fail("Expected as and an id after the note text.", this.at);
 				return;
 			}
 			this.caution("A floating note is not drawn.", start);
 			return;
 		}
-		const side = this.match(/(left|right)[ \t]+of[ \t]+/iy);
+		const side = this.keyword(/((left|right)[ \t]+of)[ \t]+/iy);
 		if (!side) {
 			this.fail("note needs left of or right of, then a state.", start);
 			return;
 		}
 		const position =
-			(side[1] ?? "").toLowerCase() === "left" ? "left of" : "right of";
+			(side[2] ?? "").toLowerCase() === "left" ? "left of" : "right of";
 		const idAt = this.at;
-		const id = this.match(ID);
-		if (!id) {
+		const id = this.id();
+		if (id === undefined) {
 			this.fail("Expected a state id for the note.", idAt);
 			return;
 		}
 
 		this.skipSpaces();
 		if (this.src[this.at] === ":") {
+			const from = this.at + 1;
 			const text = this.match(NOTE_TEXT)?.[1]?.trim();
 			if (!text) {
 				this.fail("The note has no text.", start);
 				return;
 			}
+			this.markTrimmed(from, "label");
 			const next = this.src[this.at];
 			if (next === ":" || next === ";") {
 				this.fail(
@@ -548,27 +555,24 @@ export class StateParser extends DiagramParser<StateDiagramAST> {
 				);
 				return;
 			}
-			this.mention(id[0], within, idAt);
-			this.notes.push({ position, state: id[0], text });
+			this.mention(id, within, idAt);
+			this.notes.push({ position, state: id, text: decodeText(text) });
 			return;
 		}
 
 		// Text on the opening line is the note's first line.
-		const lines = [this.restText()];
+		const lines = [this.rest("label")];
+		this.skipLine();
 		while (true) {
 			if (this.at >= this.src.length) {
 				this.fail("The note has no end note.", start);
 				return;
 			}
 			this.at += 1;
-			const line = this.peekLine();
-			const end = /^[ \t]*end[ \t]+note\b/i.exec(line);
-			if (end) {
-				this.at += end[0].length;
-				break;
-			}
-			if (!/^[ \t]*%%/.test(line)) lines.push(line.trim());
-			this.at = this.lineEnd();
+			const from = this.at;
+			if (this.keyword(/[ \t]*(end[ \t]+note)\b/iy)) break;
+			lines.push(this.restOfLine().trim());
+			this.markTrimmed(from, "label");
 		}
 		while (lines.length > 0 && !lines[0]) lines.shift();
 		while (lines.length > 0 && !lines[lines.length - 1]) lines.pop();
@@ -576,16 +580,22 @@ export class StateParser extends DiagramParser<StateDiagramAST> {
 			this.fail("The note has no text.", start);
 			return;
 		}
-		this.mention(id[0], within, idAt);
-		this.notes.push({ position, state: id[0], text: lines.join("\n") });
+		this.mention(id, within, idAt);
+		this.notes.push({
+			position,
+			state: id,
+			text: decodeText(lines.join("\n")),
+		});
 	}
 
 	// ─── Styling and links ───────────────────────────────────────────────────
 
 	/** `classDef name property:value,…` */
 	private parseClassDef(start: number): void {
+		const from = this.at;
 		const name = this.match(/(\w+)[ \t]+/y)?.[1];
-		const styles = splitStyles(this.restText());
+		if (name) this.mark(from, from + name.length, "type");
+		const styles = this.declarations();
 		if (!name || styles.length === 0) {
 			this.fail(
 				"classDef needs a name and at least one property:value.",
@@ -598,13 +608,16 @@ export class StateParser extends DiagramParser<StateDiagramAST> {
 
 	/** `class id[, id] name`. The ids are words: letters, digits, `_`. */
 	private parseClass(start: number): void {
-		const m = /^(\w+(?:,[ \t]*\w+)*)[ \t]+(\S.*)$/.exec(this.restText());
-		if (!m) {
+		const from = this.at;
+		const ids = this.match(/(\w+(?:,[ \t]*\w+)*)[ \t]+(?=\S)/y)?.[1];
+		const names = ids ? this.rest("type") : "";
+		if (!ids || !names) {
 			this.fail("class needs state ids and a class name.", start);
 			return;
 		}
-		for (const id of (m[1] ?? "").split(",")) {
-			for (const name of (m[2] ?? "").split(/\s+/)) {
+		this.mark(from, from + ids.length, "type");
+		for (const id of ids.split(",")) {
+			for (const name of names.split(/\s+/)) {
 				this.pendingClasses.push({ id: id.trim(), name });
 			}
 		}
@@ -612,32 +625,40 @@ export class StateParser extends DiagramParser<StateDiagramAST> {
 
 	/** `style id[,id] property:value,…`. The ids are words, as for `class`. */
 	private parseStyle(start: number): void {
-		const m = /^(\w+(?:,\w+)*)[ \t]+(\S.*)$/.exec(this.restText());
-		const styles = splitStyles(m?.[2] ?? "");
-		if (!m || styles.length === 0) {
+		const from = this.at;
+		const ids = this.match(/(\w+(?:,\w+)*)[ \t]+(?=\S)/y)?.[1];
+		const styles = ids ? this.declarations() : [];
+		if (!ids || styles.length === 0) {
 			this.fail(
 				"style needs state ids and at least one property:value.",
 				start,
 			);
 			return;
 		}
-		for (const id of (m[1] ?? "").split(",")) {
+		this.mark(from, from + ids.length, "type");
+		for (const id of ids.split(",")) {
 			this.pendingStyles.push({ id, styles });
 		}
 	}
 
+	/** The style declarations that end a statement. Mermaid drops every
+	 * `;` from them. */
+	private declarations(): string[] {
+		return splitStyles(this.rest("data").replace(/;/g, ""));
+	}
+
 	/** `click id "url" "tooltip"` or `click id href "url"`. */
 	private parseClick(start: number): void {
-		const id = this.match(ID);
-		if (!id) {
+		const id = this.id();
+		if (id === undefined) {
 			this.fail("click needs a state id.", start);
 			return;
 		}
 		this.skipSpaces();
-		const named = this.match(/href[ \t]+/iy);
-		const href = this.readQuoted();
+		const named = this.keyword(/(href)[ \t]+/iy);
+		const href = this.quoted();
 		this.skipSpaces();
-		const tooltip = named ? undefined : this.readQuoted();
+		const tooltip = named ? undefined : this.quoted();
 		if (href === undefined || (!named && tooltip === undefined)) {
 			this.fail(
 				'click takes href "link", or "link" "tooltip", each in quotes.',
@@ -645,19 +666,9 @@ export class StateParser extends DiagramParser<StateDiagramAST> {
 			);
 			return;
 		}
-		const link: StateLink = { href };
-		if (tooltip) link.tooltip = tooltip;
-		this.pendingClicks.push({ id: id[0], link, at: start });
-	}
-
-	/** A quoted string on this line, without its quotes. */
-	private readQuoted(): string | undefined {
-		if (this.src[this.at] !== '"') return undefined;
-		const close = this.src.indexOf('"', this.at + 1);
-		if (close === -1 || close > this.lineEnd()) return undefined;
-		const text = this.src.slice(this.at + 1, close);
-		this.at = close + 1;
-		return text;
+		const click: Click = { href };
+		if (tooltip) click.tooltip = tooltip;
+		this.pendingClicks.push({ id, click, at: start });
 	}
 
 	/** Settle what could not be known until the whole source was read. */
@@ -690,9 +701,9 @@ export class StateParser extends DiagramParser<StateDiagramAST> {
 			const node = this.byId.get(id);
 			if (node) node.styles = [...styles];
 		}
-		for (const { id, link, at } of this.pendingClicks) {
+		for (const { id, click, at } of this.pendingClicks) {
 			const node = this.byId.get(id);
-			if (node) node.link = link;
+			if (node) node.click = click;
 			else this.caution(`click names ${id}, which is not a state.`, at);
 		}
 	}
@@ -705,51 +716,35 @@ export class StateParser extends DiagramParser<StateDiagramAST> {
 
 	// ─── Scanning ────────────────────────────────────────────────────────────
 
-	/** Match a sticky regex at the position, and move past it. */
-	private match(re: RegExp): RegExpExecArray | null {
-		re.lastIndex = this.at;
-		const m = re.exec(this.src);
-		if (!m || m.index !== this.at) return null;
-		this.at += m[0].length;
-		return m;
-	}
-
-	private skipSpaces(): void {
-		while (this.src[this.at] === " " || this.src[this.at] === "\t")
-			this.at += 1;
-	}
-
-	/** Skip whitespace, newlines, and comments: `%%` or `#` to the end of
-	 * the line. */
-	private skipBlank(): void {
+	/** On to the next statement: past whitespace, newlines, and comments. */
+	private skipToStatement(): void {
 		while (this.at < this.src.length) {
-			const c = this.src[this.at] as string;
-			if (/\s/.test(c)) {
-				this.at += 1;
-			} else if (c === "#" || this.src.startsWith("%%", this.at)) {
-				this.at = this.lineEnd();
-			} else {
-				return;
-			}
+			if (/\s/.test(this.src[this.at] as string)) this.at += 1;
+			else if (!this.comment()) return;
 		}
 	}
 
-	private lineEnd(): number {
-		const nl = this.src.indexOf("\n", this.at);
-		return nl === -1 ? this.src.length : nl;
+	/** A comment at the position, `%%` or `#` to the end of the line:
+	 * marked and passed. */
+	private comment(): boolean {
+		if (this.src[this.at] !== "#" && !this.src.startsWith("%%", this.at)) {
+			return false;
+		}
+		const from = this.at;
+		this.skipLine();
+		this.markTrimmed(from, "comment");
+		return true;
 	}
 
-	private peekLine(): string {
-		return this.src.slice(this.at, this.lineEnd());
-	}
-
-	/** The text up to the end of the line, without a `%%` comment or the
-	 * space around it. */
-	private restText(): string {
-		const end = this.lineEnd();
-		const text = this.src.slice(this.at, end);
-		this.at = end;
-		return (text.split("%%")[0] ?? "").trim();
+	/** The text up to the end of the line or a `%%` comment, without the
+	 * space around it, marked as `kind`. */
+	private rest(kind: HighlightKind): string {
+		const from = this.at;
+		const line = this.peekLine();
+		const comment = line.indexOf("%%");
+		this.at += comment === -1 ? line.length : comment;
+		this.markTrimmed(from, kind);
+		return this.src.slice(from, this.at).trim();
 	}
 
 	/** After an error: on to the next line, or to the `}` on this one that
@@ -760,40 +755,17 @@ export class StateParser extends DiagramParser<StateDiagramAST> {
 		this.at = close !== -1 && close < end ? close : end;
 	}
 
-	private describeHere(): string {
-		const word = /^\S{1,20}/.exec(this.peekLine());
-		return word ? `"${word[0]}"` : "end of line";
-	}
-
-	private position(offset: number): { line: number; col: number } {
-		const before = this.src.slice(0, Math.max(0, offset));
-		return {
-			line: before.split("\n").length,
-			col: offset - before.lastIndexOf("\n"),
-		};
-	}
-
-	private fail(message: string, offset: number): void {
+	protected override fail(message: string, offset: number): void {
 		this.failures += 1;
-		this.errors.push({ message, ...this.position(offset), severity: "error" });
+		super.fail(message, offset);
 	}
 
-	/** Something valid that this library does not draw. */
+	/** Report something valid that this library does not draw. */
 	private caution(message: string, offset: number): void {
-		this.errors.push({
-			message,
-			...this.position(offset),
-			severity: "warning",
-		});
+		super.fail(message, offset);
+		const warning = this.errors[this.errors.length - 1];
+		if (warning) warning.severity = "warning";
 	}
-}
-
-/** Blank out `%%{ … }%%` directives, keeping every newline so positions
- * still match the source. */
-function blankDirectives(source: string): string {
-	return source.replace(/%%\{[\s\S]*?\}%%/g, (text) =>
-		text.replace(/[^\n]/g, " "),
-	);
 }
 
 function isId(text: string): boolean {
@@ -805,12 +777,4 @@ function isId(text: string): boolean {
 function addClass(node: StateNode, name: string): void {
 	if (!node.classes) node.classes = [];
 	if (!node.classes.includes(name)) node.classes.push(name);
-}
-
-/** `fill:#f00,color:white;` as its declarations. */
-function splitStyles(text: string): string[] {
-	return text
-		.split(",")
-		.map((part) => part.replace(/;/g, "").trim())
-		.filter(Boolean);
 }

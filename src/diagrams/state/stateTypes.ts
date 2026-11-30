@@ -1,12 +1,18 @@
+import type { FlowAxis } from "../../orientation.ts";
+import type { ClassDefs, Click, Styled } from "../../styling.ts";
 import type { DiagramAST } from "../../types.ts";
 
 /** Which way a diagram, or the inside of a composite state, flows. `TD`
  * in the source is `TB` here. */
-export type StateDirection = "TB" | "BT" | "LR" | "RL";
+export type StateDirection = FlowAxis;
 
 /**
  * A Mermaid state diagram. Its `title` comes from front matter only; state
  * diagrams have no title statement.
+ *
+ * Text (labels, descriptions, transition and note text) is held as it
+ * reads: `<br>` and `\n` in the source are line breaks here, and entity
+ * codes are their characters.
  */
 export type StateDiagramAST = DiagramAST & {
 	type: "stateDiagram";
@@ -18,14 +24,15 @@ export type StateDiagramAST = DiagramAST & {
 	transitions: Transition[];
 	notes: StateNote[];
 	/** `classDef name property:value,…`: the declarations of each class. */
-	classDefs?: Record<string, string[]>;
+	classDefs?: ClassDefs;
 };
 
-export type StateNode = {
+/** A state. Its `classes` come from `class` and `:::`, in order; its
+ * `styles` from a `style` statement. */
+export type StateNode = Styled & {
 	id: string;
-	/** The text shown in place of the id, as written: `state "text" as id`
-	 * or the first `id : text`. `<br>`, `\n`, and entity codes are still in
-	 * it; drawing turns them into line breaks and characters. */
+	/** The text shown in place of the id: `state "text" as id`, or the
+	 * first `id : text`. */
 	label?: string;
 	/** Each further `id : text`, drawn as lines under the label. */
 	descriptions?: string[];
@@ -42,17 +49,8 @@ export type StateNode = {
 	/** `direction LR` inside this composite's body; top to bottom when
 	 * unset, whatever the diagram's own direction. */
 	direction?: StateDirection;
-	/** Classes given with `class` or `:::`, in order. */
-	classes?: string[];
-	/** The declarations of a `style` statement. */
-	styles?: string[];
 	/** `click id href "url"`, or `click id "url" "tooltip"`. */
-	link?: StateLink;
-};
-
-export type StateLink = {
-	href: string;
-	tooltip?: string;
+	click?: Click;
 };
 
 export type Transition = {
@@ -60,7 +58,6 @@ export type Transition = {
 	from: string;
 	/** A state's id, or `[*]` for the end of the scope it is written in. */
 	to: string;
-	/** The text as written; see `StateNode.label`. */
 	label?: string;
 	/** For a transition from or to `[*]` written inside a composite: that
 	 * composite's id. Unset at the top level, and when neither end is
@@ -73,6 +70,6 @@ export type Transition = {
 export type StateNote = {
 	position: "left of" | "right of";
 	state: string;
-	/** The text as written, one line per line of a block note. */
+	/** One line per line of a block note. */
 	text: string;
 };

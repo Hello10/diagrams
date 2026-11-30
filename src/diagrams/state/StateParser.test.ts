@@ -1,20 +1,20 @@
 /**
- * state/parser.test.ts
+ * state/StateParser.test.ts
  *
- * Unit tests for the StateParser in isolation.
- * Structural assertions on the AST — not rendering or API integration.
- *
- * Compatibility fixtures verify that valid plaintext state diagram syntax
- * parses without hard errors. The bar is structural equivalence, not
- * pixel-identical output.
+ * What the parser reads from Mermaid state diagram source: assertions on
+ * the AST and on the errors, with `StateParser` on its own.
  */
 
-import { createParseHelper } from "../../testUtils.ts";
-import { tokenize } from "../../tokenizer.ts";
 import { StateParser } from "./StateParser.ts";
 import type { StateDiagramAST, StateNode } from "./stateTypes.ts";
 
-const parse = createParseHelper<StateDiagramAST, StateParser>(StateParser);
+/** The AST of a source, whole or as far as its errors let it get. */
+function parse(source: string): StateDiagramAST {
+	const result = new StateParser(source).parse();
+	const ast = result.ok ? result.ast : result.partialAst;
+	if (!ast) throw new Error("no AST");
+	return ast;
+}
 
 /** The body of a diagram, parsed. */
 function body(text: string): StateDiagramAST {
@@ -23,7 +23,7 @@ function body(text: string): StateDiagramAST {
 
 /** The errors and warnings a source gives, as `line:col message`. */
 function problems(source: string): string[] {
-	const result = new StateParser([]).setSource(source.split("\n")).parse();
+	const result = new StateParser(source).parse();
 	const list = result.ok ? (result.warnings ?? []) : result.errors;
 	return list.map((e) => `${e.severity} ${e.line}:${e.col} ${e.message}`);
 }
@@ -242,10 +242,7 @@ describe("compatibility — must parse without error", () => {
 
 	for (const [description, source] of FIXTURES) {
 		test(description, () => {
-			const tokens = tokenize(source);
-			const parser = new StateParser(tokens);
-			parser.setSource(source.split("\n"));
-			const result = parser.parse();
+			const result = new StateParser(source).parse();
 			const hardErrors = result.ok
 				? []
 				: result.errors.filter((e) => e.severity === "error");
@@ -301,13 +298,15 @@ describe("state descriptions", () => {
 		});
 	});
 
-	test("text is kept as written: breaks and entity codes are for drawing", () => {
+	test("text is held as it reads: line breaks and entity codes decoded", () => {
 		const ast = body(`  state "Line1<br/>Line2" as br1
   a --> b : one\\ntwo
-  c : say #quot;hi#quot;`);
-		expect(find(ast, "br1")?.label).toBe("Line1<br/>Line2");
-		expect(ast.transitions[0]?.label).toBe("one\\ntwo");
-		expect(find(ast, "c")?.label).toBe("say #quot;hi#quot;");
+  c : say #quot;hi#quot; #9829;
+  note right of c : first<br>second`);
+		expect(find(ast, "br1")?.label).toBe("Line1\nLine2");
+		expect(ast.transitions[0]?.label).toBe("one\ntwo");
+		expect(find(ast, "c")?.label).toBe('say "hi" ♥');
+		expect(ast.notes[0]?.text).toBe("first\nsecond");
 	});
 
 	test("a composite takes one description only", () => {
@@ -707,9 +706,8 @@ describe("comments", () => {
 	});
 
 	test("text ends at a semicolon, unless it is an entity code's", () => {
-		expect(find(body("  c : say #quot;hi#quot;"), "c")?.label).toBe(
-			"say #quot;hi#quot;",
-		);
+		expect(find(body("  c : say #quot;hi#quot;"), "c")?.label).toBe('say "hi"');
+		expect(find(body("  c : a:#58;b"), "c")?.label).toBe("a::b");
 		expect(problems("stateDiagram-v2\n  a --> b : go; on\n  c : x::y")).toEqual(
 			['error 2:15 Unexpected ";".', 'error 3:8 Unexpected "::y".'],
 		);
@@ -801,11 +799,11 @@ describe("links", () => {
 		const ast = body(`  S1 --> S2
   click S1 "https://example.com" "Go to Example"
   click S2 href "https://example.org"`);
-		expect(find(ast, "S1")?.link).toEqual({
+		expect(find(ast, "S1")?.click).toEqual({
 			href: "https://example.com",
 			tooltip: "Go to Example",
 		});
-		expect(find(ast, "S2")?.link).toEqual({ href: "https://example.org" });
+		expect(find(ast, "S2")?.click).toEqual({ href: "https://example.org" });
 	});
 
 	test("a link alone, or href with a tooltip, is not a click Mermaid has", () => {

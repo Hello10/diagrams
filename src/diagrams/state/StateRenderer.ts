@@ -18,6 +18,14 @@ import {
 	reorderRanksByMedian,
 } from "../../layout.ts";
 import {
+	type Box as Rect,
+	type FlowAxis,
+	frameOf,
+	isHorizontal,
+	labelAlong,
+	mapPath,
+} from "../../orientation.ts";
+import {
 	partitionEdgesByScope,
 	ROOT_SCOPE,
 	type ScopePhantom,
@@ -26,6 +34,7 @@ import {
 	COLOR_COMPOUND_HEADER_FILL,
 	COLOR_EDGE,
 	COLOR_LABEL,
+	COLOR_NODE_STROKE,
 	COLOR_NOTE_BORDER,
 	COLOR_NOTE_FILL,
 	COLOR_NOTE_FOLD,
@@ -34,7 +43,16 @@ import {
 	FONT_SIZE_LABEL,
 	PADDING_OUTER,
 	RADIUS_COMPOUND,
+	STROKE_BOLD,
+	STROKE_EMPHASIZED,
 } from "../../style.ts";
+import {
+	declarations,
+	readableOn,
+	shapeLook,
+	stylesOf,
+	wrapClick,
+} from "../../styling.ts";
 import {
 	arrowMarker,
 	edgeLabel,
@@ -45,14 +63,13 @@ import {
 	svgEsc,
 	type TextAnchor,
 } from "../../svg.ts";
-import { decodeText } from "../flowchart/FlowchartParser.ts";
 import {
 	labelLines,
 	linesHeight,
 	linesWidth,
 	renderLines,
 	type TextLine,
-} from "../flowchart/flowchartText.ts";
+} from "../../text.ts";
 import { statePlaintext } from "./statePlaintext.ts";
 import {
 	indexStates,
@@ -64,13 +81,7 @@ import {
 	scopeKey,
 	starHome,
 } from "./stateScopes.ts";
-import { readableOn, stateLook } from "./stateStyle.ts";
-import type {
-	StateDiagramAST,
-	StateLink,
-	StateNode,
-	StateNote,
-} from "./stateTypes.ts";
+import type { StateDiagramAST, StateNode, StateNote } from "./stateTypes.ts";
 
 // ─── Layout constants (diagram-specific; style tokens come from ../../style.ts) ───
 
@@ -90,6 +101,9 @@ const BAR_LANE = 24;
 
 const RANK_GAP_Y = 56;
 const NODE_GAP_X = 32;
+/** Sideways, a transition's text lies along the gap between two ranks:
+ * the gap is the longest text and this much. */
+const RANK_LABEL_PAD = 28;
 
 const COMPOUND_HEADER = 26;
 const COMPOUND_BOTTOM_PAD = 16;
@@ -98,7 +112,7 @@ const COMPOUND_TOP_INNER_PAD = 14;
 /** The same, in a composite a transition enters from outside: room for
  * the arrow between the header and the state it reaches. */
 const COMPOUND_TOP_CROSSED_PAD = 36;
-/** Either side of a concurrency region, inside its composite. */
+/** Around a region of a composite that has several. */
 const REGION_PAD = 20;
 
 const MARKER_RADIUS = 8;
@@ -155,6 +169,8 @@ interface LayoutNode {
 	width: number;
 	height: number;
 	innerLayout?: LayoutResult;
+	/** On a region: true when the regions are one above another. */
+	stacked?: boolean;
 }
 
 interface Placement {
@@ -203,6 +219,7 @@ interface NotePosition {
 
 type Pt = { x: number; y: number };
 
+/** A box in the flow space of the transition being placed. */
 interface Box {
 	x: number;
 	y: number;
@@ -214,26 +231,19 @@ interface Box {
 	compound: boolean;
 }
 
+/** The header strip of a composite, on the screen. */
+interface Band {
+	x1: number;
+	x2: number;
+	top: number;
+	bottom: number;
+}
+
 interface Bounds {
 	x1: number;
 	y1: number;
 	x2: number;
 	y2: number;
-}
-
-/** A link address, unless it would run script. */
-function safeUrl(url: string): string {
-	return /^\s*(javascript|vbscript|data:text\/html)/i.test(url) ? "#" : url;
-}
-
-function wrapLink(link: StateLink, parts: string[]): string {
-	const tooltip = link.tooltip ? `<title>${svgEsc(link.tooltip)}</title>` : "";
-	return `<a href="${svgEsc(safeUrl(link.href))}">${tooltip}${parts.join("")}</a>`;
-}
-
-/** Text as it displays, in lines. */
-function textLines(raw: string): TextLine[] {
-	return labelLines(decodeText(raw));
 }
 
 function lineText(line: TextLine | undefined): string {
@@ -253,7 +263,9 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 	private readonly txByScope: Map<string, ResolvedTx[]>;
 	private readonly crossTx: ResolvedTx[];
 	private readonly phantomsByScope: Map<string, ScopePhantom<ResolvedTx>[]>;
-	/** Composites a transition enters from outside. */
+	/** Composites with a transition across their border. */
+	private readonly crossed = new Set<string>();
+	/** Those a transition enters from above, under the header. */
 	private readonly crossedTops = new Set<string>();
 	/** Arrows at each fork and join: the most on either side. */
 	private readonly fan = new Map<string, { in: number; out: number }>();
@@ -291,6 +303,16 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 		this.crossTx = partitioned.crossScope;
 		this.phantomsByScope = partitioned.phantomsByScope;
 		for (const t of this.crossTx) {
+			const from = this.scopesOf(t.from);
+			const to = this.scopesOf(t.to);
+			for (const scope of from)
+				if (!to.includes(scope)) this.crossed.add(scope);
+			for (const scope of to)
+				if (!from.includes(scope)) this.crossed.add(scope);
+		}
+		for (const t of this.crossTx) {
+			// Only a top-to-bottom transition enters under a header.
+			if (this.edgeDir(t) !== "TB") continue;
 			const inside = this.scopesOf(t.to);
 			if (inside.includes(t.from)) this.crossedTops.add(t.from);
 			const outside = new Set([t.from, ...this.scopesOf(t.from)]);
@@ -368,7 +390,7 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 			const from = t.from === STAR ? this.marker("start", star) : t.from;
 			const to = t.to === STAR ? this.marker("end", star) : t.to;
 			const tx: ResolvedTx = { from, to };
-			const lines = t.label ? textLines(t.label).map(lineText) : [];
+			const lines = t.label ? labelLines(t.label).map(lineText) : [];
 			if (lines.some(Boolean)) {
 				tx.lines = lines;
 				tx.label = lines.reduce((a, b) => (b.length > a.length ? b : a));
@@ -416,6 +438,29 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 		return scopes;
 	}
 
+	/** The direction a scope's contents flow. The top level takes the
+	 * diagram's. A composite takes its own, top to bottom when it states
+	 * none, whatever is around it; but one with a transition across its
+	 * border cannot be laid out apart from what that joins it to, and, as in
+	 * Mermaid, flows the way its parent does. A region flows as its
+	 * composite. */
+	private scopeDir(scope: string): FlowAxis {
+		if (scope === ROOT_SCOPE) return this.ast.direction ?? "TB";
+		const parent = this.containing.get(scope) ?? ROOT_SCOPE;
+		if (isRegionKey(scope) || this.crossed.has(scope)) {
+			return this.scopeDir(parent);
+		}
+		return this.index.byId.get(scope)?.direction ?? "TB";
+	}
+
+	/** The direction of the innermost scope that holds both ends of a
+	 * transition between scopes. */
+	private edgeDir(t: ResolvedTx): FlowAxis {
+		const to = new Set([t.to, ...this.scopesOf(t.to)]);
+		const shared = [t.from, ...this.scopesOf(t.from)].find((s) => to.has(s));
+		return this.scopeDir(shared ?? ROOT_SCOPE);
+	}
+
 	/** Padding between a composite's header and what is inside it. */
 	private topInnerPad(id: string): number {
 		return this.crossedTops.has(id)
@@ -429,18 +474,14 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 	 * region of a composite that has several. Its states become layout nodes
 	 * (a composite is laid out first and takes part as one sized box), its
 	 * `[*]` markers join them, and the shared pipeline ranks, orders, and
-	 * places the lot top to bottom.
-	 *
-	 * Direction is read and not yet drawn. It plugs in here: the top level
-	 * takes `ast.direction`, a composite (and each of its regions) its own
-	 * `StateNode.direction`, top to bottom when unset; `layoutFlatList` is
-	 * where ranks become y and order becomes x, and `layoutRegions` where
-	 * regions are set side by side. */
+	 * places the lot in the direction the scope flows. */
 	private layoutScope(scope: string): LayoutResult {
 		const layoutNodes: LayoutNode[] = (this.scopeStates.get(scope) ?? []).map(
 			(s) => this.buildLayoutNode(s),
 		);
-		layoutNodes.push(...(this.markers.get(scope) ?? []));
+		layoutNodes.push(
+			...(this.markers.get(scope) ?? []).map((marker) => ({ ...marker })),
+		);
 
 		const transitions: InternalTx[] = (this.txByScope.get(scope) ?? []).map(
 			(t) => ({ ...t, isBack: false }),
@@ -455,20 +496,26 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 			});
 		}
 
-		return this.layoutFlatList(layoutNodes, transitions);
+		return this.layoutFlatList(layoutNodes, transitions, this.scopeDir(scope));
 	}
 
-	/** The regions of a concurrent composite, side by side. Each is a scope
-	 * of its own, with its own markers. */
+	/** The regions of a composite that has several: side by side across
+	 * the way the composite flows, so one above another when it flows
+	 * sideways. Each is a scope of its own, with its own markers. */
 	private layoutRegions(id: string, count: number): LayoutResult {
+		const stacked = isHorizontal(this.scopeDir(id));
 		const layouts = Array.from({ length: count }, (_, r) =>
 			this.layoutScope(regionKey(id, r)),
 		);
-		const height = Math.max(0, ...layouts.map((l) => l.height));
+		const across = Math.max(
+			0,
+			...layouts.map((l) => (stacked ? l.width : l.height)),
+		);
 		const placements = new Map<string, Placement>();
-		let x = 0;
+		let along = 0;
 		layouts.forEach((innerLayout, r) => {
-			const width = innerLayout.width + REGION_PAD * 2;
+			const width = (stacked ? across : innerLayout.width) + REGION_PAD * 2;
+			const height = stacked ? innerLayout.height + REGION_PAD * 2 : across;
 			const node: LayoutNode = {
 				id: regionKey(id, r),
 				kind: "region",
@@ -476,21 +523,30 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 				width,
 				height,
 				innerLayout,
+				stacked,
 			};
+			const x = stacked ? 0 : along;
+			const y = stacked ? along : 0;
 			placements.set(node.id, {
 				node,
 				x,
-				y: 0,
+				y,
 				cx: x + width / 2,
-				cy: height / 2,
+				cy: y + height / 2,
 			});
-			x += width;
+			along += stacked ? height : width;
 		});
-		return { placements, transitions: [], routed: [], width: x, height };
+		return {
+			placements,
+			transitions: [],
+			routed: [],
+			width: stacked ? across + REGION_PAD * 2 : along,
+			height: stacked ? along : across,
+		};
 	}
 
 	private buildLayoutNode(state: StateNode): LayoutNode {
-		const lines = textLines(state.label ?? state.id);
+		const lines = labelLines(state.label ?? state.id);
 		const base = { id: state.id, originalId: state.id, state };
 
 		if (isComposite(state)) {
@@ -528,17 +584,26 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 			};
 		}
 		if (state.kind === "fork" || state.kind === "join") {
+			// A bar lies across the flow, long enough for its arrows.
 			const fan = this.fan.get(state.id) ?? { in: 0, out: 0 };
-			const lanes = Math.max(fan.in, fan.out);
+			const length = Math.max(
+				BAR_MIN_WIDTH,
+				(Math.max(fan.in, fan.out) + 1) * BAR_LANE,
+			);
+			const upright = isHorizontal(
+				this.scopeDir(this.containing.get(state.id) ?? ROOT_SCOPE),
+			);
 			return {
 				...base,
 				kind: state.kind,
-				width: Math.max(BAR_MIN_WIDTH, (lanes + 1) * BAR_LANE),
-				height: BAR_HEIGHT,
+				width: upright ? BAR_HEIGHT : length,
+				height: upright ? length : BAR_HEIGHT,
 			};
 		}
 
-		const details = (state.descriptions ?? []).flatMap(textLines);
+		const details = (state.descriptions ?? []).flatMap((text) =>
+			labelLines(text),
+		);
 		const textWidth = Math.max(linesWidth(lines), linesWidth(details));
 		const width = Math.max(60, Math.ceil(textWidth) + STATE_HORIZONTAL_PAD * 2);
 		let height = STATE_HEIGHT;
@@ -562,6 +627,7 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 	private layoutFlatList(
 		nodes: LayoutNode[],
 		transitions: InternalTx[],
+		dir: FlowAxis,
 	): LayoutResult {
 		if (nodes.length === 0) {
 			return {
@@ -571,6 +637,14 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 				width: 0,
 				height: 0,
 			};
+		}
+
+		// The pipeline lays ranks out down the page. A scope that flows
+		// sideways is laid out with its boxes on their sides, and turned
+		// onto the screen at the end.
+		const horizontal = isHorizontal(dir);
+		if (horizontal) {
+			for (const n of nodes) [n.width, n.height] = [n.height, n.width];
 		}
 
 		const idSet = new Set(nodes.map((n) => n.id));
@@ -617,6 +691,14 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 		// to the initial declaration order.
 		reorderRanksByMedian(groups, sortedRanks, segmentEdges, () => 0);
 
+		// Sideways, a transition's text lies along the gap between two
+		// ranks, so the gap is at least as long as the longest text.
+		const longestLabel = Math.max(
+			0,
+			...annotatedTx.map((t) =>
+				t.label ? estimateTextWidth(t.label, FONT_SIZE_LABEL) : 0,
+			),
+		);
 		const {
 			placements,
 			width: maxWidth,
@@ -624,8 +706,12 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 		} = assignColumnPositions(
 			groups,
 			sortedRanks,
-			RANK_GAP_Y,
-			Math.max(NODE_GAP_X, this.twinLabelRoom(annotatedTx)),
+			horizontal
+				? Math.max(RANK_GAP_Y, Math.ceil(longestLabel) + RANK_LABEL_PAD)
+				: RANK_GAP_Y,
+			horizontal
+				? NODE_GAP_X
+				: Math.max(NODE_GAP_X, this.twinLabelRoom(annotatedTx)),
 		);
 
 		barycenterLoneRanks(placements, segmentEdges, sortedRanks, groups);
@@ -635,6 +721,7 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 			annotatedTx,
 			maxWidth,
 			totalHeight,
+			horizontal,
 		);
 		if (shiftX > 0) {
 			for (const p of placements.values()) {
@@ -643,13 +730,63 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 			}
 		}
 
-		return {
+		const result: LayoutResult = {
 			placements,
 			transitions: annotatedTx,
 			routed,
 			width,
 			height,
 		};
+		if (dir !== "TB") this.orient(result, dir);
+		return result;
+	}
+
+	/** Turn a scope laid out down the page onto the direction it flows:
+	 * its boxes, its transitions, and their text. */
+	private orient(result: LayoutResult, dir: FlowAxis): void {
+		const horizontal = isHorizontal(dir);
+		const frame = frameOf(
+			dir,
+			horizontal ? result.height : result.width,
+			horizontal ? result.width : result.height,
+		);
+		for (const p of result.placements.values()) {
+			const box = frame.boxToScreen({
+				x: p.x,
+				y: p.y,
+				width: p.node.width,
+				height: p.node.height,
+			});
+			p.x = box.x;
+			p.y = box.y;
+			p.cx = box.x + box.width / 2;
+			p.cy = box.y + box.height / 2;
+			p.node.width = box.width;
+			p.node.height = box.height;
+		}
+		let right = horizontal ? result.height : result.width;
+		result.routed = result.routed.map((route) => {
+			const d = mapPath(route.d, (x, y) => frame.toScreen(x, y));
+			if (!horizontal) {
+				// Bottom to top: the text stays beside its line.
+				const label = route.label
+					? { ...route.label, y: frame.along - route.label.y + 9 }
+					: undefined;
+				return { ...route, d, label };
+			}
+			// Sideways it was left unplaced, and goes along the turned line.
+			const text = result.transitions[Number(route.key)]?.label;
+			if (!text) return { ...route, d };
+			const label = labelAlong(d, text);
+			const width = estimateTextWidth(text, FONT_SIZE_LABEL);
+			right = Math.max(
+				right,
+				label.anchor === "start" ? label.x + width : label.x + width / 2,
+			);
+			return { ...route, d, label };
+		});
+		result.height = horizontal ? result.width : result.height;
+		result.width = right;
 	}
 
 	// ─── Rendering ───────────────────────────────────────────────────────────────
@@ -658,7 +795,11 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 	 * the box itself is. */
 	private innerOrigin(n: LayoutNode, x: number, y: number): Pt {
 		const innerWidth = n.innerLayout?.width ?? 0;
-		if (n.kind === "region") return { x: x + REGION_PAD, y };
+		if (n.kind === "region") {
+			return n.stacked
+				? { x: x + (n.width - innerWidth) / 2, y: y + REGION_PAD }
+				: { x: x + REGION_PAD, y };
+		}
 		return {
 			x:
 				x +
@@ -698,29 +839,30 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 			} else if (n.kind === "compound" && n.innerLayout) {
 				bg.push(this.renderCompound(n, px, py));
 				const inner = this.innerOrigin(n, px, py);
-				this.renderLayoutNodes(n.innerLayout, inner.x, inner.y, bg, fg);
-			} else if (n.kind === "region" && n.innerLayout) {
 				// A dashed line parts each region from the one before it.
-				if (p.x > 0) {
-					const top = py - this.topInnerPad(n.originalId);
-					const bottom = py + n.height + COMPOUND_BOTTOM_PAD;
+				for (const r of n.innerLayout.placements.values()) {
+					if (r.node.kind !== "region" || (r.x === 0 && r.y === 0)) continue;
+					const ends = r.node.stacked
+						? `x1="${px}" y1="${inner.y + r.y}" x2="${px + n.width}" y2="${inner.y + r.y}"`
+						: `x1="${inner.x + r.x}" y1="${py + COMPOUND_HEADER}" x2="${inner.x + r.x}" y2="${py + n.height}"`;
 					bg.push(
-						`<line x1="${px}" y1="${top}" x2="${px}" y2="${bottom}" stroke="${COLOR_SUBGRAPH_BORDER}" stroke-width="1" stroke-dasharray="5,4"/>`,
+						`<line ${ends} stroke="${COLOR_SUBGRAPH_BORDER}" stroke-width="1" stroke-dasharray="5,4"/>`,
 					);
 				}
+				this.renderLayoutNodes(n.innerLayout, inner.x, inner.y, bg, fg);
+			} else if (n.kind === "region" && n.innerLayout) {
 				const inner = this.innerOrigin(n, px, py);
 				this.renderLayoutNodes(n.innerLayout, inner.x, inner.y, bg, fg);
 			} else {
 				const parts = this.renderState(n, px, py, cx, cy);
-				const link = n.state?.link;
-				if (link) fg.push(wrapLink(link, parts));
+				const click = n.state?.click;
+				if (click) fg.push(wrapClick(click, parts));
 				else fg.push(...parts);
 			}
 		}
 	}
 
 	private renderCompound(n: LayoutNode, x: number, y: number): string {
-		const look = n.state ? stateLook(this.ast, n.state) : undefined;
 		const frame = {
 			x,
 			y,
@@ -729,11 +871,20 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 			headerHeight: COMPOUND_HEADER,
 			label: n.label ?? n.id,
 		};
-		if (!look) return renderCompoundFrame(frame);
+		// The `default` class is for states; a composite takes only the
+		// classes and styles it is given.
+		const styles = n.state ? stylesOf(this.ast.classDefs, n.state, false) : [];
+		if (styles.length === 0) return renderCompoundFrame(frame);
+		const set = declarations(styles);
+		const look = shapeLook(styles, {
+			fill: "white",
+			stroke: COLOR_COMPOUND_HEADER_FILL,
+			strokeWidth: STROKE_EMPHASIZED,
+		});
 		// The header takes the border's colour, so its label must show on it.
-		const labelFill = look.stroke
-			? ` fill="${svgEsc(readableOn(look.stroke))}"`
-			: "";
+		const stroke = set.get("stroke");
+		const labelFill =
+			stroke && !set.has("color") ? ` fill="${readableOn(stroke)}"` : "";
 		return renderCompoundFrame({
 			...frame,
 			fill: look.fill,
@@ -742,6 +893,51 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 			extra: look.extra,
 			labelAttrs: `${labelFill}${look.text}`,
 		});
+	}
+
+	/** How a state is painted: a dark box with a white name, unless a
+	 * class or a style says otherwise. Given a fill of its own it gets the
+	 * outline Mermaid's states have, and a name that shows on the fill. */
+	private paint(state: StateNode | undefined): {
+		fill: string;
+		/** Attributes for the shape's outline, each with a leading space. */
+		outline: string;
+		/** The colour of the text, and of the rule under the name. */
+		ink: string;
+		/** Attributes for the name, and for the lines under it. */
+		name: string;
+		detail: string;
+	} {
+		const styles = state ? stylesOf(this.ast.classDefs, state) : [];
+		if (styles.length === 0) {
+			return {
+				fill: COLOR_COMPOUND_HEADER_FILL,
+				outline: "",
+				ink: "white",
+				name: ' fill="white" font-weight="600"',
+				detail: ' fill="white"',
+			};
+		}
+		const set = declarations(styles);
+		const look = shapeLook(styles, {
+			fill: COLOR_COMPOUND_HEADER_FILL,
+			stroke: COLOR_NODE_STROKE,
+			strokeWidth: STROKE_BOLD,
+		});
+		const ownFill = set.get("fill") ?? set.get("background");
+		const outlined = ownFill || set.has("stroke") || set.has("stroke-width");
+		const ink = svgEsc(
+			set.get("color") ?? (ownFill ? readableOn(ownFill) : "white"),
+		);
+		// `look.text` carries the colour when the style names one.
+		const detail = `${set.has("color") ? "" : ` fill="${ink}"`}${look.text}`;
+		return {
+			fill: look.fill,
+			outline: `${outlined ? ` stroke="${look.stroke}" stroke-width="${look.strokeWidth}"` : ""}${look.extra}`,
+			ink,
+			name: `${set.has("font-weight") ? "" : ' font-weight="600"'}${detail}`,
+			detail,
+		};
 	}
 
 	/** A choice as a diamond, a fork or join as a bar, any other state as
@@ -753,9 +949,8 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 		cx: number,
 		cy: number,
 	): string[] {
-		const look = n.state ? stateLook(this.ast, n.state) : undefined;
-		const fill = look?.fill ?? COLOR_COMPOUND_HEADER_FILL;
-		const outline = look?.outline ?? "";
+		const paint = this.paint(n.state);
+		const shape = `fill="${paint.fill}"${paint.outline}`;
 
 		if (n.kind === "choice") {
 			const points = [
@@ -764,41 +959,37 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 				`${cx},${py + n.height}`,
 				`${px},${cy}`,
 			].join(" ");
-			return [`<polygon points="${points}" fill="${fill}"${outline}/>`];
+			return [`<polygon points="${points}" ${shape}/>`];
 		}
 		if (n.kind === "fork" || n.kind === "join") {
 			return [
-				`<rect x="${px}" y="${py}" width="${n.width}" height="${n.height}" rx="2" ry="2" fill="${fill}"${outline}/>`,
+				`<rect x="${px}" y="${py}" width="${n.width}" height="${n.height}" rx="2" ry="2" ${shape}/>`,
 			];
 		}
 
-		const textFill = look?.textFill ?? "white";
-		const extra = look?.text ?? "";
-		const nameAttrs = ` fill="${textFill}" font-weight="${look?.fontWeight ?? "600"}"${extra}`;
 		const lines = n.lines ?? [[{ text: n.label ?? n.id }]];
 		const parts = [
-			`<rect x="${px}" y="${py}" width="${n.width}" height="${n.height}" rx="${RADIUS_COMPOUND}" ry="${RADIUS_COMPOUND}" fill="${fill}"${outline}/>`,
+			`<rect x="${px}" y="${py}" width="${n.width}" height="${n.height}" rx="${RADIUS_COMPOUND}" ry="${RADIUS_COMPOUND}" ${shape}/>`,
 		];
 		if (!n.details) {
-			parts.push(renderLines(lines, cx, cy, nameAttrs));
+			parts.push(renderLines(lines, cx, cy, paint.name));
 			return parts;
 		}
 		const nameHeight = linesHeight(lines);
 		const ruleY = py + STATE_VERTICAL_PAD + nameHeight + DESCRIPTION_GAP / 2;
-		const weight = look?.fontWeight ? ` font-weight="${look.fontWeight}"` : "";
 		parts.push(
 			renderLines(
 				lines,
 				cx,
 				py + STATE_VERTICAL_PAD + nameHeight / 2,
-				nameAttrs,
+				paint.name,
 			),
-			`<line x1="${px}" y1="${ruleY}" x2="${px + n.width}" y2="${ruleY}" stroke="${textFill}" stroke-opacity="0.35" stroke-width="1"/>`,
+			`<line x1="${px}" y1="${ruleY}" x2="${px + n.width}" y2="${ruleY}" stroke="${paint.ink}" stroke-opacity="0.35" stroke-width="1"/>`,
 			renderLines(
 				n.details,
 				cx,
 				ruleY + DESCRIPTION_GAP / 2 + linesHeight(n.details) / 2,
-				` fill="${textFill}"${weight}${extra}`,
+				paint.detail,
 			),
 		);
 		return parts;
@@ -812,6 +1003,7 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 		transitions: InternalTx[],
 		width: number,
 		height: number,
+		horizontal: boolean,
 	): { routed: RoutedEdge[]; shiftX: number; width: number; height: number } {
 		const nodes = new Map<string, RoutePlacement>();
 		let diamonds = false;
@@ -835,7 +1027,8 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 				key: String(i),
 				from: t.from,
 				to: t.to,
-				label: t.label,
+				// Sideways, text is placed after the turn (see `orient`).
+				label: horizontal ? undefined : t.label,
 				isBack: t.isBack,
 				chain: t.chain,
 			});
@@ -952,24 +1145,9 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 
 	// ─── Transitions that cross a composite's border ─────────────────────────
 
-	private boxOf(id: string): Box | undefined {
-		const p = this.findPlacement(this.layout, id, 0, 0);
-		if (!p) return undefined;
-		return {
-			x: p.x,
-			y: p.y,
-			right: p.x + p.node.width,
-			bottom: p.y + p.node.height,
-			cx: p.x + p.node.width / 2,
-			cy: p.y + p.node.height / 2,
-			width: p.node.width,
-			compound: p.node.kind === "compound",
-		};
-	}
-
-	/** Every box drawn, in the diagram's own coordinates. */
-	private allBoxes(): Array<{ id: string; box: Box }> {
-		const out: Array<{ id: string; box: Box }> = [];
+	/** Every box drawn, where it is on the screen. */
+	private placedBoxes(): Map<string, { rect: Rect; compound: boolean }> {
+		const out = new Map<string, { rect: Rect; compound: boolean }>();
 		const walk = (layout: LayoutResult, ox: number, oy: number) => {
 			for (const p of layout.placements.values()) {
 				const n = p.node;
@@ -977,18 +1155,9 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 				const x = p.x + ox;
 				const y = p.y + oy;
 				if (n.kind !== "region") {
-					out.push({
-						id: n.id,
-						box: {
-							x,
-							y,
-							right: x + n.width,
-							bottom: y + n.height,
-							cx: x + n.width / 2,
-							cy: y + n.height / 2,
-							width: n.width,
-							compound: n.kind === "compound",
-						},
+					out.set(n.id, {
+						rect: { x, y, width: n.width, height: n.height },
+						compound: n.kind === "compound",
 					});
 				}
 				if (n.innerLayout) {
@@ -1002,37 +1171,67 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 	}
 
 	/** Draw each transition whose ends are in different scopes, from where
-	 * the two boxes really are. Down: one line where the boxes overlap,
-	 * else out of the source's bottom, across in the gap between the
-	 * composites it leaves and enters, and into the target's top. Sideways:
-	 * straight across, or with one step. From a composite to a state inside
-	 * it, or back: a line from the header, to the border, or from a side.
-	 * Up, or wherever a box stands in the way of the above: round a channel
-	 * right of the diagram. */
+	 * the two boxes really are. It is worked out in the flow space of the
+	 * innermost scope holding both ends, where the flow runs down, and
+	 * turned onto the screen. Down: one line where the boxes overlap, else
+	 * out of the source's bottom, across in the gap between the composites
+	 * it leaves and enters, and into the target's top. Sideways: straight
+	 * across, or with one step. From a composite to a state inside it, or
+	 * back: a line from the edge the flow enters by, to the edge it leaves
+	 * by, or from a side. Up, or wherever a box stands in the way of the
+	 * above: round a channel beside the diagram. */
 	private drawCrossEdges(bounds: Bounds): void {
-		const boxes = this.crossTx.length > 0 ? this.allBoxes() : [];
-		/** The vertical runs of the transitions drawn so far. */
-		const used: Array<{ x: number; y1: number; y2: number }> = [];
-		let channelEdge = 0;
+		if (this.crossTx.length === 0) return;
+		const placed = this.placedBoxes();
+		/** Per direction: the upright runs drawn so far, and where the next
+		 * channel goes. */
+		const taken = new Map<
+			FlowAxis,
+			{ runs: Array<{ x: number; y1: number; y2: number }>; channel: number }
+		>();
 		for (const t of this.crossTx) {
-			const a = this.boxOf(t.from);
-			const b = this.boxOf(t.to);
+			const dir = this.edgeDir(t);
+			const frame = frameOf(dir, this.layout.width, this.layout.height);
+			const flow = (id: string | undefined): Box | undefined => {
+				const found = id === undefined ? undefined : placed.get(id);
+				if (!found) return undefined;
+				const r = frame.toFlow(found.rect);
+				return {
+					x: r.x,
+					y: r.y,
+					right: r.x + r.width,
+					bottom: r.y + r.height,
+					cx: r.x + r.width / 2,
+					cy: r.y + r.height / 2,
+					width: r.width,
+					compound: found.compound,
+				};
+			};
+			const a = flow(t.from);
+			const b = flow(t.to);
 			if (!a || !b) continue;
 			const fromScopes = this.scopesOf(t.from);
 			const toScopes = this.scopesOf(t.to);
 			// The outermost composite the transition leaves, and enters.
-			const left = this.boxOf(
-				fromScopes.filter((s) => s !== t.to && !toScopes.includes(s)).pop() ??
-					"",
+			const left = flow(
+				fromScopes.filter((s) => s !== t.to && !toScopes.includes(s)).pop(),
 			);
-			const entered = this.boxOf(
-				toScopes.filter((s) => s !== t.from && !fromScopes.includes(s)).pop() ??
-					"",
+			const entered = flow(
+				toScopes.filter((s) => s !== t.from && !fromScopes.includes(s)).pop(),
 			);
+			// A composite's header is at the top of the screen: the edge of
+			// its frame that is in flow space, and how far in it reaches.
+			const header = dir === "TB" ? "top" : dir === "BT" ? "bottom" : "left";
+			const inset = (side: "top" | "bottom" | "left") =>
+				side === header ? COMPOUND_HEADER : 0;
 
 			// A path may run through the composites that hold its two ends,
 			// and through nothing else.
 			const around = new Set([t.from, t.to, ...fromScopes, ...toScopes]);
+			const others: Rect[] = [];
+			for (const [id, found] of placed) {
+				if (!around.has(id)) others.push(frame.toFlow(found.rect));
+			}
 			const clear = (pts: Pt[]) =>
 				pts.every((p, i) => {
 					const q = pts[i + 1];
@@ -1041,15 +1240,13 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 					const x2 = Math.max(p.x, q.x) + CROSS_BOX_GAP;
 					const y1 = Math.min(p.y, q.y) - CROSS_BOX_GAP;
 					const y2 = Math.max(p.y, q.y) + CROSS_BOX_GAP;
-					return !boxes.some(
+					return !others.some(
 						(o) =>
-							!around.has(o.id) &&
-							x1 < o.box.right &&
-							x2 > o.box.x &&
-							y1 < o.box.bottom &&
-							y2 > o.box.y,
+							x1 < o.x + o.width && x2 > o.x && y1 < o.y + o.height && y2 > o.y,
 					);
 				});
+			const state = taken.get(dir) ?? { runs: [], channel: 0 };
+			taken.set(dir, state);
 			// One line down at an x between `lo` and `hi`: at `mid` when the
 			// transition has these boxes to itself, a little off it when
 			// others meet them there too.
@@ -1067,59 +1264,57 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 				for (const offset of offsets) {
 					const x = mid + offset * CROSS_LANE;
 					if (x < lo || x > hi) continue;
-					const taken = used.some(
+					const busy = state.runs.some(
 						(u) => Math.abs(u.x - x) < CROSS_LANE && u.y1 < y2 && u.y2 > y1,
 					);
 					const pts = [
 						{ x, y: y1 },
 						{ x, y: y2 },
 					];
-					if (!taken && clear(pts)) return pts;
+					if (!busy && clear(pts)) return pts;
 				}
 				return undefined;
 			};
-			const inset = (box: Box) => Math.min(10, box.width / 4);
+			const edge = (box: Box) => Math.min(10, box.width / 4);
 			const across = (y: number, x1: number, x2: number): Pt[] => [
 				{ x: x1, y },
 				{ x: x2, y },
 			];
 
 			let pts: Pt[] | undefined;
-			/** The stretch of a vertical line that is outside every box. */
+			/** The stretch of a line down that is outside every box. */
 			let gap: [number, number] = [a.bottom, b.y];
 			if (toScopes.includes(t.from)) {
 				// From a composite to a state inside it.
-				const top = a.y + COMPOUND_HEADER;
+				const top = a.y + inset("top");
 				gap = [top, entered?.y ?? b.y];
-				pts = drop(b.x + inset(b), b.right - inset(b), b.cx, top, b.y) ??
-					[across(b.cy, a.x, b.x), across(b.cy, a.right, b.right)].find(
-						clear,
-					) ?? [
-						{ x: b.cx, y: top },
-						{ x: b.cx, y: b.y },
-					];
+				pts =
+					drop(b.x + edge(b), b.right - edge(b), b.cx, top, b.y) ??
+					[
+						across(b.cy, a.x + inset("left"), b.x),
+						across(b.cy, a.right, b.right),
+					].find(clear) ??
+					across(0, b.cx, b.cx).map((p, i) => ({ ...p, y: i ? b.y : top }));
 			} else if (fromScopes.includes(t.to)) {
 				// From a state to the composite it is in.
-				gap = [left?.bottom ?? a.bottom, b.bottom];
-				pts = drop(
-					a.x + inset(a),
-					a.right - inset(a),
-					a.cx,
-					a.bottom,
-					b.bottom,
-				) ??
-					[across(a.cy, a.right, b.right), across(a.cy, a.x, b.x)].find(
-						clear,
-					) ?? [
-						{ x: a.cx, y: a.bottom },
-						{ x: a.cx, y: b.bottom },
-					];
+				const bottom = b.bottom - inset("bottom");
+				gap = [left?.bottom ?? a.bottom, bottom];
+				pts =
+					drop(a.x + edge(a), a.right - edge(a), a.cx, a.bottom, bottom) ??
+					[
+						across(a.cy, a.right, b.right),
+						across(a.cy, a.x, b.x + inset("left")),
+					].find(clear) ??
+					across(0, a.cx, a.cx).map((p, i) => ({
+						...p,
+						y: i ? bottom : a.bottom,
+					}));
 			} else if (b.y >= a.bottom + CROSS_MIN_DROP) {
 				gap = [left?.bottom ?? a.bottom, entered?.y ?? b.y];
 				// Straight where it fits: when one end's centre lies inside the
 				// other end's box, the edge drops in one line.
-				const lo = Math.max(a.x + inset(a), b.x + inset(b));
-				const hi = Math.min(a.right - inset(a), b.right - inset(b));
+				const lo = Math.max(a.x + edge(a), b.x + edge(b));
+				const hi = Math.min(a.right - edge(a), b.right - edge(b));
 				const mid =
 					a.cx >= lo && a.cx <= hi
 						? a.cx
@@ -1171,39 +1366,35 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 			if (!pts) {
 				// Each channel is clear of the one before it and of its text.
 				const channelX = Math.max(
-					channelEdge,
-					Math.max(this.layout.width, a.right, b.right) + CROSS_CHANNEL_OFFSET,
+					state.channel,
+					Math.max(frame.across, a.right, b.right) + CROSS_CHANNEL_OFFSET,
 				);
-				channelEdge =
+				state.channel =
 					channelX +
 					CROSS_CHANNEL_STEP +
 					(t.label
 						? CROSS_LABEL_OFFSET + estimateTextWidth(t.label, FONT_SIZE_LABEL)
 						: 0);
 				// A composite is left and entered beside its header.
-				const startY = a.compound ? a.y + COMPOUND_HEADER / 2 : a.cy;
-				const endY = b.compound ? b.y + COMPOUND_HEADER / 2 : b.cy;
+				const level = (box: Box) =>
+					!box.compound
+						? box.cy
+						: header === "top"
+							? box.y + COMPOUND_HEADER / 2
+							: header === "bottom"
+								? box.bottom - COMPOUND_HEADER / 2
+								: box.cy;
 				pts = [
-					{ x: a.right, y: startY },
-					{ x: channelX, y: startY },
-					{ x: channelX, y: endY },
-					{ x: b.right, y: endY },
+					{ x: a.right, y: level(a) },
+					{ x: channelX, y: level(a) },
+					{ x: channelX, y: level(b) },
+					{ x: b.right, y: level(b) },
 				];
 			}
-
-			// The headers of the composites it enters: it passes behind them.
-			const bands: Array<[number, number]> = [];
-			for (const scope of toScopes) {
-				if (scope === t.from || fromScopes.includes(scope)) continue;
-				const box = this.boxOf(scope);
-				if (box) bands.push([box.y, box.y + COMPOUND_HEADER]);
-			}
-			this.crossParts.push(...this.crossPath(pts, bands));
 			pts.forEach((p, i) => {
-				grow(bounds, p.x, p.y, p.x, p.y);
 				const q = pts[i + 1];
 				if (q && Math.abs(p.x - q.x) < 0.5) {
-					used.push({
+					state.runs.push({
 						x: p.x,
 						y1: Math.min(p.y, q.y),
 						y2: Math.max(p.y, q.y),
@@ -1211,9 +1402,34 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 				}
 			});
 
+			// On the screen. The headers of the composites it crosses into or
+			// out of: it passes behind them.
+			const screen = pts.map((p) => {
+				const [x, y] = frame.toScreen(p.x, p.y);
+				return { x, y };
+			});
+			const bands: Band[] = [];
+			for (const scope of [...fromScopes, ...toScopes]) {
+				if (scope === t.from || scope === t.to) continue;
+				if (fromScopes.includes(scope) && toScopes.includes(scope)) continue;
+				const rect = placed.get(scope)?.rect;
+				if (!rect) continue;
+				bands.push({
+					x1: rect.x,
+					x2: rect.x + rect.width,
+					top: rect.y,
+					bottom: rect.y + COMPOUND_HEADER,
+				});
+			}
+			this.crossParts.push(...this.crossPath(screen, bands));
+			for (const p of screen) grow(bounds, p.x, p.y, p.x, p.y);
+
 			const lines = t.lines ?? [];
 			if (!t.label || lines.length === 0) continue;
-			const label = crossLabelAt(pts, gap, b.cx);
+			const label =
+				dir === "TB"
+					? crossLabelAt(pts, gap, b.cx)
+					: labelAlong(roundedPath(screen, 6), t.label);
 			this.crossParts.push(
 				this.transitionLabel(label.x, label.y, lines, label.anchor),
 			);
@@ -1229,52 +1445,67 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 		}
 	}
 
-	/** The path through `pts`, with its arrowhead. Where its last stretch
-	 * runs down through a header band it is drawn in pieces that skip the
+	/** The path through `pts`, with its arrowhead. Where an upright stretch
+	 * of it runs through a header band it is drawn in pieces that skip the
 	 * band, so it never crosses a composite's title. */
-	private crossPath(pts: Pt[], bands: Array<[number, number]>): string[] {
-		const style = `fill="none" stroke="${COLOR_EDGE}" stroke-width="1"`;
-		const head = ' marker-end="url(#state-arr)"';
-		const last = pts[pts.length - 1];
-		const prev = pts[pts.length - 2];
-		if (!last || !prev) return [];
-		const drops = Math.abs(last.x - prev.x) < 0.5 && last.y > prev.y;
-		const crossed = drops
-			? bands
-					.filter(([top, bottom]) => bottom > prev.y && top < last.y)
-					.sort((p, q) => p[0] - q[0])
-			: [];
-		if (crossed.length === 0) {
-			return [`<path d="${roundedPath(pts, 6)}" ${style}${head}/>`];
-		}
-		const out: string[] = [];
-		let piece = pts.slice(0, -1);
-		for (const [top, bottom] of crossed) {
-			const end = piece[piece.length - 1] as Pt;
-			if (top > end.y) piece.push({ x: last.x, y: top });
-			if (piece.length > 1) {
-				out.push(`<path d="${roundedPath(piece, 6)}" ${style}/>`);
+	private crossPath(pts: Pt[], bands: Band[]): string[] {
+		const first = pts[0];
+		if (!first) return [];
+		const pieces: Pt[][] = [];
+		let piece: Pt[] = [first];
+		for (let i = 1; i < pts.length; i++) {
+			const p = pts[i - 1] as Pt;
+			const q = pts[i] as Pt;
+			if (Math.abs(p.x - q.x) < 0.5) {
+				const down = q.y > p.y;
+				const lo = Math.min(p.y, q.y);
+				const hi = Math.max(p.y, q.y);
+				// A band the line ends in or at is left alone: the arrowhead
+				// needs its line.
+				const crossed = bands
+					.filter(
+						(band) =>
+							p.x > band.x1 &&
+							p.x < band.x2 &&
+							band.bottom > lo &&
+							band.top < hi &&
+							(down ? band.bottom < q.y : band.top > q.y),
+					)
+					.sort((m, n) => (down ? m.top - n.top : n.top - m.top));
+				for (const band of crossed) {
+					const end = piece[piece.length - 1] as Pt;
+					const enter = down ? band.top : band.bottom;
+					if (down ? enter > end.y : enter < end.y) {
+						piece.push({ x: p.x, y: enter });
+					}
+					if (piece.length > 1) pieces.push(piece);
+					piece = [{ x: p.x, y: down ? band.bottom : band.top }];
+				}
 			}
-			piece = [{ x: last.x, y: Math.max(bottom, end.y) }];
+			piece.push(q);
 		}
-		piece.push(last);
-		out.push(`<path d="${roundedPath(piece, 6)}" ${style}${head}/>`);
-		return out;
+		pieces.push(piece);
+		const style = `fill="none" stroke="${COLOR_EDGE}" stroke-width="1"`;
+		return pieces.map(
+			(part, i) =>
+				`<path d="${roundedPath(part, 6)}" ${style}${i === pieces.length - 1 ? ' marker-end="url(#state-arr)"' : ""}/>`,
+		);
 	}
 
 	// ─── Notes ───────────────────────────────────────────────────────────────
 
-	/** Place a note beside `frame`, level with `centreY`. `frame` is the
-	 * state the note is on, or the outermost composite holding it: a note on
-	 * a state inside a composite sits outside the composite. */
+	/** Place a note beside `frame`, level with `centreY`, clear of
+	 * `blockers`. `frame` is the state the note is on, or the outermost
+	 * composite holding it: a note on a state inside a composite sits
+	 * outside the composite. */
 	private computeNotePosition(
 		position: "left of" | "right of",
-		frame: { x: number; y: number; width: number; height: number },
+		frame: Rect,
 		centreY: number,
 		nested: boolean,
 		noteWidth: number,
 		noteHeight: number,
-		layout: LayoutResult,
+		blockers: Rect[],
 	): NotePosition {
 		const targetTop = nested ? centreY - noteHeight / 2 : frame.y;
 		const targetBottom = nested
@@ -1283,25 +1514,19 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 		const targetLeft = frame.x;
 		const targetRight = frame.x + frame.width;
 
-		// Gather placements that overlap the target's vertical range — those are the
-		// only ones that could collide horizontally with a same-row note.
-		const blockers: Array<{ left: number; right: number; bottom: number }> = [];
-		for (const p of layout.placements.values()) {
+		// Gather the boxes that overlap the target's vertical range — those
+		// are the only ones that could collide horizontally with a same-row note.
+		const inRow: Array<{ left: number; right: number; bottom: number }> = [];
+		for (const p of blockers) {
 			if (p.x === frame.x && p.y === frame.y) continue;
-			if (p.node.kind === "virtual") continue;
-			const pTop = p.y;
-			const pBottom = p.y + p.node.height;
-			if (pBottom < targetTop || pTop > targetBottom) continue;
-			blockers.push({
-				left: p.x,
-				right: p.x + p.node.width,
-				bottom: pBottom,
-			});
+			const pBottom = p.y + p.height;
+			if (pBottom < targetTop || p.y > targetBottom) continue;
+			inRow.push({ left: p.x, right: p.x + p.width, bottom: pBottom });
 		}
 
 		let x: number;
 		if (position === "left of") {
-			const onLeft = blockers
+			const onLeft = inRow
 				.filter((b) => b.right <= targetLeft)
 				.sort((a, b) => b.right - a.right);
 			let right = targetLeft - NOTE_GAP;
@@ -1313,7 +1538,7 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 			}
 			x = right - noteWidth;
 		} else {
-			const onRight = blockers
+			const onRight = inRow
 				.filter((b) => b.left >= targetRight)
 				.sort((a, b) => a.left - b.left);
 			let left = targetRight + NOTE_GAP;
@@ -1337,7 +1562,7 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 		const channelRight = position === "left of" ? targetLeft : x;
 		let maxBlockerBottom = Number.NEGATIVE_INFINITY;
 		let hasInChannel = false;
-		for (const b of blockers) {
+		for (const b of inRow) {
 			if (b.right <= channelLeft || b.left >= channelRight) continue;
 			hasInChannel = true;
 			if (b.bottom > maxBlockerBottom) maxBlockerBottom = b.bottom;
@@ -1356,45 +1581,64 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 
 	/** Place and draw every note, growing `bounds` to hold them. */
 	private drawNotes(bounds: Bounds): void {
+		const sideways = isHorizontal(this.scopeDir(ROOT_SCOPE));
 		const placed: Bounds[] = [];
 		for (const note of this.ast.notes) {
 			const drawn = this.drawNote(note, placed);
 			if (!drawn) continue;
 			placed.push(drawn);
-			grow(bounds, drawn.x1, drawn.y1, drawn.x2, drawn.y2);
+			if (sideways) grow(bounds, drawn.y1, drawn.x1, drawn.y2, drawn.x2);
+			else grow(bounds, drawn.x1, drawn.y1, drawn.x2, drawn.y2);
 		}
 	}
 
+	/** One note, beside its state. In a diagram that flows sideways, where
+	 * a state's sides are where its transitions are, "left of" is above the
+	 * state and "right of" below it: the note is placed in the plane turned
+	 * a quarter, and turned back. `placed` is in that plane. */
 	private drawNote(note: StateNote, placed: Bounds[]): Bounds | undefined {
 		const layout = this.layout;
-		const target = this.findPlacement(layout, note.state, 0, 0);
+		const sideways = isHorizontal(this.scopeDir(ROOT_SCOPE));
+		const turn = (r: Rect): Rect =>
+			sideways ? { x: r.y, y: r.x, width: r.height, height: r.width } : r;
+		const rectOf = (id: string): Rect | undefined => {
+			const p = this.findPlacement(layout, id, 0, 0);
+			return (
+				p &&
+				turn({ x: p.x, y: p.y, width: p.node.width, height: p.node.height })
+			);
+		};
+		const target = rectOf(note.state);
 		if (!target) return undefined;
 		// A note on a nested state goes outside the outermost composite.
 		const outer = this.scopesOf(note.state).pop();
-		const frame = outer ? this.findPlacement(layout, outer, 0, 0) : undefined;
-		const frameBox = frame ?? target;
+		const frame = outer ? rectOf(outer) : undefined;
+		const blockers: Rect[] = [];
+		for (const p of layout.placements.values()) {
+			if (p.node.kind === "virtual") continue;
+			blockers.push(
+				turn({ x: p.x, y: p.y, width: p.node.width, height: p.node.height }),
+			);
+		}
 
-		const lines = textLines(note.text);
-		const w = Math.max(
+		const lines = labelLines(note.text);
+		const noteWidth = Math.max(
 			120,
 			Math.ceil(linesWidth(lines, FONT_SIZE_LABEL)) + NOTE_PAD * 2,
 		);
-		const h =
+		const noteHeight =
 			lines.length > 1 ? linesHeight(lines) + NOTE_PAD * 2 : STATE_HEIGHT;
-		const targetCenterY = target.y + target.node.height / 2;
+		const w = sideways ? noteHeight : noteWidth;
+		const h = sideways ? noteWidth : noteHeight;
+		const targetCenterY = target.y + target.height / 2;
 		const position = this.computeNotePosition(
 			note.position,
-			{
-				x: frameBox.x,
-				y: frameBox.y,
-				width: frameBox.node.width,
-				height: frameBox.node.height,
-			},
+			frame ?? target,
 			targetCenterY,
 			frame !== undefined,
 			w,
 			h,
-			layout,
+			blockers,
 		);
 		const { x, shiftedAroundBlocker } = position;
 		// A second note beside the same state goes under the first.
@@ -1422,30 +1666,29 @@ export class StateRenderer extends DiagramRenderer<StateDiagramAST> {
 		let anchorX: number;
 		let anchorY: number;
 		if (shiftedAroundBlocker && !frame) {
-			anchorY = target.y + target.node.height - cornerInset;
+			anchorY = target.y + target.height - cornerInset;
 			anchorX =
 				note.position === "left of"
 					? target.x + cornerInset
-					: target.x + target.node.width - cornerInset;
+					: target.x + target.width - cornerInset;
 		} else {
 			anchorY = targetCenterY;
 			anchorX =
-				note.position === "left of" ? target.x : target.x + target.node.width;
+				note.position === "left of" ? target.x : target.x + target.width;
 		}
 		const noteEdgeX = note.position === "left of" ? x + w : x;
+		const [x1, y1] = sideways
+			? [noteCenterY, noteEdgeX]
+			: [noteEdgeX, noteCenterY];
+		const [x2, y2] = sideways ? [anchorY, anchorX] : [anchorX, anchorY];
+		const box = turn({ x, y, width: w, height: h });
 		this.noteParts.push(
-			`<line x1="${noteEdgeX}" y1="${noteCenterY}" x2="${anchorX}" y2="${anchorY}" stroke="${COLOR_TEXT_DIM}" stroke-width="1" stroke-dasharray="2,3"/>`,
+			`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${COLOR_TEXT_DIM}" stroke-width="1" stroke-dasharray="2,3"/>`,
 		);
 		this.noteParts.push(
 			lines.length > 1
-				? stickyNoteLines(x, y, w, h, lines)
-				: renderStickyNote({
-						x,
-						y,
-						width: w,
-						height: h,
-						text: lineText(lines[0]),
-					}),
+				? stickyNoteLines(box.x, box.y, box.width, box.height, lines)
+				: renderStickyNote({ ...box, text: lineText(lines[0]) }),
 		);
 		return { x1: x, y1: y, x2: x + w, y2: y + h };
 	}
