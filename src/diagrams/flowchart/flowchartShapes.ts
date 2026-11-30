@@ -3,9 +3,10 @@
  * takes through `id@{ shape: name }`.
  *
  * The table of names and aliases is the "Complete List of New Shapes" table of
- * Mermaid's flowchart syntax docs. Fourteen of its shapes are the bracket
- * shapes `FlowchartRenderer` already draws (`LEGACY_SHAPE`); this module
- * sizes and draws the rest as plain SVG element strings.
+ * Mermaid's flowchart syntax docs. Fourteen of its shapes also have a bracket
+ * form (`[text]`, `{text}`, …), and the ellipse `(-text-)` has a bracket form
+ * and no name. This module sizes and draws every one of them as plain SVG
+ * element strings.
  *
  * Geometry is a function of the node's box alone, so `renderShape` and
  * `shapeLabelCenter` agree for any box, and every coordinate (curve control
@@ -155,33 +156,33 @@ export function canonicalShape(name: string): MermaidShape | undefined {
 	return SHAPE_BY_NAME.get(name.trim().toLowerCase());
 }
 
-const LEGACY = {
-	rect: "rect",
-	rounded: "round",
-	stadium: "stadium",
-	"fr-rect": "subroutine",
-	cyl: "cylinder",
-	circle: "circle",
-	"dbl-circ": "double-circle",
-	diam: "diamond",
-	hex: "hexagon",
-	"lean-r": "parallelogram",
-	"lean-l": "parallelogram-alt",
-	"trap-b": "trapezoid",
-	"trap-t": "trapezoid-alt",
-	odd: "asymmetric",
-} as const satisfies Partial<Record<MermaidShape, string>>;
+/** Every shape a flowchart node can take: Mermaid's named shapes, and the
+ * ellipse, which only its bracket form `(-text-)` gives. */
+export type NodeShape = MermaidShape | "ellipse";
 
-type LegacyShape = keyof typeof LEGACY;
+/** The shapes with a bracket form. They are sized as plain nodes. */
+const BRACKET_SHAPES = [
+	"rect",
+	"rounded",
+	"stadium",
+	"fr-rect",
+	"cyl",
+	"circle",
+	"dbl-circ",
+	"diam",
+	"hex",
+	"lean-r",
+	"lean-l",
+	"trap-b",
+	"trap-t",
+	"odd",
+	"ellipse",
+] as const satisfies readonly NodeShape[];
 
-/** The 14 shapes the renderer already draws, keyed by Mermaid short name, each
- * with the renderer's own name for it. A shape listed here is NOT drawn by
- * this module: `renderShape` returns no elements for it and `shapeSize`
- * returns the plain node size. */
-export const LEGACY_SHAPE: Partial<Record<MermaidShape, string>> = LEGACY;
+type BracketShape = (typeof BRACKET_SHAPES)[number];
 
-function isLegacy(shape: MermaidShape): shape is LegacyShape {
-	return Object.hasOwn(LEGACY, shape);
+function isBracket(shape: NodeShape): shape is BracketShape {
+	return (BRACKET_SHAPES as readonly string[]).includes(shape);
 }
 
 // ─── Public geometry types ───────────────────────────────────────────────────
@@ -204,11 +205,17 @@ export interface ShapePaint {
 
 // ─── Metrics ─────────────────────────────────────────────────────────────────
 
-/** Plain node metrics, matching `FlowchartRenderer`'s bracket shapes. */
+/** Plain node metrics. */
 const PAD_X = 18;
 const PAD_Y = 12;
 const MIN_WIDTH = 60;
 const MIN_HEIGHT = 40;
+/** Height one line of label text takes. */
+const LINE_HEIGHT = 15;
+/** A cylinder is taller than a plain node, so its caps read clearly, and
+ * this is half the height of each cap. */
+const CYLINDER_HEIGHT = 64;
+export const CYLINDER_CAP_RY = 10;
 
 /** Width of a curly brace, tip to ends. */
 const BRACE_WIDTH = 10;
@@ -311,7 +318,7 @@ function personHead(w: number, h: number): { radius: number; rise: number } {
  * shapes return their fixed size and ignore the label; a fork/join bar is
  * sized for a top-to-bottom flow (wide and flat). */
 export function shapeSize(
-	shape: MermaidShape,
+	shape: NodeShape,
 	labelWidth: number,
 	labelHeight: number,
 ): { width: number; height: number } {
@@ -327,7 +334,27 @@ export function shapeSize(
 		width: Math.ceil(width),
 		height: Math.ceil(height),
 	});
-	if (isLegacy(shape)) return size(bw, bh);
+	if (isBracket(shape)) {
+		// One line of text fits the plain height; each further line adds
+		// its own height.
+		const extra = Math.max(0, lh - LINE_HEIGHT);
+		const width = Math.max(
+			shape === "circle" ? MIN_HEIGHT + 8 : MIN_WIDTH,
+			lw + PAD_X * 2,
+		);
+		switch (shape) {
+			case "diam":
+				// Near square, so the outline reads as a diamond.
+				return size(width, clamp(width * 0.55, 64, 120) + extra);
+			case "cyl":
+				return size(width, CYLINDER_HEIGHT + extra);
+			case "circle":
+			case "dbl-circ":
+				return size(width, width + extra);
+			default:
+				return size(width, MIN_HEIGHT + extra);
+		}
+	}
 	switch (shape) {
 		case "sm-circ":
 		case "f-circ":
@@ -420,14 +447,16 @@ export function shapeSize(
  * shapes whose decorations take room on one side (a wavy bottom, a title bar,
  * a brace, a head, a stack of copies…). */
 export function shapeLabelCenter(
-	shape: MermaidShape,
+	shape: NodeShape,
 	box: ShapeBox,
 ): { cx: number; cy: number } {
 	const { x, y, width: w, height: h } = box;
 	const cx = x + w / 2;
 	const cy = y + h / 2;
 	const at = (px: number, py: number) => ({ cx: round(px), cy: round(py) });
-	if (isLegacy(shape)) return at(cx, cy);
+	// A cylinder's label sits below its top cap.
+	if (shape === "cyl") return at(cx, cy + CYLINDER_CAP_RY * 0.6);
+	if (isBracket(shape)) return at(cx, cy);
 	switch (shape) {
 		case "browser":
 		case "console":
@@ -502,7 +531,7 @@ export function shapeLabelCenter(
 /** True for shapes that show no label inside them: the small, filled, framed
  * and crossed circles, the fork/join bar, the hourglass and the lightning
  * bolt. */
-export function shapeHidesLabel(shape: MermaidShape): boolean {
+export function shapeHidesLabel(shape: NodeShape): boolean {
 	switch (shape) {
 		case "sm-circ":
 		case "f-circ":
@@ -871,11 +900,11 @@ function frontRim(left: number, right: number, y: number, ry: number): string {
  * `box`. No text. Everything stays within `box`. Empty for a text block and
  * for the shapes in `LEGACY_SHAPE`. */
 export function renderShape(
-	shape: MermaidShape,
+	shape: NodeShape,
 	box: ShapeBox,
 	paint: ShapePaint,
 ): string[] {
-	if (isLegacy(shape)) return [];
+	if (isBracket(shape)) return bracketShape(shape, box, paint);
 	const { x, y, width: w, height: h } = box;
 	const r = x + w;
 	const b = y + h;
@@ -1308,3 +1337,189 @@ const BOLT_POINTS: readonly Pt[] = [
 	[1, 0.44],
 	[0.54, 0.44],
 ];
+
+// ─── The bracket shapes ──────────────────────────────────────────────────────
+
+function bracketShape(
+	shape: BracketShape,
+	box: ShapeBox,
+	paint: ShapePaint,
+): string[] {
+	const { x, y, width: w, height: h } = box;
+	const cx = x + w / 2;
+	const cy = y + h / 2;
+	const { fill, stroke, extra } = paint;
+	const sw = paint.strokeWidth;
+	const els: string[] = [];
+	switch (shape) {
+		case "rect":
+			els.push(
+				`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+			);
+			break;
+		case "rounded":
+			els.push(
+				`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" ry="8" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+			);
+			break;
+		case "stadium":
+			els.push(
+				`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" ry="${h / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+			);
+			break;
+		case "fr-rect":
+			els.push(
+				`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+				`<line x1="${x + 6}" y1="${y}" x2="${x + 6}" y2="${y + h}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+				`<line x1="${x + w - 6}" y1="${y}" x2="${x + w - 6}" y2="${y + h}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+			);
+			break;
+		case "cyl": {
+			const ry = CYLINDER_CAP_RY;
+			// Outer outline: top ellipse → right side → bottom ellipse → left side.
+			// `C` cubic curves give a fuller, more elliptical top/bottom than
+			// the previous `Q` quadratics, so the cylinder reads clearly as a
+			// database shape rather than a rounded rect.
+			const path = [
+				`M ${x} ${y + ry}`,
+				`C ${x} ${y - ry * 0.55}, ${x + w} ${y - ry * 0.55}, ${x + w} ${y + ry}`,
+				`L ${x + w} ${y + h - ry}`,
+				`C ${x + w} ${y + h + ry * 0.55}, ${x} ${y + h + ry * 0.55}, ${x} ${y + h - ry}`,
+				`Z`,
+			].join(" ");
+			// Horizon line: front face of the top ellipse, mirrors the top
+			// outline so the cylinder has a clear cap.
+			const horizon = [
+				`M ${x} ${y + ry}`,
+				`C ${x} ${y + ry * 2.55}, ${x + w} ${y + ry * 2.55}, ${x + w} ${y + ry}`,
+			].join(" ");
+			els.push(
+				`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+				`<path d="${horizon}" fill="none" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+			);
+			break;
+		}
+		case "circle": {
+			const r = Math.max(w, h) / 2;
+			els.push(
+				`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+			);
+			break;
+		}
+		case "dbl-circ": {
+			const r = Math.max(w, h) / 2;
+			els.push(
+				`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+				`<circle cx="${cx}" cy="${cy}" r="${r - 5}" fill="none" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+			);
+			break;
+		}
+		case "odd": {
+			// Flag-shape rectangle with a chevron pointing into the left edge.
+			const chevron = 12;
+			const path = [
+				`M ${x + chevron} ${y}`,
+				`L ${x + w} ${y}`,
+				`L ${x + w} ${y + h}`,
+				`L ${x + chevron} ${y + h}`,
+				`L ${x} ${cy}`,
+				`Z`,
+			].join(" ");
+			els.push(
+				`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+			);
+			break;
+		}
+		case "diam": {
+			const path = [
+				`M ${cx} ${y}`,
+				`L ${x + w} ${cy}`,
+				`L ${cx} ${y + h}`,
+				`L ${x} ${cy}`,
+				`Z`,
+			].join(" ");
+			els.push(
+				`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+			);
+			break;
+		}
+		case "hex": {
+			const ix = 10;
+			const path = [
+				`M ${x + ix} ${y}`,
+				`L ${x + w - ix} ${y}`,
+				`L ${x + w} ${cy}`,
+				`L ${x + w - ix} ${y + h}`,
+				`L ${x + ix} ${y + h}`,
+				`L ${x} ${cy}`,
+				`Z`,
+			].join(" ");
+			els.push(
+				`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+			);
+			break;
+		}
+		case "lean-r": {
+			const skew = 12;
+			const path = [
+				`M ${x + skew} ${y}`,
+				`L ${x + w} ${y}`,
+				`L ${x + w - skew} ${y + h}`,
+				`L ${x} ${y + h}`,
+				`Z`,
+			].join(" ");
+			els.push(
+				`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+			);
+			break;
+		}
+		case "lean-l": {
+			const skew = 12;
+			const path = [
+				`M ${x} ${y}`,
+				`L ${x + w - skew} ${y}`,
+				`L ${x + w} ${y + h}`,
+				`L ${x + skew} ${y + h}`,
+				`Z`,
+			].join(" ");
+			els.push(
+				`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+			);
+			break;
+		}
+		case "trap-b": {
+			const skew = 12;
+			const path = [
+				`M ${x + skew} ${y}`,
+				`L ${x + w - skew} ${y}`,
+				`L ${x + w} ${y + h}`,
+				`L ${x} ${y + h}`,
+				`Z`,
+			].join(" ");
+			els.push(
+				`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+			);
+			break;
+		}
+		case "trap-t": {
+			const skew = 12;
+			const path = [
+				`M ${x} ${y}`,
+				`L ${x + w} ${y}`,
+				`L ${x + w - skew} ${y + h}`,
+				`L ${x + skew} ${y + h}`,
+				`Z`,
+			].join(" ");
+			els.push(
+				`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+			);
+			break;
+		}
+		case "ellipse":
+			els.push(
+				`<ellipse cx="${cx}" cy="${cy}" rx="${w / 2}" ry="${h / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
+			);
+			break;
+	}
+	return els;
+}

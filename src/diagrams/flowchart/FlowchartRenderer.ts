@@ -38,21 +38,19 @@ import {
 	STROKE_EMPHASIZED,
 } from "../../style.ts";
 import {
-	arrowMarker,
+	lineLook,
+	safeUrl,
+	shapeLook,
+	stylesOf,
+	wrapClick,
+} from "../../styling.ts";
+import {
 	edgeLabel,
 	estimateTextWidth,
 	renderCompoundFrame,
 	renderTitle,
 	svgEsc,
 } from "../../svg.ts";
-import {
-	type MermaidShape,
-	renderShape,
-	shapeHidesLabel,
-	shapeLabelCenter,
-	shapeSize,
-} from "./flowchartShapes.ts";
-import { edgeLook, isStyled, shapeLook } from "./flowchartStyle.ts";
 import {
 	LABEL_LINE_HEIGHT,
 	labelLines,
@@ -61,13 +59,19 @@ import {
 	plainLabel,
 	renderLines,
 	type TextLine,
-} from "./flowchartText.ts";
+} from "../../text.ts";
+import { BRACKETS } from "./FlowchartParser.ts";
+import {
+	CYLINDER_CAP_RY,
+	renderShape,
+	shapeHidesLabel,
+	shapeLabelCenter,
+	shapeSize,
+} from "./flowchartShapes.ts";
 import type {
-	FlowBracketShape,
 	FlowchartAST,
 	FlowDirection,
 	FlowEdge,
-	FlowEdgeKind,
 	FlowMarker,
 	FlowNode,
 	FlowShape,
@@ -75,22 +79,6 @@ import type {
 } from "./flowchartTypes.ts";
 
 // ─── Layout constants (diagram-specific) ────────────────────────────────────
-
-const NODE_HORIZONTAL_PAD = 18;
-const NODE_HEIGHT = 40;
-/** Diamonds (decision nodes) render closer to square so the rotated-rect
- * shape reads as a diamond rather than a flat rhombus. Height tracks width
- * but never drops below the floor or exceeds the cap. */
-const DIAMOND_HEIGHT_MIN = 64;
-const DIAMOND_HEIGHT_MAX = 120;
-const DIAMOND_HEIGHT_RATIO = 0.55;
-/** Cylinders (databases) get extra height so the top/bottom ellipses read
- * clearly. */
-const CYLINDER_HEIGHT = 64;
-/** Half-height of the top/bottom ellipses on cylinder shapes. Larger values
- * make the cylinder read more as a "database" shape rather than a rounded
- * rectangle. */
-const CYLINDER_ELLIPSE_RY = 10;
 
 /** Side of an image node with no size of its own, and of an icon node. */
 const IMAGE_SIZE = 60;
@@ -171,7 +159,6 @@ interface InternalEdge {
 	from: string;
 	to: string;
 	label?: string;
-	kind: FlowEdgeKind;
 	isBack: boolean;
 	chain?: string[];
 	/** Ranks the edge asks to span. */
@@ -211,27 +198,16 @@ interface EdgePen {
 	label: (text: string) => string;
 }
 
-const BRACKET_LITERALS: Record<FlowBracketShape, [string, string]> = {
-	rect: ["[", "]"],
-	round: ["(", ")"],
-	stadium: ["([", "])"],
-	subroutine: ["[[", "]]"],
-	cylinder: ["[(", ")]"],
-	circle: ["((", "))"],
-	"double-circle": ["(((", ")))"],
-	diamond: ["{", "}"],
-	hexagon: ["{{", "}}"],
-	parallelogram: ["[/", "/]"],
-	"parallelogram-alt": ["[\\", "\\]"],
-	trapezoid: ["[/", "\\]"],
-	"trapezoid-alt": ["[\\", "/]"],
-	asymmetric: [">", "]"],
-	ellipse: ["(-", "-)"],
-};
-
-function isBracketShape(shape: FlowShape): shape is FlowBracketShape {
-	return shape in BRACKET_LITERALS;
-}
+/** How each shape with a bracket form is written, from the table the
+ * parser reads them by. */
+const BRACKET_LITERALS = new Map<FlowShape, [string, string]>(
+	BRACKETS.flatMap(({ open, close }) =>
+		close.map(([closer, shape]): [FlowShape, [string, string]] => [
+			shape,
+			[open, closer],
+		]),
+	),
+);
 
 /** Where an edge's label goes when the diagram flows sideways: above the
  * longest level stretch of the edge if it fits there, otherwise beside its
@@ -322,30 +298,6 @@ function flowToScreen(el: string, frame: Frame): string {
 	);
 }
 
-/** A link or image address, unless it would run script. */
-function safeUrl(url: string): string {
-	return /^\s*(javascript|vbscript|data:text\/html)/i.test(url) ? "#" : url;
-}
-
-/** A node's elements inside the link, tooltip, and callback its `click`
- * statement gives it. */
-function wrapClick(
-	click: NonNullable<FlowNode["click"]>,
-	parts: string[],
-): string {
-	const tooltip = click.tooltip
-		? `<title>${svgEsc(click.tooltip)}</title>`
-		: "";
-	const callback = click.callback
-		? ` data-callback="${svgEsc(click.callback)}"${click.callbackArgs ? ` data-callback-args="${svgEsc(click.callbackArgs)}"` : ""}`
-		: "";
-	if (click.href) {
-		const target = click.target ? ` target="${click.target}"` : "";
-		return `<a href="${svgEsc(safeUrl(click.href))}"${target}${callback}>${tooltip}${parts.join("")}</a>`;
-	}
-	return `<g${callback}>${tooltip}${parts.join("")}</g>`;
-}
-
 /** The diagram with each collapsed subgraph (`id@{ view: collapsed }`)
  * drawn as one node: what it holds is hidden, an edge crossing its border
  * ends on it, and an edge wholly inside it goes. A collapsed subgraph inside
@@ -372,7 +324,8 @@ function collapseSubgraphs(ast: FlowchartAST): FlowchartAST {
 		if (!into) {
 			subgraphs.push(sg);
 		} else if (into === sg.id) {
-			const node: FlowNode = { id: sg.id, label: sg.label, shape: "rect" };
+			const node: FlowNode = { id: sg.id, shape: "rect" };
+			if (sg.label !== undefined) node.label = sg.label;
 			if (sg.labelType) node.labelType = sg.labelType;
 			if (sg.classes) node.classes = sg.classes;
 			if (sg.styles) node.styles = sg.styles;
@@ -607,7 +560,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 	}
 
 	protected override renderDefs(): string {
-		return `${arrowMarker("flow-arr")}${arrowMarker("flow-arr-thick", COLOR_EDGE_THICK)}${[...this.markers.values()].join("")}`;
+		return [...this.markers.values()].join("");
 	}
 
 	protected renderBody(): string {
@@ -688,11 +641,11 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 				if (node.label) props.push(`label: ${quoted(node)}`);
 				return `${node.id}@{ ${props.join(", ")} }`;
 			}
-			if (isBracketShape(node.shape)) {
+			const literal = BRACKET_LITERALS.get(node.shape);
+			if (literal) {
 				// A plain box with no text of its own is just its id.
 				if (node.shape === "rect" && node.label === undefined) return node.id;
-				const [open, close] = BRACKET_LITERALS[node.shape];
-				return `${node.id}${open}${text}${close}`;
+				return `${node.id}${literal[0]}${text}${literal[1]}`;
 			}
 			return `${node.id}@{ shape: ${node.shape}, label: ${quoted(node)} }`;
 		};
@@ -898,7 +851,6 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 			from: e.from,
 			to: e.to,
 			label: this.edgeText(e),
-			kind: e.kind,
 			isBack: false,
 			minLength: e.length,
 			original: e,
@@ -910,7 +862,6 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 			internalEdges.push({
 				from: ph.from,
 				to: ph.to,
-				kind: "arrow",
 				isBack: false,
 				original: ph.original,
 				phantom: true,
@@ -1109,7 +1060,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		const result = routeEdges(nodes, edges, {
 			anchor: (node, role, aimX) => {
 				const shape = placements.get(node.id)?.node.node?.shape;
-				if (shape === "diamond") {
+				if (shape === "diam") {
 					return this.diamondEdgePoint(
 						node.cx,
 						node.y,
@@ -1121,7 +1072,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 				}
 				// A cylinder's caps are at its top and bottom, which a
 				// sideways flow does not meet.
-				if (shape === "cylinder" && !horizontal) {
+				if (shape === "cyl" && !horizontal) {
 					return this.cylinderEdgePoint(
 						node.cx,
 						node.y,
@@ -1213,9 +1164,14 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 			const x = p.x + offsetX;
 			const y = p.y + offsetY;
 			const subgraph = this.ast.subgraphs.find((sg) => sg.id === p.node.id);
+			// The `default` class is for nodes; a subgraph takes only the
+			// classes and styles it is given.
+			const styles = subgraph
+				? stylesOf(this.ast.classDefs, subgraph, false)
+				: [];
 			const look =
-				subgraph && isStyled(this.ast, subgraph)
-					? shapeLook(this.ast, subgraph, {
+				styles.length > 0
+					? shapeLook(styles, {
 							fill: "white",
 							stroke: COLOR_COMPOUND_HEADER_FILL,
 							strokeWidth: STROKE_EMPHASIZED,
@@ -1806,7 +1762,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		desiredX: number,
 		side: "top" | "bottom",
 	): { x: number; y: number } {
-		const ry = CYLINDER_ELLIPSE_RY;
+		const ry = CYLINDER_CAP_RY;
 		const halfW = w / 2;
 		const dx = Math.max(-halfW, Math.min(halfW, desiredX - cx));
 		const t = Math.abs(dx) / halfW;
@@ -1845,14 +1801,6 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 
 	// ─── Node rendering ──────────────────────────────────────────────────────────
 
-	private shapeWidth(node: FlowNode): number {
-		const min = node.shape === "circle" ? NODE_HEIGHT + 8 : 60;
-		return Math.max(
-			min,
-			Math.ceil(linesWidth(this.linesOf(node))) + NODE_HORIZONTAL_PAD * 2,
-		);
-	}
-
 	/** A node's label as lines of runs. */
 	private linesOf(node: FlowNode): TextLine[] {
 		return labelLines(node.label ?? node.id, node.labelType);
@@ -1884,58 +1832,55 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 			const side = Math.max(ICON_SIZE, node.icon.h ?? ICON_SIZE);
 			return { width: Math.max(side, labelW), height: side + labelH };
 		}
-		if (!isBracketShape(node.shape)) {
-			return shapeSize(
-				node.shape as MermaidShape,
-				Math.ceil(linesWidth(lines)),
-				linesHeight(lines),
-			);
-		}
-		// Further lines of a label make the box taller by a line each.
-		const extra = (lines.length - 1) * LABEL_LINE_HEIGHT;
-		return {
-			width: this.shapeWidth(node),
-			height: this.shapeHeight(node) + extra,
-		};
+		return shapeSize(
+			node.shape,
+			Math.ceil(linesWidth(lines)),
+			linesHeight(lines),
+		);
 	}
 
 	/** An edge's label as the one line of plain text the router places. An
 	 * invisible edge has none. */
 	private edgeText(edge: FlowEdge): string | undefined {
-		if (!edge.label || edge.kind === "invisible") return undefined;
+		if (!edge.label || edge.stroke === "invisible") return undefined;
 		return plainLabel(edge.label, edge.labelType) || undefined;
 	}
 
 	/** How an edge is drawn: its stroke, dashes, and the markers at its
 	 * ends, after `linkStyle`, classes, and `style`. */
 	private edgePen(edge: FlowEdge): EdgePen {
-		const look = edgeLook(this.ast, edge);
+		const thick = edge.stroke === "thick";
+		const look = lineLook(
+			[
+				...(this.ast.defaultLinkStyle ?? []),
+				...stylesOf(this.ast.classDefs, edge, false),
+			],
+			{
+				stroke: thick ? COLOR_EDGE_THICK : COLOR_EDGE,
+				strokeWidth: thick ? 2 : 1,
+			},
+		);
 		const dash = look.dashed
 			? ""
-			: edge.kind === "dotted"
+			: edge.stroke === "dotted"
 				? ' stroke-dasharray="2,3"'
 				: edge.animation
 					? ` stroke-dasharray="${ANIMATION_DASH}"`
 					: "";
-		const end: FlowMarker =
-			edge.endMarker ??
-			(edge.kind === "line" || edge.kind === "invisible" ? "none" : "arrow");
-		const start: FlowMarker = edge.startMarker ?? "none";
-		const thick = edge.kind === "thick";
 		const labelFill = look.labelFill;
 		return {
-			hidden: edge.kind === "invisible",
+			hidden: edge.stroke === "invisible",
 			stroke: look.stroke,
 			strokeWidth: look.strokeWidth,
 			dashAttr: `${dash}${look.extra}`,
 			markerStart:
-				start === "none"
+				edge.start === "none"
 					? ""
-					: ` marker-start="url(#${this.marker(start, "start", look.stroke, thick)})"`,
+					: ` marker-start="url(#${this.marker(edge.start, "start", look.stroke)})"`,
 			markerEnd:
-				end === "none"
+				edge.end === "none"
 					? ""
-					: ` marker-end="url(#${this.marker(end, "end", look.stroke, thick)})"`,
+					: ` marker-end="url(#${this.marker(edge.end, "end", look.stroke)})"`,
 			label: (text) =>
 				labelFill
 					? text.replace(`fill="${COLOR_LABEL}"`, `fill="${labelFill}"`)
@@ -1944,21 +1889,14 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 	}
 
 	/** The id of the marker for one end of an edge, defining it on first
-	 * use. The plain arrowheads are always defined. */
+	 * use. */
 	private marker(
 		kind: Exclude<FlowMarker, "none">,
 		end: "start" | "end",
 		color: string,
-		thick: boolean,
 	): string {
-		if (kind === "arrow" && end === "end") {
-			if (!thick && color === COLOR_EDGE) return "flow-arr";
-			if (thick && color === COLOR_EDGE_THICK) return "flow-arr-thick";
-		}
 		const id = `flow-${kind}-${end}-${color.replace(/[^a-zA-Z0-9]/g, "")}`;
 		if (!this.markers.has(id)) {
-			// The marker's tip, or its edge, sits on the end of the line.
-			const ref = end === "end" ? 10 : 0;
 			const shape =
 				kind === "arrow"
 					? end === "end"
@@ -1967,9 +1905,13 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 					: kind === "circle"
 						? `<circle cx="5" cy="5" r="4" fill="${color}"/>`
 						: `<path d="M 1.5 1.5 L 8.5 8.5 M 8.5 1.5 L 1.5 8.5" stroke="${color}" stroke-width="1.5" fill="none"/>`;
+			// An arrowhead's tip sits on the end of the line; a circle or
+			// cross sits just inside it.
+			const ref =
+				kind === "arrow" ? (end === "end" ? 10 : 0) : end === "end" ? 9 : 1;
 			this.markers.set(
 				id,
-				`<marker id="${id}" markerWidth="10" markerHeight="10" refX="${kind === "arrow" ? ref : end === "end" ? 9 : 1}" refY="5" orient="auto" markerUnits="strokeWidth">${shape}</marker>`,
+				`<marker id="${id}" markerWidth="10" markerHeight="10" refX="${ref}" refY="5" orient="auto" markerUnits="strokeWidth">${shape}</marker>`,
 			);
 		}
 		return id;
@@ -1996,7 +1938,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 			else continue;
 			if (!edge.animation) continue;
 			const tag = d ? "path" : "line";
-			const period = edge.kind === "dotted" ? 5 : 14;
+			const period = edge.stroke === "dotted" ? 5 : 14;
 			const child = `<animate attributeName="stroke-dashoffset" from="${period}" to="0" dur="${ANIMATION_SECONDS[edge.animation]}s" repeatCount="indefinite"/>`;
 			out[i] = `${el.slice(0, -2)}>${child}</${tag}>`;
 		}
@@ -2022,30 +1964,6 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		);
 	}
 
-	/** Per-shape height. Diamonds taper to roughly square so the rotated-rect
-	 * outline reads as a diamond; cylinders get extra height for the top/bottom
-	 * ellipses; circles match the shape width. Everything else uses the
-	 * default. */
-	private shapeHeight(node: FlowNode): number {
-		switch (node.shape) {
-			case "diamond":
-				return Math.max(
-					DIAMOND_HEIGHT_MIN,
-					Math.min(
-						DIAMOND_HEIGHT_MAX,
-						this.shapeWidth(node) * DIAMOND_HEIGHT_RATIO,
-					),
-				);
-			case "cylinder":
-				return CYLINDER_HEIGHT;
-			case "circle":
-			case "double-circle":
-				return this.shapeWidth(node);
-			default:
-				return NODE_HEIGHT;
-		}
-	}
-
 	/** Draw a node, inside its link when a `click` gives it one. */
 	private renderNode(p: Placement, out: string[]): void {
 		const node = p.node.node;
@@ -2064,9 +1982,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		const y = p.y;
 		const w = p.node.width;
 		const h = p.node.height;
-		const cx = p.cx;
-		const cy = p.cy;
-		const look = shapeLook(this.ast, node);
+		const look = shapeLook(stylesOf(this.ast.classDefs, node));
 		const stroke = look.stroke;
 		const fill = look.fill;
 		const sw = look.strokeWidth;
@@ -2078,194 +1994,13 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 			return;
 		}
 
-		switch (node.shape) {
-			case "rect":
-				out.push(
-					`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
-				);
-				break;
-			case "round":
-				out.push(
-					`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" ry="8" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
-				);
-				break;
-			case "stadium":
-				out.push(
-					`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" ry="${h / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
-				);
-				break;
-			case "subroutine":
-				out.push(
-					`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
-					`<line x1="${x + 6}" y1="${y}" x2="${x + 6}" y2="${y + h}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
-					`<line x1="${x + w - 6}" y1="${y}" x2="${x + w - 6}" y2="${y + h}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
-				);
-				break;
-			case "cylinder": {
-				const ry = CYLINDER_ELLIPSE_RY;
-				// Outer outline: top ellipse → right side → bottom ellipse → left side.
-				// `C` cubic curves give a fuller, more elliptical top/bottom than
-				// the previous `Q` quadratics, so the cylinder reads clearly as a
-				// database shape rather than a rounded rect.
-				const path = [
-					`M ${x} ${y + ry}`,
-					`C ${x} ${y - ry * 0.55}, ${x + w} ${y - ry * 0.55}, ${x + w} ${y + ry}`,
-					`L ${x + w} ${y + h - ry}`,
-					`C ${x + w} ${y + h + ry * 0.55}, ${x} ${y + h + ry * 0.55}, ${x} ${y + h - ry}`,
-					`Z`,
-				].join(" ");
-				// Horizon line: front face of the top ellipse, mirrors the top
-				// outline so the cylinder has a clear cap.
-				const horizon = [
-					`M ${x} ${y + ry}`,
-					`C ${x} ${y + ry * 2.55}, ${x + w} ${y + ry * 2.55}, ${x + w} ${y + ry}`,
-				].join(" ");
-				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
-					`<path d="${horizon}" fill="none" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
-				);
-				break;
-			}
-			case "circle": {
-				const r = Math.max(w, h) / 2;
-				out.push(
-					`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
-				);
-				break;
-			}
-			case "double-circle": {
-				const r = Math.max(w, h) / 2;
-				out.push(
-					`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
-					`<circle cx="${cx}" cy="${cy}" r="${r - 5}" fill="none" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
-				);
-				break;
-			}
-			case "asymmetric": {
-				// Flag-shape rectangle with a chevron pointing into the left edge.
-				const chevron = 12;
-				const path = [
-					`M ${x + chevron} ${y}`,
-					`L ${x + w} ${y}`,
-					`L ${x + w} ${y + h}`,
-					`L ${x + chevron} ${y + h}`,
-					`L ${x} ${cy}`,
-					`Z`,
-				].join(" ");
-				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
-				);
-				break;
-			}
-			case "diamond": {
-				const path = [
-					`M ${cx} ${y}`,
-					`L ${x + w} ${cy}`,
-					`L ${cx} ${y + h}`,
-					`L ${x} ${cy}`,
-					`Z`,
-				].join(" ");
-				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
-				);
-				break;
-			}
-			case "hexagon": {
-				const ix = 10;
-				const path = [
-					`M ${x + ix} ${y}`,
-					`L ${x + w - ix} ${y}`,
-					`L ${x + w} ${cy}`,
-					`L ${x + w - ix} ${y + h}`,
-					`L ${x + ix} ${y + h}`,
-					`L ${x} ${cy}`,
-					`Z`,
-				].join(" ");
-				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
-				);
-				break;
-			}
-			case "parallelogram": {
-				const skew = 12;
-				const path = [
-					`M ${x + skew} ${y}`,
-					`L ${x + w} ${y}`,
-					`L ${x + w - skew} ${y + h}`,
-					`L ${x} ${y + h}`,
-					`Z`,
-				].join(" ");
-				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
-				);
-				break;
-			}
-			case "parallelogram-alt": {
-				const skew = 12;
-				const path = [
-					`M ${x} ${y}`,
-					`L ${x + w - skew} ${y}`,
-					`L ${x + w} ${y + h}`,
-					`L ${x + skew} ${y + h}`,
-					`Z`,
-				].join(" ");
-				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
-				);
-				break;
-			}
-			case "trapezoid": {
-				const skew = 12;
-				const path = [
-					`M ${x + skew} ${y}`,
-					`L ${x + w - skew} ${y}`,
-					`L ${x + w} ${y + h}`,
-					`L ${x} ${y + h}`,
-					`Z`,
-				].join(" ");
-				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
-				);
-				break;
-			}
-			case "trapezoid-alt": {
-				const skew = 12;
-				const path = [
-					`M ${x} ${y}`,
-					`L ${x + w} ${y}`,
-					`L ${x + w - skew} ${y + h}`,
-					`L ${x + skew} ${y + h}`,
-					`Z`,
-				].join(" ");
-				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
-				);
-				break;
-			}
-			case "ellipse":
-				out.push(
-					`<ellipse cx="${cx}" cy="${cy}" rx="${w / 2}" ry="${h / 2}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${extra}/>`,
-				);
-				break;
-			default: {
-				// Every shape with no bracket form, by its Mermaid name.
-				const shape = node.shape as MermaidShape;
-				const box = { x, y, width: w, height: h };
-				out.push(
-					...renderShape(shape, box, { fill, stroke, strokeWidth: sw, extra }),
-				);
-				if (shapeHidesLabel(shape)) return;
-				const at = shapeLabelCenter(shape, box);
-				out.push(renderLines(lines, at.cx, at.cy, look.text));
-				return;
-			}
-		}
-		// Cylinder text sits between the horizon line and the bottom ellipse,
-		// not at the bounding-rect center — otherwise it appears too close to
-		// the top cap.
-		const textYOffset =
-			node.shape === "cylinder" ? CYLINDER_ELLIPSE_RY * 0.6 : 0;
-		out.push(renderLines(lines, cx, cy + textYOffset, look.text));
+		const box = { x, y, width: w, height: h };
+		out.push(
+			...renderShape(node.shape, box, { fill, stroke, strokeWidth: sw, extra }),
+		);
+		if (shapeHidesLabel(node.shape)) return;
+		const at = shapeLabelCenter(node.shape, box);
+		out.push(renderLines(lines, at.cx, at.cy, look.text));
 	}
 
 	/** An image or icon node: the picture, with its label above or below.
@@ -2319,7 +2054,6 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 /** The link literal for an edge: its stroke, its length, and the markers
  * at its ends. */
 function arrowLiteral(edge: FlowEdge): string {
-	const length = Math.max(1, edge.length ?? 1);
 	const sign = (marker: FlowMarker, arrow: string): string =>
 		marker === "arrow"
 			? arrow
@@ -2328,19 +2062,16 @@ function arrowLiteral(edge: FlowEdge): string {
 				: marker === "cross"
 					? "x"
 					: "";
-	const end: FlowMarker =
-		edge.endMarker ??
-		(edge.kind === "line" || edge.kind === "invisible" ? "none" : "arrow");
-	const head = sign(end, ">");
-	const tail = sign(edge.startMarker ?? "none", "<");
-	switch (edge.kind) {
+	const head = sign(edge.end, ">");
+	const tail = sign(edge.start, "<");
+	switch (edge.stroke) {
 		case "invisible":
-			return "~".repeat(length + 2);
+			return "~".repeat(edge.length + 2);
 		case "dotted":
-			return `${tail}-${".".repeat(length)}-${head}`;
+			return `${tail}-${".".repeat(edge.length)}-${head}`;
 		case "thick":
-			return `${tail}${"=".repeat(length + 1)}${head || "="}`;
-		default:
-			return `${tail}${"-".repeat(length + 1)}${head || "-"}`;
+			return `${tail}${"=".repeat(edge.length + 1)}${head || "="}`;
+		case "normal":
+			return `${tail}${"-".repeat(edge.length + 1)}${head || "-"}`;
 	}
 }

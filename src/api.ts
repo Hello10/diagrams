@@ -6,7 +6,6 @@ import { StateDiagram } from "./diagrams/state/index.ts";
 import { UiDiagram } from "./diagrams/ui/index.ts";
 import { type HighlightSpan, highlightSpans } from "./highlight.ts";
 import { detectDiagram, getDiagram, registerDiagram } from "./registry.ts";
-import { tokenize } from "./tokenizer.ts";
 import type { DiagramAST, ParseResult } from "./types.ts";
 
 registerDiagram(new FlowchartDiagram());
@@ -51,8 +50,7 @@ export function parse<AST extends DiagramAST = DiagramAST>(
 		};
 	}
 
-	const tokens = tokenize(source);
-	const result = diagram.parse(tokens, source) as ParseResult<AST>;
+	const result = diagram.parse(source) as ParseResult<AST>;
 	// A front-matter title names the diagram unless the diagram names itself.
 	if (title && result.ok && !result.ast.title) result.ast.title = title;
 	return result;
@@ -61,13 +59,29 @@ export function parse<AST extends DiagramAST = DiagramAST>(
 /**
  * Classify a source string for syntax highlighting: spans of source text with
  * a kind, in order and never overlapping. Editor-neutral, and works on
- * half-typed source, since it needs tokens rather than a successful parse.
- * Never throws. A source of no known type gets the lexical layer alone.
+ * half-typed source: each diagram highlights from the same reading it parses
+ * with. Never throws. A source of no known type gets no spans.
  */
 export function highlight(source: string): HighlightSpan[] {
-	const firstLine = getFirstMeaningfulLine(source);
+	const { body, block } = splitFrontMatter(source);
+	const firstLine = getFirstMeaningfulLine(body);
 	const diagram = firstLine ? detectDiagram(firstLine) : undefined;
-	return highlightSpans(source, tokenize(source), diagram);
+	if (!diagram) return [];
+	const ranges = diagram.highlight(body);
+	// Front matter is settings, not diagram: one directive.
+	const lines = block === undefined ? [] : source.slice(0, block).split("\n");
+	lines.forEach((text, index) => {
+		const col = text.length - text.trimStart().length + 1;
+		if (text.trim()) {
+			ranges.push({
+				line: index + 1,
+				col,
+				endCol: text.trimEnd().length + 1,
+				kind: "directive",
+			});
+		}
+	});
+	return highlightSpans(source, ranges);
 }
 
 /**
@@ -118,26 +132,25 @@ export function toPlaintext(ast: DiagramAST): string {
  * `title` and `config`. The title is kept; the config is settings for
  * Mermaid's own renderer. The block is blanked, not removed, so every line
  * of the diagram keeps its number. */
-function splitFrontMatter(source: string): { body: string; title?: string } {
+function splitFrontMatter(source: string): {
+	body: string;
+	title?: string;
+	/** Where the block ends in the source, when there is one. */
+	block?: number;
+} {
 	const m = /^(\s*)---[ \t]*\n([\s\S]*?)\n[ \t]*---[ \t]*(?=\n|$)/.exec(source);
 	if (!m) return { body: source };
 	const titleLine = /^[ \t]*title[ \t]*:[ \t]*(.*)$/m.exec(m[2] ?? "");
 	const raw = titleLine?.[1]?.trim();
 	const title = raw && /^(".*"|'.*')$/.test(raw) ? raw.slice(1, -1) : raw;
 	const body = m[0].replace(/[^\n]/g, " ") + source.slice(m[0].length);
-	return title ? { body, title } : { body };
+	return { body, title: title || undefined, block: m[0].length };
 }
 
 function getFirstMeaningfulLine(source: string): string | undefined {
 	for (const line of source.split("\n")) {
 		const trimmed = line.trim();
-		if (
-			trimmed === "" ||
-			trimmed.startsWith("%%") ||
-			trimmed.startsWith("---")
-		) {
-			continue;
-		}
+		if (trimmed === "" || trimmed.startsWith("%%")) continue;
 		return trimmed;
 	}
 	return undefined;

@@ -1,6 +1,8 @@
 import { Diagram } from "../../Diagram.ts";
 import type { HighlightRange } from "../../highlight.ts";
-import type { ParseResult, Token } from "../../types.ts";
+import { tokenHighlight } from "../../tokenHighlight.ts";
+import { tokenize } from "../../tokenizer.ts";
+import type { ParseResult } from "../../types.ts";
 import { uiHighlight } from "./uiHighlight.ts";
 import { UiParser } from "./UiParser.ts";
 import { UiStoryboardRenderer } from "./UiStoryboardRenderer.ts";
@@ -17,8 +19,8 @@ export class UiDiagram extends Diagram<UiAST> {
 		return /^ui\b/i.test(firstLine);
 	}
 
-	parse(tokens: Token[]): ParseResult<UiAST> {
-		return new UiParser(tokens).parse();
+	parse(source: string): ParseResult<UiAST> {
+		return new UiParser(tokenize(source)).parse();
 	}
 
 	render(ast: UiAST): string {
@@ -29,7 +31,7 @@ export class UiDiagram extends Diagram<UiAST> {
 		return uiToPlaintext(ast);
 	}
 
-	override highlight(tokens: Token[], lines: string[]): HighlightRange[] {
-		return uiHighlight(tokens, lines);
+	highlight(source: string): HighlightRange[] {
+		return tokenHighlight(source, uiHighlight);
 	}
 }

@@ -20,7 +20,7 @@ function count(svg: string, needle: string): number {
 describe("link ends", () => {
 	test("a plain arrow keeps the shared arrowhead", () => {
 		const svg = draw("  A --> B");
-		expect(svg).toContain('marker-end="url(#flow-arr)"');
+		expect(svg).toContain('marker-end="url(#flow-arrow-end-333)"');
 		expect(svg).not.toContain("marker-start");
 	});
 

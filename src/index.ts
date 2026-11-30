@@ -9,6 +9,7 @@ export {
 export { Diagram } from "./Diagram.ts";
 export { DiagramParser } from "./DiagramParser.ts";
 export { DiagramRenderer } from "./DiagramRenderer.ts";
+export { SourceParser } from "./SourceParser.ts";
 export type { ClassDiagramAST } from "./diagrams/class/classTypes.ts";
 export { ClassDiagram } from "./diagrams/class/index.ts";
 export type { FlowchartAST } from "./diagrams/flowchart/flowchartTypes.ts";

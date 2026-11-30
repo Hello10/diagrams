@@ -7,7 +7,6 @@
 
 import {
 	canonicalShape,
-	LEGACY_SHAPE,
 	MERMAID_SHAPES,
 	type MermaidShape,
 	renderShape,
@@ -80,22 +79,23 @@ const TABLE: readonly (readonly [string, readonly string[]])[] = [
 	["text", []],
 ];
 
-const LEGACY: Record<string, string> = {
-	rect: "rect",
-	rounded: "round",
-	stadium: "stadium",
-	"fr-rect": "subroutine",
-	cyl: "cylinder",
-	circle: "circle",
-	"dbl-circ": "double-circle",
-	diam: "diamond",
-	hex: "hexagon",
-	"lean-r": "parallelogram",
-	"lean-l": "parallelogram-alt",
-	"trap-b": "trapezoid",
-	"trap-t": "trapezoid-alt",
-	odd: "asymmetric",
-};
+/** The shapes that also have a bracket form. */
+const BRACKET = [
+	"rect",
+	"rounded",
+	"stadium",
+	"fr-rect",
+	"cyl",
+	"circle",
+	"dbl-circ",
+	"diam",
+	"hex",
+	"lean-r",
+	"lean-l",
+	"trap-b",
+	"trap-t",
+	"odd",
+];
 
 /** Shapes Mermaid draws without a label. */
 const LABEL_LESS = [
@@ -112,7 +112,7 @@ const LABEL_LESS = [
 const ROUND: readonly string[] = ["sm-circ", "f-circ", "fr-circ", "cross-circ"];
 
 /** Every shape this module draws. */
-const EXPANDED = MERMAID_SHAPES.filter((shape) => !(shape in LEGACY));
+const EXPANDED = MERMAID_SHAPES.filter((shape) => !BRACKET.includes(shape));
 
 const PAINT: ShapePaint = {
 	fill: "#ffffff",
@@ -250,21 +250,31 @@ describe("canonicalShape", () => {
 	});
 });
 
-describe("LEGACY_SHAPE", () => {
-	test("maps the 14 bracket shapes to the renderer's names", () => {
-		expect(LEGACY_SHAPE).toEqual(LEGACY);
-	});
-
-	test("leaves 39 shapes for this module to draw", () => {
+describe("the bracket shapes", () => {
+	test("leave 39 shapes that only a name gives", () => {
 		expect(EXPANDED).toHaveLength(39);
 	});
 
-	test("a legacy shape is sized as a plain node and not drawn", () => {
-		expect(shapeSize("rect", 58, 14)).toEqual({ width: 94, height: 40 });
-		expect(shapeSize("diam", 0, 0)).toEqual({ width: 60, height: 40 });
+	test("are sized as plain nodes, a line taller for each further line", () => {
+		expect(shapeSize("rect", 58, 15)).toEqual({ width: 94, height: 40 });
+		expect(shapeSize("rect", 58, 45)).toEqual({ width: 94, height: 70 });
+		expect(shapeSize("cyl", 0, 15)).toEqual({ width: 60, height: 64 });
+		expect(shapeSize("circle", 0, 15)).toEqual({ width: 48, height: 48 });
+		expect(shapeSize("diam", 200, 15).height).toBe(120);
+	});
+
+	test("are each drawn, the ellipse with them", () => {
 		const box = { x: 0, y: 0, width: 94, height: 40 };
-		expect(renderShape("rect", box, PAINT)).toEqual([]);
+		for (const shape of [...BRACKET, "ellipse"] as const) {
+			const drawn = renderShape(shape as never, box, PAINT);
+			expect(drawn.length).toBeGreaterThan(0);
+			expect(drawn.join("")).not.toMatch(/NaN|undefined/);
+		}
+		expect(renderShape("rect", box, PAINT)).toEqual([
+			'<rect x="0" y="0" width="94" height="40" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>',
+		]);
 		expect(shapeLabelCenter("rect", box)).toEqual({ cx: 47, cy: 20 });
+		expect(shapeLabelCenter("cyl", box).cy).toBeGreaterThan(20);
 		expect(shapeHidesLabel("rect")).toBe(false);
 	});
 });
