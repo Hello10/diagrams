@@ -1,62 +1,86 @@
 import type { DiagramAST } from "../../types.ts";
 
+/** A Mermaid class diagram, as Mermaid 12 models one: classes, the
+ * relations between them, lollipop interfaces, notes, namespaces, and the
+ * style classes `classDef` defines. `title` comes from front matter. */
 export type ClassDiagramAST = DiagramAST & {
 	type: "classDiagram";
+	/** `direction TB | BT | LR | RL`; `TB` when none is written. */
 	direction: ClassDirection;
 	classes: ClassNode[];
 	relationships: ClassRelationship[];
+	/** The interfaces lollipop relationships end on, in the order written. */
+	interfaces: ClassInterface[];
 	notes: ClassNote[];
 	namespaces: ClassNamespace[];
-};
-
-/** Visual group of related classes. Renders as a compound container with a
- * header strip — the same shape used by flowchart subgraphs and state
- * compound substates. */
-export type ClassNamespace = {
-	id: string;
-	label?: string;
-	/** Class ids contained in this namespace. */
-	children: string[];
+	/** `classDef` definitions: style class name to its declarations, each
+	 * `property:value`. The class named `default` applies to every class. */
+	classDefs: Record<string, string[]>;
 };
 
 export type ClassDirection = "TB" | "BT" | "LR" | "RL";
 
 export type ClassNode = {
 	id: string;
+	/** `class Animal["Animal with a label"]`: shown in place of the id. A
+	 * line break is `\n`. */
 	label?: string;
-	/** UML stereotype displayed in « » above the class name, e.g.
-	 * `"interface"`, `"enumeration"`, `"abstract"`. */
-	stereotype?: string;
-	/** Generic type parameter — `T` for `class Repository~T~`. The class id
-	 * stays the bare name (`Repository`) so per-reference instantiations
-	 * (`Repository~Order~`) resolve to the same class. */
+	/** `T` for `class Repository~T~`. The id stays the bare name, so a
+	 * reference written `Repository~Order~` is the same class. */
 	typeParam?: string;
+	/** `<<interface>>`, `<<enumeration>>`, …, in the order given. The first
+	 * is drawn in « » above the name, as Mermaid does. */
+	annotations: string[];
+	/** Attributes and methods in the order written. */
 	members: ClassMember[];
+	/** Style classes from `:::name` and `cssClass`, in order. */
+	cssClasses: string[];
+	/** Declarations from `style` statements, each `property:value`. */
+	styles: string[];
+	/** `link` and `click … href`. */
+	link?: ClassLink;
+	/** `callback` and `click … call`: a function for the page to run. A
+	 * static SVG carries it as data. */
+	callback?: ClassCallback;
+	/** The tooltip a link or callback was given. */
+	tooltip?: string;
 };
 
-/** A class-anchored or standalone note. `target` is set when the note is
- * attached to a specific class via `note for ClassName "..."`. */
-export type ClassNote = {
-	text: string;
-	target?: string;
+export type ClassLink = {
+	href: string;
+	target?: "_self" | "_blank" | "_parent" | "_top";
 };
 
-/** A field or method on a class. Slice 1 captures the raw textual form so we
- * can round-trip and render without over-modeling the type/parameter
- * grammar yet — later slices may split this into `field` vs `method`
- * variants. */
-export type ClassMember = {
+export type ClassCallback = {
+	name: string;
+	/** The text between the parentheses of `click X call fn(…)`. */
+	args?: string;
+};
+
+export type ClassMember = ClassAttribute | ClassMethod;
+
+export type ClassAttribute = {
+	kind: "attribute";
 	visibility: ClassVisibility;
-	/** Raw text after the visibility marker, e.g. `String name` or
-	 * `submit() Confirmation`. */
+	/** The attribute as written, without its visibility and classifier:
+	 * `String name`, `idCard : IdCard`. */
 	text: string;
-	/** True when the trailing portion of `text` matches `name(...)` — the
-	 * renderer uses this hint to right-align the return type for methods. */
-	isMethod: boolean;
+	classifier?: ClassClassifier;
 };
 
-/** UML visibility markers. `none` covers members declared without an explicit
- * prefix (e.g. enumeration values). */
+export type ClassMethod = {
+	kind: "method";
+	visibility: ClassVisibility;
+	/** What comes before the parameter list: `deposit`. */
+	name: string;
+	/** What is between the parentheses, as written: `amount`. */
+	parameters: string;
+	/** What comes after the parameter list: `bool`. */
+	returnType?: string;
+	classifier?: ClassClassifier;
+};
+
+/** `+`, `-`, `#`, `~`, or no marker. */
 export type ClassVisibility =
 	| "public"
 	| "private"
@@ -64,24 +88,71 @@ export type ClassVisibility =
 	| "package"
 	| "none";
 
+/** `*` marks a member abstract, drawn italic; `$` static, drawn
+ * underlined. */
+export type ClassClassifier = "abstract" | "static";
+
+/** One relationship, as written: `from` is the class named first, `to` the
+ * second, and each end has the marker written beside it. Mermaid lays
+ * `from` out above `to` whichever way an arrow points. */
 export type ClassRelationship = {
+	/** A class id, or an interface id when this end is a lollipop's. */
 	from: string;
 	to: string;
-	kind: ClassRelationshipKind;
+	fromMarker: ClassMarker;
+	toMarker: ClassMarker;
+	line: ClassLineStyle;
+	/** The text after `:`. A line break is `\n`. */
 	label?: string;
+	/** `"1"`, `"0..*"`: the text written beside each class. */
 	fromCardinality?: string;
 	toCardinality?: string;
 };
 
-/** Each Mermaid arrow form maps to one relationship kind. Direction is
- * normalized so `A <|-- B` and `B --|> A` both produce
- * `kind: "inheritance"` with `from: B, to: A` (subclass → superclass). */
-export type ClassRelationshipKind =
-	| "inheritance" // A <|-- B (B inherits from A)
-	| "composition" // A *-- B (A composes B)
-	| "aggregation" // A o-- B (A aggregates B)
-	| "association" // A --> B (A associates with B)
-	| "association-und" // A -- B (undirected association)
-	| "dependency" // A ..> B (A depends on B)
-	| "realization" // A <|.. B (B realizes interface A)
-	| "link"; // A .. B (dashed undirected link)
+/** What is drawn where a relationship meets a class. */
+export type ClassMarker =
+	| "none"
+	| "arrow" // `>` `<`: association, dependency
+	| "triangle" // `|>` `<|`: inheritance, realization
+	| "diamond-filled" // `*`: composition
+	| "diamond-hollow" // `o`: aggregation
+	| "lollipop"; // `()`: a provided interface
+
+/** `--` or `..`. */
+export type ClassLineStyle = "solid" | "dashed";
+
+/** `bar ()-- foo`: the class `foo` provides the interface `bar`. A lollipop
+ * with nothing on its other end makes one; the relationship then names it
+ * by `id` on its lollipop end. Each such relationship has its own. */
+export type ClassInterface = {
+	/** `interface0`, `interface1`, …, as Mermaid numbers them. */
+	id: string;
+	/** The name written. */
+	label: string;
+	/** The id of the class that provides it. */
+	class: string;
+};
+
+/** `note "text"`, or `note for Class "text"`. */
+export type ClassNote = {
+	/** A line break is `\n`. */
+	text: string;
+	/** The id of the class the note is for. */
+	target?: string;
+	/** The id of the namespace the note was written in. */
+	namespace?: string;
+};
+
+/** A group of classes, drawn as a frame around them. */
+export type ClassNamespace = {
+	/** The qualified name: `Company.Engineering` for `Engineering` inside
+	 * `Company`, whether written dotted or as nested blocks. */
+	id: string;
+	/** What the frame is titled: `namespace Auth["Authentication Service"]`
+	 * gives its label, and without one it is the last part of the id. */
+	label: string;
+	/** Id of the namespace this one is inside. */
+	parent?: string;
+	/** Ids of the classes directly in this namespace. */
+	classes: string[];
+};

@@ -11,9 +11,10 @@ export class ClassDiagram extends Diagram<ClassDiagramAST> {
 	readonly type = "classDiagram";
 	readonly name = "Class Diagram";
 
+	/** `classDiagram` or `classDiagram-v2`, as Mermaid has them. */
 	detect(firstLine: string): boolean {
-		const l = firstLine.trim().toLowerCase();
-		return l === "classdiagram" || l === "class";
+		const head = firstLine.trim();
+		return head === "classDiagram" || head === "classDiagram-v2";
 	}
 
 	parse(tokens: Token[], source?: string): ParseResult<ClassDiagramAST> {

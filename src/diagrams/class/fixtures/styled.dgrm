@@ -1,0 +1,21 @@
+classDiagram
+  class Animal:::warm {
+    +String name
+    +eat() void
+  }
+  class Mineral
+  class Plant:::warm
+  class Fungus
+  class Shape
+  Animal --> Plant : eats
+  Plant --> Mineral : takes up
+  Fungus --> Plant : feeds
+  classDef default stroke:#555
+  classDef warm fill:#fc9,color:#620
+  classDef dashed,faint stroke-dasharray:5 5;
+  cssClass "Mineral,Fungus" dashed
+  style Mineral fill:#bbf,stroke:#f66,stroke-width:2px,color:#fff
+  link Animal "https://example.org/animal" "About animals" _blank
+  click Plant href "https://example.org/plant"
+  callback Mineral "showMineral" "Shows the mineral"
+  click Shape call describe(Shape, 2) "Describes it"
