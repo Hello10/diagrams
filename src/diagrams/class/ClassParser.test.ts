@@ -67,12 +67,6 @@ describe("header", () => {
 		);
 		expect(diagram.title).toBe("Animal example");
 		expect(ids(diagram)).toEqual(["Duck"]);
-		// Read directly, without the API stripping the block first.
-		const direct = new ClassDiagram().parse(
-			[],
-			"---\ntitle: Direct\n---\nclassDiagram\nclass Duck",
-		);
-		expect(assertOk<ClassDiagramAST>(direct).title).toBe("Direct");
 	});
 
 	test("an empty diagram has every list, empty", () => {
@@ -96,8 +90,6 @@ describe("class statements", () => {
 				id: "Animal",
 				annotations: [],
 				members: [],
-				cssClasses: [],
-				styles: [],
 			},
 		]);
 	});
@@ -151,16 +143,16 @@ describe("class statements", () => {
 		const diagram = ast(
 			'class Animal:::someclass\nclass Plant:::green {\n  -grow()\n}\nclass C1["Class 1"]:::styleClass\nclass C2~T~:::styleClass',
 		);
-		expect(cls(diagram, "Animal").cssClasses).toEqual(["someclass"]);
-		expect(cls(diagram, "Plant").cssClasses).toEqual(["green"]);
+		expect(cls(diagram, "Animal").classes).toEqual(["someclass"]);
+		expect(cls(diagram, "Plant").classes).toEqual(["green"]);
 		expect(cls(diagram, "Plant").members).toHaveLength(1);
 		expect(cls(diagram, "C1")).toMatchObject({
 			label: "Class 1",
-			cssClasses: ["styleClass"],
+			classes: ["styleClass"],
 		});
 		expect(cls(diagram, "C2")).toMatchObject({
 			typeParam: "T",
-			cssClasses: ["styleClass"],
+			classes: ["styleClass"],
 		});
 	});
 
@@ -669,12 +661,8 @@ describe("styling", () => {
 		const diagram = ast(
 			'cssClass "Animal" late\nclass Animal:::early\nclass Mineral\ncssClass "Animal,Mineral" both;',
 		);
-		expect(cls(diagram, "Animal").cssClasses).toEqual([
-			"early",
-			"late",
-			"both",
-		]);
-		expect(cls(diagram, "Mineral").cssClasses).toEqual(["both"]);
+		expect(cls(diagram, "Animal").classes).toEqual(["early", "late", "both"]);
+		expect(cls(diagram, "Mineral").classes).toEqual(["both"]);
 	});
 });
 
@@ -683,36 +671,47 @@ describe("interaction", () => {
 		const diagram = ast(
 			'class A\nclass B\nclass C\nlink A "https://www.github.com" "This is a tooltip for a link"\nclick B href "https://example.com" "tip" _blank\nlink C "https://example.org" _self',
 		);
-		expect(cls(diagram, "A")).toMatchObject({
-			link: { href: "https://www.github.com" },
+		expect(cls(diagram, "A").click).toEqual({
+			href: "https://www.github.com",
 			tooltip: "This is a tooltip for a link",
 		});
-		expect(cls(diagram, "B")).toMatchObject({
-			link: { href: "https://example.com", target: "_blank" },
+		expect(cls(diagram, "B").click).toEqual({
+			href: "https://example.com",
 			tooltip: "tip",
+			target: "_blank",
 		});
-		expect(cls(diagram, "C").link).toEqual({
+		expect(cls(diagram, "C").click).toEqual({
 			href: "https://example.org",
 			target: "_self",
 		});
-		expect(cls(diagram, "C").tooltip).toBeUndefined();
 	});
 
 	test("callback and click call: a function, its arguments, a tooltip", () => {
 		const diagram = ast(
 			'class A\nclass B\nclass C\ncallback A "callbackFunction" "This is a tooltip for a callback"\nclick B call callbackFunction() "tip"\nclick C call functionCall(test, test1, test2)',
 		);
-		expect(cls(diagram, "A")).toMatchObject({
-			callback: { name: "callbackFunction" },
+		expect(cls(diagram, "A").click).toEqual({
+			callback: "callbackFunction",
 			tooltip: "This is a tooltip for a callback",
 		});
-		expect(cls(diagram, "B")).toMatchObject({
-			callback: { name: "callbackFunction" },
+		expect(cls(diagram, "B").click).toEqual({
+			callback: "callbackFunction",
 			tooltip: "tip",
 		});
-		expect(cls(diagram, "C").callback).toEqual({
-			name: "functionCall",
-			args: "test, test1, test2",
+		expect(cls(diagram, "C").click).toEqual({
+			callback: "functionCall",
+			callbackArgs: "test, test1, test2",
+		});
+	});
+
+	test("a link and a callback on one class are both kept", () => {
+		const diagram = ast(
+			'class A\nlink A "https://example.org" "tip"\ncallback A "run"',
+		);
+		expect(cls(diagram, "A").click).toEqual({
+			href: "https://example.org",
+			tooltip: "tip",
+			callback: "run",
 		});
 	});
 });
@@ -857,7 +856,7 @@ describe("what is not class diagram syntax is an error", () => {
 		[
 			"two words in an annotation beside a name",
 			"class A <<aggregate root>>",
-			"2:21 An annotation beside a class name is one word: <<interface>>.",
+			"2:20 An annotation beside a class name is one word: <<interface>>.",
 		],
 		[
 			"a style class and an annotation together",

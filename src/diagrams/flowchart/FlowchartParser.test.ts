@@ -5,15 +5,22 @@
  * AST — not rendering or API integration.
  */
 
-import { createParseHelper } from "../../testUtils.ts";
+import { parse as parseAny } from "../../api.ts";
+import { assertOk } from "../../testUtils.ts";
 import { FlowchartParser } from "./FlowchartParser.ts";
 import type { FlowchartAST } from "./flowchartTypes.ts";
 
-const parse = createParseHelper<FlowchartAST, FlowchartParser>(FlowchartParser);
+/** The AST, or as much of one as a source with errors gives. */
+function parse(src: string): FlowchartAST {
+	const result = new FlowchartParser(src).parse();
+	if (result.ok) return result.ast;
+	if (result.partialAst) return result.partialAst;
+	throw new Error(result.errors.map((e) => e.message).join("; "));
+}
 
 /** The error messages a source produces, or [] when it parses. */
 function errorsOf(src: string): string[] {
-	const result = new FlowchartParser().setSource(src.split("\n")).parse();
+	const result = new FlowchartParser(src).parse();
 	return result.ok ? [] : result.errors.map((e) => e.message);
 }
 
@@ -85,19 +92,19 @@ describe("nodes", () => {
   Asym>asymmetric]`);
 		const byId = new Map(ast.nodes.map((n) => [n.id, n]));
 		expect(byId.get("R")?.shape).toBe("rect");
-		expect(byId.get("Ro")?.shape).toBe("round");
+		expect(byId.get("Ro")?.shape).toBe("rounded");
 		expect(byId.get("S")?.shape).toBe("stadium");
-		expect(byId.get("Sub")?.shape).toBe("subroutine");
-		expect(byId.get("Cyl")?.shape).toBe("cylinder");
+		expect(byId.get("Sub")?.shape).toBe("fr-rect");
+		expect(byId.get("Cyl")?.shape).toBe("cyl");
 		expect(byId.get("Circ")?.shape).toBe("circle");
-		expect(byId.get("Dc")?.shape).toBe("double-circle");
-		expect(byId.get("D")?.shape).toBe("diamond");
-		expect(byId.get("H")?.shape).toBe("hexagon");
-		expect(byId.get("P")?.shape).toBe("parallelogram");
-		expect(byId.get("Pa")?.shape).toBe("parallelogram-alt");
-		expect(byId.get("Tr")?.shape).toBe("trapezoid");
-		expect(byId.get("Tra")?.shape).toBe("trapezoid-alt");
-		expect(byId.get("Asym")?.shape).toBe("asymmetric");
+		expect(byId.get("Dc")?.shape).toBe("dbl-circ");
+		expect(byId.get("D")?.shape).toBe("diam");
+		expect(byId.get("H")?.shape).toBe("hex");
+		expect(byId.get("P")?.shape).toBe("lean-r");
+		expect(byId.get("Pa")?.shape).toBe("lean-l");
+		expect(byId.get("Tr")?.shape).toBe("trap-b");
+		expect(byId.get("Tra")?.shape).toBe("trap-t");
+		expect(byId.get("Asym")?.shape).toBe("odd");
 		expect(byId.get("Asym")?.label).toBe("asymmetric");
 		expect(byId.get("Dc")?.label).toBe("double-circle");
 	});
@@ -120,43 +127,60 @@ describe("nodes", () => {
   X[first]
   X(second)`);
 		expect(ast.nodes.find((n) => n.id === "X")?.label).toBe("second");
-		expect(ast.nodes.find((n) => n.id === "X")?.shape).toBe("round");
+		expect(ast.nodes.find((n) => n.id === "X")?.shape).toBe("rounded");
 	});
 });
 
 // ─── Edges ───────────────────────────────────────────────────────────────────
 
 describe("edges", () => {
-	test("solid arrow `-->` creates an arrow edge", () => {
+	test("each plain link gives its stroke and its ends", () => {
 		const ast = parse(`flowchart TD
-  A --> B`);
-		expect(ast.edges).toHaveLength(1);
-		expect(ast.edges[0]?.kind).toBe("arrow");
-	});
-
-	test("solid line `---` creates a line edge (no arrowhead)", () => {
-		const ast = parse(`flowchart TD
-  A --- B`);
-		expect(ast.edges[0]?.kind).toBe("line");
-	});
-
-	test("thick arrow `==>` creates a thick edge", () => {
-		const ast = parse(`flowchart TD
-  A ==> B`);
-		expect(ast.edges[0]?.kind).toBe("thick");
-	});
-
-	test("dotted arrow `-.->` creates a dotted edge", () => {
-		const ast = parse(`flowchart TD
-  A -.-> B`);
-		expect(ast.edges[0]?.kind).toBe("dotted");
+  A --> B
+  B --- C
+  C ==> D
+  D -.-> E`);
+		expect(ast.edges).toEqual([
+			{
+				from: "A",
+				to: "B",
+				stroke: "normal",
+				start: "none",
+				end: "arrow",
+				length: 1,
+			},
+			{
+				from: "B",
+				to: "C",
+				stroke: "normal",
+				start: "none",
+				end: "none",
+				length: 1,
+			},
+			{
+				from: "C",
+				to: "D",
+				stroke: "thick",
+				start: "none",
+				end: "arrow",
+				length: 1,
+			},
+			{
+				from: "D",
+				to: "E",
+				stroke: "dotted",
+				start: "none",
+				end: "arrow",
+				length: 1,
+			},
+		]);
 	});
 
 	test("labeled arrow `-->|label|` captures the label", () => {
 		const ast = parse(`flowchart TD
   A -->|on retry| B`);
 		expect(ast.edges[0]?.label).toBe("on retry");
-		expect(ast.edges[0]?.kind).toBe("arrow");
+		expect(ast.edges[0]?.end).toBe("arrow");
 	});
 
 	test("chained edges produce one edge per segment", () => {
@@ -187,7 +211,7 @@ describe("edges", () => {
   A & B -.-> C & D`);
 		const pairs = ast.edges.map((e) => `${e.from}->${e.to}`);
 		expect(pairs).toEqual(["A->C", "A->D", "B->C", "B->D"]);
-		expect(ast.edges.every((e) => e.kind === "dotted")).toBe(true);
+		expect(ast.edges.every((e) => e.stroke === "dotted")).toBe(true);
 	});
 
 	test("`&` groups chain, and keep their shapes and labels", () => {
@@ -195,7 +219,7 @@ describe("edges", () => {
   A[Start] --> B(One) & C{Two} --> D`);
 		const pairs = ast.edges.map((e) => `${e.from}->${e.to}`);
 		expect(pairs).toEqual(["A->B", "A->C", "B->D", "C->D"]);
-		expect(ast.nodes.find((n) => n.id === "C")?.shape).toBe("diamond");
+		expect(ast.nodes.find((n) => n.id === "C")?.shape).toBe("diam");
 		expect(ast.nodes.find((n) => n.id === "B")?.label).toBe("One");
 	});
 });
@@ -297,11 +321,11 @@ describe("links", () => {
   C -. dotted .-> D
   D == thick ==> E`);
 		expect(ast.nodes.map((n) => n.id)).toEqual(["A", "B", "C", "D", "E"]);
-		expect(edgesOf(ast, (e) => `:${e.kind}:${e.label}`)).toEqual([
-			"A>B:arrow:text",
-			"B>C:line:more text",
-			"C>D:dotted:dotted",
-			"D>E:thick:thick",
+		expect(edgesOf(ast, (e) => `:${e.stroke}:${e.end}:${e.label}`)).toEqual([
+			"A>B:normal:arrow:text",
+			"B>C:normal:none:more text",
+			"C>D:dotted:arrow:dotted",
+			"D>E:thick:arrow:thick",
 		]);
 	});
 
@@ -313,14 +337,14 @@ describe("links", () => {
   D -..-> E
   E ===> F
   F ---- G`);
-		expect(ast.edges.map((e) => e.length)).toEqual([undefined, 2, 3, 2, 2, 2]);
-		expect(ast.edges.map((e) => e.kind)).toEqual([
-			"arrow",
-			"arrow",
-			"arrow",
+		expect(ast.edges.map((e) => e.length)).toEqual([1, 2, 3, 2, 2, 2]);
+		expect(ast.edges.map((e) => e.stroke)).toEqual([
+			"normal",
+			"normal",
+			"normal",
 			"dotted",
 			"thick",
-			"line",
+			"normal",
 		]);
 	});
 
@@ -333,14 +357,14 @@ describe("links", () => {
   E x--x F
   F <-.-> G
   G <==> H`);
-		expect(ast.edges.map((e) => [e.startMarker, e.endMarker])).toEqual([
-			[undefined, "circle"],
-			[undefined, "cross"],
-			["arrow", undefined],
+		expect(ast.edges.map((e) => [e.start, e.end])).toEqual([
+			["none", "circle"],
+			["none", "cross"],
+			["arrow", "arrow"],
 			["circle", "circle"],
 			["cross", "cross"],
-			["arrow", undefined],
-			["arrow", undefined],
+			["arrow", "arrow"],
+			["arrow", "arrow"],
 		]);
 	});
 
@@ -348,7 +372,7 @@ describe("links", () => {
 		const ast = parse(`flowchart LR
   A === B
   B -.- C`);
-		expect(ast.edges.map((e) => [e.kind, e.endMarker])).toEqual([
+		expect(ast.edges.map((e) => [e.stroke, e.end])).toEqual([
 			["thick", "none"],
 			["dotted", "none"],
 		]);
@@ -357,16 +381,25 @@ describe("links", () => {
 	test("an invisible link is an edge that draws nothing", () => {
 		const ast = parse(`flowchart LR
   A ~~~ B`);
-		expect(ast.edges).toEqual([{ from: "A", to: "B", kind: "invisible" }]);
+		expect(ast.edges).toEqual([
+			{
+				from: "A",
+				to: "B",
+				stroke: "invisible",
+				start: "none",
+				end: "none",
+				length: 1,
+			},
+		]);
 	});
 
 	test("a letter o or x straight after a link is an end, as in Mermaid", () => {
 		const ast = parse(`flowchart LR
   A---oB
   dev--- ops`);
-		expect(edgesOf(ast, (e) => `:${e.endMarker ?? ""}`)).toEqual([
+		expect(edgesOf(ast, (e) => `:${e.end}`)).toEqual([
 			"A>B:circle",
-			"dev>ops:",
+			"dev>ops:none",
 		]);
 	});
 
@@ -414,7 +447,7 @@ describe("text", () => {
 		expect(ast.nodes[0]).toMatchObject({
 			label: "The **cat**\nin the hat",
 			labelType: "markdown",
-			shape: "round",
+			shape: "rounded",
 		});
 		expect(ast.edges[0]).toMatchObject({
 			label: "Bold **edge**",
@@ -434,7 +467,7 @@ describe("text", () => {
   A[/usr/bin] --> B(-5 degrees)`);
 		expect(ast.nodes.map((n) => [n.shape, n.label])).toEqual([
 			["rect", "/usr/bin"],
-			["round", "-5 degrees"],
+			["rounded", "-5 degrees"],
 		]);
 	});
 });
@@ -451,9 +484,9 @@ describe("@{ … } properties", () => {
   }`);
 		expect(ast.nodes.map((n) => [n.id, n.shape, n.label])).toEqual([
 			["A", "flip-tri", "File Handling"],
-			["B", "diamond", undefined],
+			["B", "diam", undefined],
 			["C", "docs", "Multiple Documents"],
-			["D", "cylinder", "Database"],
+			["D", "cyl", "Database"],
 		]);
 		expect(edgesOf(ast)).toEqual(["C>A"]);
 	});
@@ -589,13 +622,15 @@ describe("subgraph headers", () => {
 
 describe("around the diagram", () => {
 	test("front matter gives the title", () => {
-		const ast = parse(`---
+		const ast = assertOk<FlowchartAST>(
+			parseAny(`---
 title: Node with text
 config:
   look: classic
 ---
 flowchart LR
-  id1[This is the text in the box]`);
+  id1[This is the text in the box]`),
+		);
 		expect(ast.title).toBe("Node with text");
 		expect(ast.direction).toBe("LR");
 		expect(ast.nodes.map((n) => n.id)).toEqual(["id1"]);

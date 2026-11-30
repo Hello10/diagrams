@@ -1,139 +1,149 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1771" height="1422" viewBox="0 0 1771 1422" role="img"><title>Order processing domain model</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="1010" height="1834" viewBox="0 0 1010 1834" role="img"><title>Order processing domain model</title>
 <style>text { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 12px; }</style>
-<defs><marker id="class-arrow" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto" markerUnits="strokeWidth"><path d="M 0 0 L 10 5 L 0 10 z" fill="#333"/></marker><marker id="class-triangle" markerWidth="14" markerHeight="14" refX="14" refY="7" orient="auto" markerUnits="strokeWidth"><path d="M 0 0 L 14 7 L 0 14 z" fill="white" stroke="#333" stroke-width="1.2"/></marker><marker id="class-diamond-filled" markerWidth="16" markerHeight="10" refX="0" refY="5" orient="auto" markerUnits="strokeWidth"><path d="M 0 5 L 8 0 L 16 5 L 8 10 z" fill="#333" stroke="#333" stroke-width="1.2"/></marker><marker id="class-diamond-hollow" markerWidth="16" markerHeight="10" refX="0" refY="5" orient="auto" markerUnits="strokeWidth"><path d="M 0 5 L 8 0 L 16 5 L 8 10 z" fill="#ffffff" stroke="#333" stroke-width="1.2"/></marker></defs>
+<defs><marker id="class-arrow" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M 0 0 L 10 5 L 0 10 z" fill="#333"/></marker><marker id="class-triangle" markerWidth="14" markerHeight="14" refX="14" refY="7" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M 0 0 L 14 7 L 0 14 z" fill="white" stroke="#333" stroke-width="1.2"/></marker><marker id="class-diamond-filled" markerWidth="16" markerHeight="10" refX="16" refY="5" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M 0 5 L 8 0 L 16 5 L 8 10 z" fill="#333" stroke="#333" stroke-width="1.2"/></marker><marker id="class-diamond-hollow" markerWidth="16" markerHeight="10" refX="16" refY="5" orient="auto-start-reverse" markerUnits="strokeWidth"><path d="M 0 5 L 8 0 L 16 5 L 8 10 z" fill="#ffffff" stroke="#333" stroke-width="1.2"/></marker></defs>
 <g transform="translate(40, 40)">
 
-<rect x="0" y="196" width="367" height="634" rx="6" ry="6" fill="white" stroke="#1f2937" stroke-width="1.5"/><path d="M 0 202 a 6 6 0 0 1 6 -6 h 355 a 6 6 0 0 1 6 6 v 20 h -367 z" fill="#1f2937"/><text x="183.5" y="213" text-anchor="middle" fill="white" font-weight="600">Ordering</text>
-<rect x="53" y="900" width="261" height="338" rx="6" ry="6" fill="white" stroke="#1f2937" stroke-width="1.5"/><path d="M 53 906 a 6 6 0 0 1 6 -6 h 249 a 6 6 0 0 1 6 6 v 20 h -261 z" fill="#1f2937"/><text x="183.5" y="917" text-anchor="middle" fill="white" font-weight="600">Catalog</text>
-<line x1="183.5" y1="620" x2="183.5" y2="690" stroke="#333" stroke-width="1.2" marker-start="url(#class-diamond-filled)"/>
-<text x="191.5" y="634" font-size="11" fill="#444">1</text>
-<text x="191.5" y="684" font-size="11" fill="#444">1..*</text>
-<text x="189.5" y="659" font-size="11" fill="#444">contains</text>
-<path d="M 183.5 374 L 183.5 403 Q 183.5 409 189.5 409 L 195.5 409 Q 201.5 409 201.5 415 L 201.5 444" fill="none" stroke="#333" stroke-width="1.2" stroke-dasharray="4,3"/>
-<path d="M 183.5 1028 L 183.5 1057 Q 183.5 1063 189.5 1063 L 195.5 1063 Q 201.5 1063 201.5 1069 L 201.5 1098" fill="none" stroke="#333" stroke-width="1.2"/>
-<text x="191.5" y="1042" font-size="11" fill="#444">1</text>
-<text x="209.5" y="1092" font-size="11" fill="#444">*</text>
-<text x="195.5" y="1079" text-anchor="end" font-size="11" fill="#444">groups</text>
-<path d="M 638 126 L 638 155 Q 638 161 644 161 L 1113.5 161 Q 1119.5 161 1119.5 167 L 1119.5 196" fill="none" stroke="#333" stroke-width="1.2" marker-start="url(#class-diamond-filled)"/>
-<text x="646" y="140" font-size="11" fill="#444">1</text>
-<text x="1127.5" y="190" font-size="11" fill="#444">1</text>
-<line x1="543.5" y1="304" x2="543.5" y2="900" stroke="#333" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#class-triangle)"/>
-<path d="M 869.5 286 L 869.5 587 Q 869.5 593 863.5 593 L 654 593 Q 648 593 648 599 L 648 900" fill="none" stroke="#333" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#class-triangle)"/>
-<path d="M 869.5 108 L 869.5 146 Q 869.5 152 875.5 152 L 1347 152 Q 1353 152 1353 158 L 1353 196" fill="none" stroke="#333" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#class-triangle)"/>
-<path d="M 449 126 L 449 158 Q 449 164 443 164 L 337 164 Q 331 164 331 170 L 331 444" fill="none" stroke="#333" stroke-width="1.2" marker-start="url(#class-diamond-hollow)"/>
-<text x="457" y="140" font-size="11" fill="#444">1</text>
-<text x="339" y="438" font-size="11" fill="#444">*</text>
-<text x="337" y="180" font-size="11" fill="#444">places</text>
-<path d="M 183.5 816 L 183.5 862 Q 183.5 868 177.5 868 L 71 868 Q 65 868 65 874 L 65 1078 Q 65 1084 71 1084 L 84 1084 Q 90 1084 90 1090 L 90 1098" fill="none" stroke="#333" stroke-width="1.2" marker-end="url(#class-arrow)"/>
-<text x="191.5" y="830" font-size="11" fill="#444">*</text>
-<text x="98" y="1092" font-size="11" fill="#444">1</text>
-<text x="71" y="884" font-size="11" fill="#444">references</text>
-<path d="M 183.5 90 L 183.5 178 Q 183.5 184 177.5 184 L 107.5 184 Q 101.5 184 101.5 190 L 101.5 444" fill="none" stroke="#333" stroke-width="1.2" marker-end="url(#class-triangle)"/>
-<path d="M 331 620 L 331 866 Q 331 872 337 872 L 433 872 Q 439 872 439 878 L 439 900" fill="none" stroke="#333" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#class-arrow)"/>
-<text x="433" y="888" text-anchor="end" font-size="11" fill="#444">uses</text>
-<rect x="83.5" y="0" width="200" height="90" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
-<path d="M 83.5 6 a 6 6 0 0 1 6 -6 h 188 a 6 6 0 0 1 6 6 v 22 h -200 z" fill="#1f2937"/>
-<text x="183.5" y="18" text-anchor="middle" font-weight="600" fill="white">SubscriptionOrder</text>
-<text x="97.5" y="46" font-size="11" fill="#1f2937">+RecurrenceRule recurrence</text>
-<text x="97.5" y="64" font-size="11" fill="#1f2937">+DateTime nextRenewal</text>
-<text x="97.5" y="82" font-size="11" fill="#1f2937">+renew() Confirmation</text>
-<rect x="437" y="0" width="213" height="126" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
-<path d="M 437 6 a 6 6 0 0 1 6 -6 h 201 a 6 6 0 0 1 6 6 v 22 h -213 z" fill="#1f2937"/>
-<text x="543.5" y="18" text-anchor="middle" font-weight="600" fill="white">Customer</text>
-<text x="451" y="46" font-size="11" fill="#1f2937">+UUID id</text>
-<text x="451" y="64" font-size="11" fill="#1f2937">+String email</text>
-<text x="451" y="82" font-size="11" fill="#1f2937">+Address address</text>
-<text x="451" y="100" font-size="11" fill="#1f2937">-List&lt;Order&gt; orderHistory</text>
-<text x="451" y="118" font-size="11" fill="#1f2937">+placeOrder(Cart cart) Order</text>
-<rect x="710" y="0" width="319" height="108" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
-<path d="M 710 6 a 6 6 0 0 1 6 -6 h 307 a 6 6 0 0 1 6 6 v 22 h -319 z" fill="#1f2937"/>
-<text x="869.5" y="18" text-anchor="middle" font-weight="600" fill="white">OrderRepository</text>
-<text x="724" y="46" font-size="11" fill="#1f2937">+find(UUID id) Optional&lt;Order&gt;</text>
-<text x="724" y="64" font-size="11" fill="#1f2937">+save(Order entity) Order</text>
-<text x="724" y="82" font-size="11" fill="#1f2937">+delete(UUID id) void</text>
-<text x="724" y="100" font-size="11" fill="#1f2937">+findByCustomer(UUID customerId) List&lt;Order&gt;</text>
-<rect x="113.5" y="234" width="140" height="140" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
-<path d="M 113.5 240 a 6 6 0 0 1 6 -6 h 128 a 6 6 0 0 1 6 6 v 36 h -140 z" fill="#1f2937"/>
-<text x="183.5" y="246" text-anchor="middle" font-size="11" fill="white" opacity="0.75">«enumeration»</text>
-<text x="183.5" y="266" text-anchor="middle" font-weight="600" fill="white">OrderStatus</text>
-<text x="127.5" y="294" font-size="11" fill="#1f2937">Pending</text>
-<text x="127.5" y="312" font-size="11" fill="#1f2937">Confirmed</text>
-<text x="127.5" y="330" font-size="11" fill="#1f2937">Shipped</text>
-<text x="127.5" y="348" font-size="11" fill="#1f2937">Delivered</text>
-<text x="127.5" y="366" font-size="11" fill="#1f2937">Cancelled</text>
-<rect x="24" y="444" width="319" height="176" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
-<path d="M 24 450 a 6 6 0 0 1 6 -6 h 307 a 6 6 0 0 1 6 6 v 36 h -319 z" fill="#1f2937"/>
-<text x="183.5" y="456" text-anchor="middle" font-size="11" fill="white" opacity="0.75">«aggregate root»</text>
-<text x="183.5" y="476" text-anchor="middle" font-weight="600" fill="white">Order</text>
-<text x="38" y="504" font-size="11" fill="#1f2937">+UUID id</text>
-<text x="38" y="522" font-size="11" fill="#1f2937">+OrderStatus status</text>
-<text x="38" y="540" font-size="11" fill="#1f2937">-List&lt;LineItem&gt; items</text>
-<text x="38" y="558" font-size="11" fill="#1f2937">-Customer customer</text>
-<text x="38" y="576" font-size="11" fill="#1f2937">+addItem(Product product, int quantity) void</text>
-<text x="38" y="594" font-size="11" fill="#1f2937">+submit() Result&lt;Confirmation&gt;</text>
-<text x="38" y="612" font-size="11" fill="#1f2937">+cancel(String reason) void</text>
-<rect x="93.5" y="690" width="180" height="126" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
-<path d="M 93.5 696 a 6 6 0 0 1 6 -6 h 168 a 6 6 0 0 1 6 6 v 22 h -180 z" fill="#1f2937"/>
-<text x="183.5" y="708" text-anchor="middle" font-weight="600" fill="white">LineItem</text>
-<text x="107.5" y="736" font-size="11" fill="#1f2937">+Product product</text>
-<text x="107.5" y="754" font-size="11" fill="#1f2937">+int quantity</text>
-<text x="107.5" y="772" font-size="11" fill="#1f2937">+decimal unitPrice</text>
-<text x="107.5" y="790" font-size="11" fill="#1f2937">#log(String event) void</text>
-<text x="107.5" y="808" font-size="11" fill="#1f2937">+subtotal() decimal</text>
-<rect x="427" y="196" width="233" height="108" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
-<path d="M 427 202 a 6 6 0 0 1 6 -6 h 221 a 6 6 0 0 1 6 6 v 22 h -233 z" fill="#1f2937"/>
-<text x="543.5" y="214" text-anchor="middle" font-weight="600" fill="white">CreditCard</text>
-<text x="441" y="242" font-size="11" fill="#1f2937">-String last4</text>
-<text x="441" y="260" font-size="11" fill="#1f2937">-int expiryYear</text>
-<text x="441" y="278" font-size="11" fill="#1f2937">+charge(decimal amount) Receipt</text>
-<text x="441" y="296" font-size="11" fill="#1f2937">+refund(Receipt receipt) bool</text>
-<rect x="753" y="196" width="233" height="90" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
-<path d="M 753 202 a 6 6 0 0 1 6 -6 h 221 a 6 6 0 0 1 6 6 v 22 h -233 z" fill="#1f2937"/>
-<text x="869.5" y="214" text-anchor="middle" font-weight="600" fill="white">StoredCredit</text>
-<text x="767" y="242" font-size="11" fill="#1f2937">+decimal balance</text>
-<text x="767" y="260" font-size="11" fill="#1f2937">+charge(decimal amount) Receipt</text>
-<text x="767" y="278" font-size="11" fill="#1f2937">+refund(Receipt receipt) bool</text>
-<rect x="1046" y="196" width="147" height="108" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
-<path d="M 1046 202 a 6 6 0 0 1 6 -6 h 135 a 6 6 0 0 1 6 6 v 22 h -147 z" fill="#1f2937"/>
-<text x="1119.5" y="214" text-anchor="middle" font-weight="600" fill="white">Address</text>
-<text x="1060" y="242" font-size="11" fill="#1f2937">+String street</text>
-<text x="1060" y="260" font-size="11" fill="#1f2937">+String city</text>
-<text x="1060" y="278" font-size="11" fill="#1f2937">+String postalCode</text>
-<text x="1060" y="296" font-size="11" fill="#1f2937">~normalize() void</text>
-<rect x="1253" y="196" width="200" height="104" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
-<path d="M 1253 202 a 6 6 0 0 1 6 -6 h 188 a 6 6 0 0 1 6 6 v 36 h -200 z" fill="#1f2937"/>
-<text x="1353" y="208" text-anchor="middle" font-size="11" fill="white" opacity="0.75">«interface»</text>
-<text x="1353" y="228" text-anchor="middle" font-weight="600" fill="white">Repository&lt;T&gt;</text>
-<text x="1267" y="256" font-size="11" fill="#1f2937">+find(UUID id) Optional&lt;T&gt;</text>
-<text x="1267" y="274" font-size="11" fill="#1f2937">+save(T entity) T</text>
-<text x="1267" y="292" font-size="11" fill="#1f2937">+delete(UUID id) void</text>
-<rect x="77" y="938" width="213" height="90" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
-<path d="M 77 944 a 6 6 0 0 1 6 -6 h 201 a 6 6 0 0 1 6 6 v 22 h -213 z" fill="#1f2937"/>
-<text x="183.5" y="956" text-anchor="middle" font-weight="600" fill="white">Category</text>
-<text x="91" y="984" font-size="11" fill="#1f2937">+String name</text>
-<text x="91" y="1002" font-size="11" fill="#1f2937">+List&lt;Product&gt; products</text>
-<text x="91" y="1020" font-size="11" fill="#1f2937">+classify(Product item) void</text>
-<rect x="80" y="1098" width="207" height="126" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
-<path d="M 80 1104 a 6 6 0 0 1 6 -6 h 195 a 6 6 0 0 1 6 6 v 22 h -207 z" fill="#1f2937"/>
-<text x="183.5" y="1116" text-anchor="middle" font-weight="600" fill="white">Product</text>
-<text x="94" y="1144" font-size="11" fill="#1f2937">+String sku</text>
-<text x="94" y="1162" font-size="11" fill="#1f2937">+String name</text>
-<text x="94" y="1180" font-size="11" fill="#1f2937">+decimal price</text>
-<text x="94" y="1198" font-size="11" fill="#1f2937">+int stock</text>
-<text x="94" y="1216" font-size="11" fill="#1f2937">+reserve(int quantity) bool</text>
-<rect x="427" y="900" width="233" height="86" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
-<path d="M 427 906 a 6 6 0 0 1 6 -6 h 221 a 6 6 0 0 1 6 6 v 36 h -233 z" fill="#1f2937"/>
-<text x="543.5" y="912" text-anchor="middle" font-size="11" fill="white" opacity="0.75">«interface»</text>
-<text x="543.5" y="932" text-anchor="middle" font-weight="600" fill="white">PaymentMethod</text>
-<text x="441" y="960" font-size="11" fill="#1f2937">+charge(decimal amount) Receipt</text>
-<text x="441" y="978" font-size="11" fill="#1f2937">+refund(Receipt receipt) bool</text>
-<path d="M 1471 196 L 1691 196 L 1691 256 L 1683 264 L 1471 264 Z" fill="#fef3a3" stroke="#c9a93a" stroke-width="1"/><path d="M 1683 264 L 1691 256 L 1683 256 Z" fill="#e2cf6a" stroke="#c9a93a" stroke-width="1"/><text x="1581" y="234" text-anchor="middle" font-size="11"></text>
-<text x="1481" y="218" font-size="11" font-weight="600" fill="#333">Order</text>
-<text x="1481" y="234" font-size="11" fill="#333">Aggregate root: only the Order</text>
-<text x="1481" y="250" font-size="11" fill="#333">may mutate its own LineItems.</text>
-<path d="M 0 1274 L 220 1274 L 220 1334 L 212 1342 L 0 1342 Z" fill="#fef3a3" stroke="#c9a93a" stroke-width="1"/><path d="M 212 1342 L 220 1334 L 212 1334 Z" fill="#e2cf6a" stroke="#c9a93a" stroke-width="1"/><text x="110" y="1312" text-anchor="middle" font-size="11"></text>
-<text x="10" y="1296" font-size="11" fill="#333">Domain model lives in</text>
-<text x="10" y="1312" font-size="11" fill="#333">@app/domain; entities are</text>
-<text x="10" y="1328" font-size="11" fill="#333">persistence-agnostic.</text>
+<rect x="306" y="390" width="380" height="650" rx="6" ry="6" fill="white" stroke="#1f2937" stroke-width="1.5"/><path d="M 306 396 a 6 6 0 0 1 6 -6 h 368 a 6 6 0 0 1 6 6 v 20 h -380 z" fill="#1f2937"/><text x="496" y="407" text-anchor="middle" fill="white" font-weight="600">Ordering</text>
+<rect x="656" y="1110" width="274" height="354" rx="6" ry="6" fill="white" stroke="#1f2937" stroke-width="1.5"/><path d="M 656 1116 a 6 6 0 0 1 6 -6 h 262 a 6 6 0 0 1 6 6 v 20 h -274 z" fill="#1f2937"/><text x="793" y="1127" text-anchor="middle" fill="white" font-weight="600">Catalog</text>
+<line x1="496" y1="822" x2="496" y2="892" stroke="#333" stroke-width="1.2" marker-start="url(#class-diamond-filled)"/>
+<text x="504" y="836" font-size="11" fill="#444">1</text>
+<text x="504" y="886" font-size="11" fill="#444">1..*</text>
+<text x="502" y="861" font-size="11" fill="#444">contains</text>
+<line x1="496" y1="568" x2="496" y2="638" stroke="#333" stroke-width="1.2" stroke-dasharray="4,3"/>
+<line x1="793" y1="1246" x2="793" y2="1316" stroke="#333" stroke-width="1.2"/>
+<text x="801" y="1260" font-size="11" fill="#444">1</text>
+<text x="801" y="1310" font-size="11" fill="#444">*</text>
+<text x="799" y="1285" font-size="11" fill="#444">groups</text>
+<line x1="123" y1="116" x2="123" y2="186" stroke="#333" stroke-width="1.2" marker-end="url(#class-diamond-filled)"/>
+<text x="131" y="130" font-size="11" fill="#444">1</text>
+<text x="131" y="180" font-size="11" fill="#444">1</text>
+<line x1="123" y1="1196" x2="123" y2="1534" stroke="#333" stroke-width="1.2" stroke-dasharray="4,3" marker-start="url(#class-triangle)"/>
+<line x1="123" y1="488" x2="123" y2="1110" stroke="#333" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#class-triangle)"/>
+<line x1="496" y1="104" x2="496" y2="186" stroke="#333" stroke-width="1.2" stroke-dasharray="4,3" marker-start="url(#class-triangle)"/>
+<path d="M 123 320 L 123 352 Q 123 358 129 358 L 336 358 Q 342 358 342 364 L 342 638" fill="none" stroke="#333" stroke-width="1.2" marker-start="url(#class-diamond-hollow)"/>
+<text x="131" y="334" font-size="11" fill="#444">1</text>
+<text x="350" y="632" font-size="11" fill="#444">*</text>
+<text x="336" y="374" text-anchor="end" font-size="11" fill="#444">places</text>
+<path d="M 496 1026 L 496 1072 Q 496 1078 502 1078 L 662 1078 Q 668 1078 668 1084 L 668 1296 Q 668 1302 674 1302 L 687 1302 Q 693 1302 693 1308 L 693 1316" fill="none" stroke="#333" stroke-width="1.2" marker-end="url(#class-arrow)"/>
+<text x="504" y="1040" font-size="11" fill="#444">*</text>
+<text x="701" y="1310" font-size="11" fill="#444">1</text>
+<text x="674" y="1094" font-size="11" fill="#444">references</text>
+<path d="M 604.5 822 L 604.5 1082 Q 604.5 1088 598.5 1088 L 518 1088 Q 512 1088 512 1094 L 512 1110" fill="none" stroke="#333" stroke-width="1.2" marker-start="url(#class-triangle)"/>
+<path d="M 342 822 L 342 1076 Q 342 1082 336 1082 L 240 1082 Q 234 1082 234 1088 L 234 1110" fill="none" stroke="#333" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#class-arrow)"/>
+<text x="240" y="1098" font-size="11" fill="#444">uses</text>
+<rect x="46" y="0" width="154" height="116" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
+<path d="M 46 6 a 6 6 0 0 1 6 -6 h 142 a 6 6 0 0 1 6 6 v 22 h -154 z" fill="#1f2937"/>
+<text x="123" y="18" text-anchor="middle" font-weight="600" fill="white">Address</text>
+<text x="60" y="46" font-size="11" fill="#1f2937">+String street</text>
+<text x="60" y="64" font-size="11" fill="#1f2937">+String city</text>
+<text x="60" y="82" font-size="11" fill="#1f2937">+String postalCode</text>
+<line x1="46" y1="90" x2="200" y2="90" stroke="#1f2937" stroke-width="1"/>
+<text x="60" y="108" font-size="11" fill="#1f2937">~normalize() : void</text>
+<rect x="389.5" y="0" width="213" height="104" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
+<path d="M 389.5 6 a 6 6 0 0 1 6 -6 h 201 a 6 6 0 0 1 6 6 v 36 h -213 z" fill="#1f2937"/>
+<text x="496" y="12" text-anchor="middle" font-size="11" fill="white" opacity="0.75">«interface»</text>
+<text x="496" y="32" text-anchor="middle" font-weight="600" fill="white">Repository&lt;T&gt;</text>
+<text x="403.5" y="60" font-size="11" fill="#1f2937">+find(UUID id) : Optional&lt;T&gt;</text>
+<text x="403.5" y="78" font-size="11" fill="#1f2937">+save(T entity) : T</text>
+<text x="403.5" y="96" font-size="11" fill="#1f2937">+delete(UUID id) : void</text>
+<rect x="10" y="186" width="226" height="134" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
+<path d="M 10 192 a 6 6 0 0 1 6 -6 h 214 a 6 6 0 0 1 6 6 v 22 h -226 z" fill="#1f2937"/>
+<text x="123" y="204" text-anchor="middle" font-weight="600" fill="white">Customer</text>
+<text x="24" y="232" font-size="11" fill="#1f2937">+UUID id</text>
+<text x="24" y="250" font-size="11" fill="#1f2937">+String email</text>
+<text x="24" y="268" font-size="11" fill="#1f2937">+Address address</text>
+<text x="24" y="286" font-size="11" fill="#1f2937">-List&lt;Order&gt; orderHistory</text>
+<line x1="10" y1="294" x2="236" y2="294" stroke="#1f2937" stroke-width="1"/>
+<text x="24" y="312" font-size="11" fill="#1f2937">+placeOrder(Cart cart) : Order</text>
+<rect x="330" y="186" width="332" height="108" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
+<path d="M 330 192 a 6 6 0 0 1 6 -6 h 320 a 6 6 0 0 1 6 6 v 22 h -332 z" fill="#1f2937"/>
+<text x="496" y="204" text-anchor="middle" font-weight="600" fill="white">OrderRepository</text>
+<text x="344" y="232" font-size="11" fill="#1f2937">+find(UUID id) : Optional&lt;Order&gt;</text>
+<text x="344" y="250" font-size="11" fill="#1f2937">+save(Order entity) : Order</text>
+<text x="344" y="268" font-size="11" fill="#1f2937">+delete(UUID id) : void</text>
+<text x="344" y="286" font-size="11" fill="#1f2937">+findByCustomer(UUID customerId) : List&lt;Order&gt;</text>
+<rect x="0" y="390" width="246" height="98" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
+<path d="M 0 396 a 6 6 0 0 1 6 -6 h 234 a 6 6 0 0 1 6 6 v 22 h -246 z" fill="#1f2937"/>
+<text x="123" y="408" text-anchor="middle" font-weight="600" fill="white">StoredCredit</text>
+<text x="14" y="436" font-size="11" fill="#1f2937">+decimal balance</text>
+<line x1="0" y1="444" x2="246" y2="444" stroke="#1f2937" stroke-width="1"/>
+<text x="14" y="462" font-size="11" fill="#1f2937">+charge(decimal amount) : Receipt</text>
+<text x="14" y="480" font-size="11" fill="#1f2937">+refund(Receipt receipt) : bool</text>
+<rect x="426" y="428" width="140" height="140" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
+<path d="M 426 434 a 6 6 0 0 1 6 -6 h 128 a 6 6 0 0 1 6 6 v 36 h -140 z" fill="#1f2937"/>
+<text x="496" y="440" text-anchor="middle" font-size="11" fill="white" opacity="0.75">«enumeration»</text>
+<text x="496" y="460" text-anchor="middle" font-weight="600" fill="white">OrderStatus</text>
+<text x="440" y="488" font-size="11" fill="#1f2937">Pending</text>
+<text x="440" y="506" font-size="11" fill="#1f2937">Confirmed</text>
+<text x="440" y="524" font-size="11" fill="#1f2937">Shipped</text>
+<text x="440" y="542" font-size="11" fill="#1f2937">Delivered</text>
+<text x="440" y="560" font-size="11" fill="#1f2937">Cancelled</text>
+<rect x="330" y="638" width="332" height="184" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
+<path d="M 330 644 a 6 6 0 0 1 6 -6 h 320 a 6 6 0 0 1 6 6 v 36 h -332 z" fill="#1f2937"/>
+<text x="496" y="650" text-anchor="middle" font-size="11" fill="white" opacity="0.75">«aggregate root»</text>
+<text x="496" y="670" text-anchor="middle" font-weight="600" fill="white">Order</text>
+<text x="344" y="698" font-size="11" fill="#1f2937">+UUID id</text>
+<text x="344" y="716" font-size="11" fill="#1f2937">+OrderStatus status</text>
+<text x="344" y="734" font-size="11" fill="#1f2937">-List&lt;LineItem&gt; items</text>
+<text x="344" y="752" font-size="11" fill="#1f2937">-Customer customer</text>
+<line x1="330" y1="760" x2="662" y2="760" stroke="#1f2937" stroke-width="1"/>
+<text x="344" y="778" font-size="11" fill="#1f2937">+addItem(Product product, int quantity) : void</text>
+<text x="344" y="796" font-size="11" fill="#1f2937">+submit() : Result&lt;Confirmation&gt;</text>
+<text x="344" y="814" font-size="11" fill="#1f2937">+cancel(String reason) : void</text>
+<rect x="399.5" y="892" width="193" height="134" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
+<path d="M 399.5 898 a 6 6 0 0 1 6 -6 h 181 a 6 6 0 0 1 6 6 v 22 h -193 z" fill="#1f2937"/>
+<text x="496" y="910" text-anchor="middle" font-weight="600" fill="white">LineItem</text>
+<text x="413.5" y="938" font-size="11" fill="#1f2937">+Product product</text>
+<text x="413.5" y="956" font-size="11" fill="#1f2937">+int quantity</text>
+<text x="413.5" y="974" font-size="11" fill="#1f2937">+decimal unitPrice</text>
+<line x1="399.5" y1="982" x2="592.5" y2="982" stroke="#1f2937" stroke-width="1"/>
+<text x="413.5" y="1000" font-size="11" fill="#1f2937">#log(String event) : void</text>
+<text x="413.5" y="1018" font-size="11" fill="#1f2937">+subtotal() : decimal</text>
+<rect x="0" y="1110" width="246" height="86" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
+<path d="M 0 1116 a 6 6 0 0 1 6 -6 h 234 a 6 6 0 0 1 6 6 v 36 h -246 z" fill="#1f2937"/>
+<text x="123" y="1122" text-anchor="middle" font-size="11" fill="white" opacity="0.75">«interface»</text>
+<text x="123" y="1142" text-anchor="middle" font-weight="600" fill="white">PaymentMethod</text>
+<text x="14" y="1170" font-size="11" fill="#1f2937">+charge(decimal amount) : Receipt</text>
+<text x="14" y="1188" font-size="11" fill="#1f2937">+refund(Receipt receipt) : bool</text>
+<rect x="396" y="1110" width="200" height="98" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
+<path d="M 396 1116 a 6 6 0 0 1 6 -6 h 188 a 6 6 0 0 1 6 6 v 22 h -200 z" fill="#1f2937"/>
+<text x="496" y="1128" text-anchor="middle" font-weight="600" fill="white">SubscriptionOrder</text>
+<text x="410" y="1156" font-size="11" fill="#1f2937">+RecurrenceRule recurrence</text>
+<text x="410" y="1174" font-size="11" fill="#1f2937">+DateTime nextRenewal</text>
+<line x1="396" y1="1182" x2="596" y2="1182" stroke="#1f2937" stroke-width="1"/>
+<text x="410" y="1200" font-size="11" fill="#1f2937">+renew() : Confirmation</text>
+<rect x="680" y="1148" width="226" height="98" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
+<path d="M 680 1154 a 6 6 0 0 1 6 -6 h 214 a 6 6 0 0 1 6 6 v 22 h -226 z" fill="#1f2937"/>
+<text x="793" y="1166" text-anchor="middle" font-weight="600" fill="white">Category</text>
+<text x="694" y="1194" font-size="11" fill="#1f2937">+String name</text>
+<text x="694" y="1212" font-size="11" fill="#1f2937">+List&lt;Product&gt; products</text>
+<line x1="680" y1="1220" x2="906" y2="1220" stroke="#1f2937" stroke-width="1"/>
+<text x="694" y="1238" font-size="11" fill="#1f2937">+classify(Product item) : void</text>
+<rect x="683" y="1316" width="220" height="134" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
+<path d="M 683 1322 a 6 6 0 0 1 6 -6 h 208 a 6 6 0 0 1 6 6 v 22 h -220 z" fill="#1f2937"/>
+<text x="793" y="1334" text-anchor="middle" font-weight="600" fill="white">Product</text>
+<text x="697" y="1362" font-size="11" fill="#1f2937">+String sku</text>
+<text x="697" y="1380" font-size="11" fill="#1f2937">+String name</text>
+<text x="697" y="1398" font-size="11" fill="#1f2937">+decimal price</text>
+<text x="697" y="1416" font-size="11" fill="#1f2937">+int stock</text>
+<line x1="683" y1="1424" x2="903" y2="1424" stroke="#1f2937" stroke-width="1"/>
+<text x="697" y="1442" font-size="11" fill="#1f2937">+reserve(int quantity) : bool</text>
+<rect x="0" y="1534" width="246" height="116" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.2"/>
+<path d="M 0 1540 a 6 6 0 0 1 6 -6 h 234 a 6 6 0 0 1 6 6 v 22 h -246 z" fill="#1f2937"/>
+<text x="123" y="1552" text-anchor="middle" font-weight="600" fill="white">CreditCard</text>
+<text x="14" y="1580" font-size="11" fill="#1f2937">-String last4</text>
+<text x="14" y="1598" font-size="11" fill="#1f2937">-int expiryYear</text>
+<line x1="0" y1="1606" x2="246" y2="1606" stroke="#1f2937" stroke-width="1"/>
+<text x="14" y="1624" font-size="11" fill="#1f2937">+charge(decimal amount) : Receipt</text>
+<text x="14" y="1642" font-size="11" fill="#1f2937">+refund(Receipt receipt) : bool</text>
+<path d="M 704 390 L 924 390 L 924 450 L 916 458 L 704 458 Z" fill="#fef3a3" stroke="#c9a93a" stroke-width="1"/><path d="M 916 458 L 924 450 L 916 450 Z" fill="#e2cf6a" stroke="#c9a93a" stroke-width="1"/><text x="814" y="428" text-anchor="middle" font-size="11"></text>
+<text x="714" y="412" font-size="11" font-weight="600" fill="#333">Order</text>
+<text x="714" y="428" font-size="11" fill="#333">Aggregate root: only the Order</text>
+<text x="714" y="444" font-size="11" fill="#333">may mutate its own LineItems.</text>
+<line x1="704" y1="458" x2="662" y2="638" stroke="#333" stroke-width="1" stroke-dasharray="2,3"/>
+<path d="M 0 1686 L 220 1686 L 220 1746 L 212 1754 L 0 1754 Z" fill="#fef3a3" stroke="#c9a93a" stroke-width="1"/><path d="M 212 1754 L 220 1746 L 212 1746 Z" fill="#e2cf6a" stroke="#c9a93a" stroke-width="1"/><text x="110" y="1724" text-anchor="middle" font-size="11"></text>
+<text x="10" y="1708" font-size="11" fill="#333">Domain model lives in</text>
+<text x="10" y="1724" font-size="11" fill="#333">@app/domain; entities are</text>
+<text x="10" y="1740" font-size="11" fill="#333">persistence-agnostic.</text>
 </g>
 </svg>

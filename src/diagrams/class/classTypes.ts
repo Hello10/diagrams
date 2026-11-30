@@ -1,3 +1,4 @@
+import type { ClassDefs, Click, Styled } from "../../styling.ts";
 import type { DiagramAST } from "../../types.ts";
 
 /** A Mermaid class diagram, as Mermaid 12 models one: classes, the
@@ -13,14 +14,16 @@ export type ClassDiagramAST = DiagramAST & {
 	interfaces: ClassInterface[];
 	notes: ClassNote[];
 	namespaces: ClassNamespace[];
-	/** `classDef` definitions: style class name to its declarations, each
-	 * `property:value`. The class named `default` applies to every class. */
-	classDefs: Record<string, string[]>;
+	/** `classDef` definitions. The class named `default` applies to every
+	 * class. */
+	classDefs: ClassDefs;
 };
 
 export type ClassDirection = "TB" | "BT" | "LR" | "RL";
 
-export type ClassNode = {
+/** A class. Its `classes` are the style classes `:::name` and `cssClass`
+ * give it, and its `styles` the declarations of its `style` statements. */
+export type ClassNode = Styled & {
 	id: string;
 	/** `class Animal["Animal with a label"]`: shown in place of the id. A
 	 * line break is `\n`. */
@@ -33,28 +36,9 @@ export type ClassNode = {
 	annotations: string[];
 	/** Attributes and methods in the order written. */
 	members: ClassMember[];
-	/** Style classes from `:::name` and `cssClass`, in order. */
-	cssClasses: string[];
-	/** Declarations from `style` statements, each `property:value`. */
-	styles: string[];
-	/** `link` and `click … href`. */
-	link?: ClassLink;
-	/** `callback` and `click … call`: a function for the page to run. A
-	 * static SVG carries it as data. */
-	callback?: ClassCallback;
-	/** The tooltip a link or callback was given. */
-	tooltip?: string;
-};
-
-export type ClassLink = {
-	href: string;
-	target?: "_self" | "_blank" | "_parent" | "_top";
-};
-
-export type ClassCallback = {
-	name: string;
-	/** The text between the parentheses of `click X call fn(…)`. */
-	args?: string;
+	/** `link`, `callback`, and `click`: a link to follow, a function for
+	 * the page to run, and the tooltip either was given. */
+	click?: Click;
 };
 
 export type ClassMember = ClassAttribute | ClassMethod;

@@ -20,6 +20,7 @@ import {
 	insertVirtualNodes,
 	reorderRanksByMedian,
 } from "../../layout.ts";
+import { type Frame, frameOf, isHorizontal } from "../../orientation.ts";
 import {
 	buildContainmentMap,
 	partitionEdgesByScope,
@@ -30,9 +31,19 @@ import {
 	COLOR_EDGE,
 	COLOR_LABEL,
 	COLOR_NODE_FILL,
+	COLOR_NODE_STROKE,
+	COLOR_TEXT,
 	FONT_SIZE_LABEL,
 	PADDING_OUTER,
 } from "../../style.ts";
+import {
+	declarations,
+	mergeAttributes,
+	type ShapeLook,
+	shapeLook,
+	stylesOf,
+	wrapClick,
+} from "../../styling.ts";
 import {
 	edgeLabel,
 	estimateTextWidth,
@@ -41,7 +52,7 @@ import {
 	renderTitle,
 	svgEsc,
 } from "../../svg.ts";
-import { type ClassLook, classLook, safeUrl } from "./classStyle.ts";
+import { encodeText } from "../../text.ts";
 import {
 	arrowSource,
 	genericText,
@@ -50,7 +61,6 @@ import {
 	memberSource,
 	nameSource,
 	relationshipSource,
-	stringSource,
 } from "./classText.ts";
 import type {
 	ClassDiagramAST,
@@ -80,18 +90,16 @@ const LOLLIPOP_RADIUS = 6;
 /** Height of an interface: its circle, then its name. */
 const INTERFACE_HEIGHT = LOLLIPOP_RADIUS * 2 + 18;
 const INTERFACE_MIN_WIDTH = 28;
+/** Height of an interface in a diagram that flows sideways: its circle,
+ * with its name beside it. */
+const INTERFACE_SIDEWAYS_HEIGHT = 18;
+/** Room kept in a sideways rank gap beyond the longest label in it. */
+const RANK_LABEL_PAD = 24;
 /** Distance between the baselines of a relationship label's lines. */
 const LABEL_LINE_HEIGHT = 13;
 const NOTE_WIDTH = 220;
 const NOTE_LINE_HEIGHT = 16;
 const NOTE_PADDING = 10;
-/** Vertical gap between the main class layout and the notes band below. */
-const _NOTE_BAND_TOP_GAP = 32;
-/** Horizontal gap between adjacent notes within a row. */
-const _NOTE_BAND_COL_GAP = 16;
-/** Vertical gap between wrapped rows of notes. */
-const _NOTE_BAND_ROW_GAP = 16;
-
 const RANK_GAP_Y = 70;
 const NODE_GAP_X = 60;
 
@@ -162,9 +170,10 @@ interface InternalEdge {
 interface LayoutResult {
 	placements: Map<string, Placement>;
 	edges: InternalEdge[];
-	/** The footprint of the boxes alone. */
-	contentWidth: number;
-	/** With room on the right for back-edge channels and self loops. */
+	/** How far the boxes alone reach across the flow, in flow space. */
+	contentAcross: number;
+	/** The scope's size on the screen, with room beside the boxes for
+	 * back-edge channels and self loops. */
 	width: number;
 	height: number;
 }
@@ -233,7 +242,7 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 	/** Each relationship as written, by layout key. */
 	private readonly wires = new Map<ClassRelationship, Wire>();
 	/** How each class is painted. */
-	private readonly looks = new Map<ClassNode, ClassLook>();
+	private readonly paints = new Map<ClassNode, ClassPaint>();
 	private readonly edgesByScope: Map<string, ClassRelationship[]>;
 	private readonly crossScopeEdges: ClassRelationship[];
 	private readonly phantomsByScope: Map<
@@ -247,9 +256,13 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 	 * exit/entry X's don't collide. */
 	private readonly fanOutX: Map<ClassRelationship, number>;
 	private readonly fanInX: Map<ClassRelationship, number>;
-	/** Every class box and namespace label, in root coordinates. */
+	/** How the diagram's flow lies on the screen. */
+	private readonly frame: Frame;
+	/** Every class box and namespace label, in flow space. */
 	private readonly obstacles: Obstacle[];
-	/** Each relationship's path, in root coordinates, in paint order. */
+	/** The same, on the screen. */
+	private readonly screenObstacles: Obstacle[];
+	/** Each relationship's path, on the screen, in paint order. */
 	private readonly edgeGeoms: Map<ClassRelationship, EdgePath>;
 	/** Each relationship's label and cardinalities, placed clear of boxes,
 	 * other labels, and other edges where there is room. */
@@ -267,7 +280,7 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 
 	constructor(ast: ClassDiagramAST) {
 		super(ast);
-		for (const c of ast.classes) this.looks.set(c, classLook(ast, c));
+		for (const c of ast.classes) this.paints.set(c, paintOf(ast, c));
 		this.containing = this.buildContainment();
 		for (const r of ast.relationships) this.wires.set(r, this.wireOf(r));
 		const partitioned = partitionEdgesByScope(
@@ -282,11 +295,34 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 		this.crossScopeEdges = partitioned.crossScope;
 		this.phantomsByScope = partitioned.phantomsByScope;
 		this.layout = this.layoutScope(ROOT_SCOPE);
+		// The boxes are on the screen now. Edges are routed in flow space,
+		// where ranks run down the page whatever `direction` says, and are
+		// then turned onto the screen like the boxes were.
+		this.frame = frameOf(ast.direction, this.layout.width, this.layout.height);
 		const lanes = this.computeFanLanes();
 		this.fanOutX = lanes.out;
 		this.fanInX = lanes.in;
-		this.obstacles = this.collectObstacles(this.layout, 0, 0);
-		this.edgeGeoms = this.computeEdgeGeometry();
+		this.screenObstacles = this.collectObstacles(this.layout, 0, 0);
+		this.obstacles = this.screenObstacles.map((o) => {
+			const { x, y, w, h } = o.rect;
+			const box = this.frame.toFlow({ x, y, width: w, height: h });
+			return {
+				id: o.id,
+				rect: { x: box.x, y: box.y, w: box.width, h: box.height },
+			};
+		});
+		this.edgeGeoms = new Map(
+			[...this.computeEdgeGeometry()].map(([r, path]) => [
+				r,
+				{
+					...path,
+					pts: path.pts.map((pt) => {
+						const [x, y] = this.frame.toScreen(pt.x, pt.y);
+						return { x, y };
+					}),
+				},
+			]),
+		);
 		this.decorations = this.placeDecorations();
 		this.notePlacements = this.layoutNotes();
 		// Canvas takes the larger of the class layout's footprint and the
@@ -338,12 +374,10 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 		return this.wires.get(r) as Wire;
 	}
 
-	/** Pre-computed positions for every note. Notes sit in a band below the
-	 * main layout, packed left-to-right and wrapping to additional rows when
-	 * the layout width is exceeded. No leader lines — each note prints
-	 * `For: ClassName` inside the sticky-note shape so the visual
-	 * association doesn't require routing a line that might cross unrelated
-	 * classes. */
+	/** Where each note goes, on the screen: beside the class it is for when
+	 * there is room, otherwise in a row below the diagram. A note for a
+	 * class is captioned with the class's name, and joined to it by a
+	 * leader when one can be drawn without crossing a box. */
 	private readonly notePlacements: NotePlacement[];
 
 	private layoutNotes(): NotePlacement[] {
@@ -474,7 +508,7 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 	}
 
 	/** Compute fan-out and fan-in X positions over every relationship in the
-	 * AST. Anchors are looked up in root coordinates via `findPlacement` so
+	 * AST. Anchors are looked up in flow space via `placed` so
 	 * cross-scope edges (which terminate on inner nodes) participate
 	 * alongside same-scope edges — without this, a target with both
 	 * in-scope and cross-scope inbound arrows would collide their entry X's
@@ -484,11 +518,11 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 		in: Map<ClassRelationship, number>;
 	} {
 		const anchorOf = (id: string) => {
-			const p = this.findPlacement(this.layout, id, 0, 0);
+			const p = this.placed(id);
 			if (!p) return undefined;
 			return { x: p.x, width: p.node.width, cx: p.cx };
 		};
-		const aimAt = (id: string) => this.findPlacement(this.layout, id, 0, 0)?.cx;
+		const aimAt = (id: string) => this.placed(id)?.cx;
 		const fanOut = computeFanLanes<ClassRelationship>({
 			edges: this.ast.relationships,
 			groupBy: (r) => this.wire(r).from,
@@ -614,8 +648,8 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 			const name = nameSource(cls.id);
 			let decl = `${indent}class ${name}`;
 			if (cls.typeParam !== undefined) decl += `~${cls.typeParam}~`;
-			if (cls.label !== undefined) decl += `["${stringSource(cls.label)}"]`;
-			const styleClass = cls.cssClasses[0];
+			if (cls.label !== undefined) decl += `["${encodeText(cls.label)}"]`;
+			const styleClass = cls.classes?.[0];
 			if (styleClass) decl += `:::${styleClass}`;
 			const body = cls.annotations.map((annotation) => `<<${annotation}>>`);
 			// A body ends at the first brace, so a member with one in it,
@@ -637,8 +671,8 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 		};
 		const noteLine = (note: ClassNote) =>
 			note.target === undefined
-				? `note "${stringSource(note.text)}"`
-				: `note for ${nameSource(note.target)} "${stringSource(note.text)}"`;
+				? `note "${encodeText(note.text)}"`
+				: `note for ${nameSource(note.target)} "${encodeText(note.text)}"`;
 		/** A namespace's own name: its id without its parent's. */
 		const ownName = (ns: ClassNamespace) => {
 			const parent = parentOf(ns);
@@ -646,7 +680,7 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 		};
 		const namespaceHead = (ns: ClassNamespace) => {
 			const name = ownName(ns);
-			const label = ns.label === name ? "" : `["${stringSource(ns.label)}"]`;
+			const label = ns.label === name ? "" : `["${encodeText(ns.label)}"]`;
 			return `namespace ${nameSource(name)}${label} {`;
 		};
 		/** Lines inside a namespace, with a block for it and for each
@@ -809,28 +843,28 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 		}
 		for (const cls of ast.classes) {
 			const name = nameSource(cls.id);
-			for (const styleClass of cls.cssClasses.slice(1)) {
+			for (const styleClass of (cls.classes ?? []).slice(1)) {
 				lines.push(`  cssClass "${cls.id}" ${styleClass}`);
 			}
-			if (cls.styles.length > 0) {
+			if (cls.styles?.length) {
 				lines.push(`  style ${name} ${styleList(cls.styles)}`);
 			}
+			const click = cls.click;
+			if (!click) continue;
 			// The tooltip is written once, on the first of the two.
-			const tooltip = cls.tooltip ? ` "${stringSource(cls.tooltip)}"` : "";
-			if (cls.link) {
+			const tooltip = click.tooltip ? ` "${encodeText(click.tooltip)}"` : "";
+			if (click.href !== undefined) {
 				lines.push(
-					`  link ${name} "${stringSource(cls.link.href)}"${tooltip}${cls.link.target ? ` ${cls.link.target}` : ""}`,
+					`  link ${name} "${encodeText(click.href)}"${tooltip}${click.target ? ` ${click.target}` : ""}`,
 				);
 			}
-			const tip = cls.link ? "" : tooltip;
-			if (cls.callback?.args !== undefined) {
+			const tip = click.href === undefined ? tooltip : "";
+			if (click.callback !== undefined && click.callbackArgs !== undefined) {
 				lines.push(
-					`  click ${name} call ${cls.callback.name}(${cls.callback.args})${tip}`,
+					`  click ${name} call ${click.callback}(${click.callbackArgs})${tip}`,
 				);
-			} else if (cls.callback) {
-				lines.push(
-					`  callback ${name} "${stringSource(cls.callback.name)}"${tip}`,
-				);
+			} else if (click.callback !== undefined) {
+				lines.push(`  callback ${name} "${encodeText(click.callback)}"${tip}`);
 			}
 		}
 		return [...head, ...preamble, ...lines].join("\n");
@@ -838,23 +872,23 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 
 	// ─── Recursive scope layout ──────────────────────────────────────────────
 
+	/** Lay out one scope: its classes, its interfaces, and each namespace in
+	 * it as a box already laid out. The pipeline lays ranks out down the
+	 * page; a diagram that flows sideways is laid out with its boxes on
+	 * their sides, and the result is turned onto the screen at the end. */
 	private layoutScope(scopeId: string): LayoutResult {
 		const layoutNodes: LayoutNode[] = [];
+		const dir = this.ast.direction;
+		const horizontal = isHorizontal(dir);
 
 		const wires = [...this.wires.values()];
 		for (const c of this.ast.classes) {
 			if ((this.containing.get(c.id) ?? ROOT_SCOPE) !== scopeId) continue;
-			// Wide enough that every edge sharing its top or bottom gets a
-			// lane of its own (see `computeFanLanes`).
-			const degree = Math.max(
-				wires.filter((w) => w.to === c.id).length,
-				wires.filter((w) => w.from === c.id).length,
-			);
 			layoutNodes.push({
 				id: c.id,
 				kind: "class",
-				width: Math.max(classWidth(c), (degree - 1) * 18 + 12 * 2 + 8),
-				height: classHeight(c, this.looks.get(c)),
+				width: classWidth(c),
+				height: classHeight(c, this.paints.get(c)?.filled === true),
 				class: c,
 			});
 		}
@@ -864,14 +898,16 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 			if (!face) continue;
 			if ((this.containing.get(face.key) ?? ROOT_SCOPE) !== scopeId) continue;
 			const label = genericText(face.label);
+			const labelW = Math.ceil(estimateTextWidth(label, FONT_SIZE_LABEL));
+			// The name goes under or over the circle, or beside it when
+			// the diagram flows sideways.
 			layoutNodes.push({
 				id: face.key,
 				kind: "interface",
-				width: Math.max(
-					INTERFACE_MIN_WIDTH,
-					Math.ceil(estimateTextWidth(label, FONT_SIZE_LABEL)) + 8,
-				),
-				height: INTERFACE_HEIGHT,
+				width: horizontal
+					? LOLLIPOP_RADIUS * 2 + 6 + labelW
+					: Math.max(INTERFACE_MIN_WIDTH, labelW + 8),
+				height: horizontal ? INTERFACE_SIDEWAYS_HEIGHT : INTERFACE_HEIGHT,
 				label,
 				above: face.above,
 			});
@@ -899,6 +935,22 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 				innerLayout,
 				label: labelText,
 			});
+		}
+
+		if (horizontal) {
+			for (const n of layoutNodes) {
+				[n.width, n.height] = [n.height, n.width];
+			}
+		}
+		for (const n of layoutNodes) {
+			if (n.kind !== "class") continue;
+			// Wide enough across the flow that every edge sharing a side
+			// gets a lane of its own (see `computeFanLanes`).
+			const degree = Math.max(
+				wires.filter((w) => w.to === n.id).length,
+				wires.filter((w) => w.from === n.id).length,
+			);
+			n.width = Math.max(n.width, (degree - 1) * 18 + 12 * 2 + 8);
 		}
 
 		// An edge runs from the class written first to the one written
@@ -951,18 +1003,33 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 
 		reorderRanksByMedian(groups, sortedRanks, segmentEdges, () => 0);
 
+		// Sideways, an edge's label and cardinalities lie along the gap
+		// between two ranks, so the gap is at least as long as the longest
+		// of them, end to end.
+		const along = (text: string | undefined) =>
+			text ? blockWidth(text) + 8 : 0;
+		const longestLabel = Math.max(
+			0,
+			...scopeRels.map(
+				(r) =>
+					along(r.label) + along(r.fromCardinality) + along(r.toCardinality),
+			),
+		);
+		const rankGap = horizontal
+			? Math.max(RANK_GAP_Y, Math.ceil(longestLabel) + RANK_LABEL_PAD)
+			: RANK_GAP_Y;
 		const { placements, width, height } = assignColumnPositions(
 			groups,
 			sortedRanks,
-			RANK_GAP_Y,
+			rankGap,
 			NODE_GAP_X,
 		);
 		barycenterLoneRanks(placements, segmentEdges, sortedRanks, groups);
 		// Lone ranks may have moved past the column width.
-		let contentWidth = width;
+		let contentAcross = width;
 		for (const p of placements.values()) {
 			if (p.node.kind === "virtual") continue;
-			contentWidth = Math.max(contentWidth, p.x + p.node.width);
+			contentAcross = Math.max(contentAcross, p.x + p.node.width);
 		}
 
 		// Back edges climb channels right of the boxes, with their labels
@@ -978,12 +1045,64 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 				: 0,
 			selfCount > 0 ? SELF_REACH + CHANNEL_LABEL_ROOM : 0,
 		);
-		return {
+		const result: LayoutResult = {
 			placements,
 			edges: internalEdges,
-			contentWidth,
-			width: contentWidth + reserve,
+			contentAcross,
+			width: contentAcross + reserve,
 			height,
+		};
+		if (dir !== "TB") this.orient(result);
+		return result;
+	}
+
+	/** Turn a scope laid out down the page onto the direction the diagram
+	 * flows: its boxes go where they belong on the screen, the right way
+	 * up again. */
+	private orient(result: LayoutResult): void {
+		const horizontal = isHorizontal(this.ast.direction);
+		const width = horizontal ? result.height : result.width;
+		const height = horizontal ? result.width : result.height;
+		const frame = frameOf(this.ast.direction, width, height);
+		for (const p of result.placements.values()) {
+			const box = frame.boxToScreen({
+				x: p.x,
+				y: p.y,
+				width: p.node.width,
+				height: p.node.height,
+			});
+			p.x = box.x;
+			p.y = box.y;
+			p.cx = box.x + box.width / 2;
+			p.cy = box.y + box.height / 2;
+			p.node.width = box.width;
+			p.node.height = box.height;
+		}
+		result.width = width;
+		result.height = height;
+	}
+
+	/** Where something is in flow space, by layout key: the space edges are
+	 * routed in, with ranks running down the page. */
+	private placed(
+		id: string,
+	):
+		| { node: LayoutNode; x: number; y: number; cx: number; cy: number }
+		| undefined {
+		const p = this.findPlacement(this.layout, id, 0, 0);
+		if (!p || this.frame.dir === "TB") return p;
+		const box = this.frame.toFlow({
+			x: p.x,
+			y: p.y,
+			width: p.node.width,
+			height: p.node.height,
+		});
+		return {
+			node: { ...p.node, width: box.width, height: box.height },
+			x: box.x,
+			y: box.y,
+			cx: box.x + box.width / 2,
+			cy: box.y + box.height / 2,
 		};
 	}
 
@@ -992,13 +1111,19 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 		return w.from === w.to;
 	}
 
-	/** The right edge of a scope's boxes, in root coordinates. */
+	/** How far a scope's boxes reach across the flow, in flow space: back
+	 * edges climb channels past it. */
 	private contentRight(scopeId: string): number {
-		if (scopeId === ROOT_SCOPE) return this.layout.contentWidth;
-		const p = this.findPlacement(this.layout, scopeId, 0, 0);
+		if (scopeId === ROOT_SCOPE) return this.layout.contentAcross;
+		const p = this.placed(scopeId);
 		const inner = p?.node.innerLayout;
-		if (!p || !inner) return this.layout.contentWidth;
-		return p.x + COMPOUND_SIDE_PAD + inner.contentWidth;
+		if (!p || !inner) return this.layout.contentAcross;
+		// A namespace's contents start below its header on the screen,
+		// which is across the flow when the diagram runs sideways.
+		const inset = isHorizontal(this.ast.direction)
+			? COMPOUND_HEADER + COMPOUND_TOP_INNER_PAD
+			: COMPOUND_SIDE_PAD;
+		return p.x + inset + inner.contentAcross;
 	}
 
 	/** Recursive placement lookup. Walks compound `innerLayout`s and returns
@@ -1158,7 +1283,7 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 	 * namespace label, it detours beside it. */
 	private computeEdgeGeometry(): Map<ClassRelationship, EdgePath> {
 		const forward = new Map<ClassRelationship, Pt[]>();
-		this.scopeEdgeGeometry(this.layout, 0, 0, forward);
+		this.scopeEdgeGeometry(this.layout, forward);
 		this.crossScopeEdgeGeometry(forward);
 		// Forward edges first, so back edges and self loops paint over them
 		// and their labels give way.
@@ -1179,7 +1304,7 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 	 * right when the loop and its label have room there, else the left. */
 	private selfLoop(r: ClassRelationship): EdgePath | undefined {
 		const self = this.wire(r).from;
-		const p = this.findPlacement(this.layout, self, 0, 0);
+		const p = this.placed(self);
 		if (!p) return undefined;
 		const need = SELF_REACH + 6 + (r.label ? blockWidth(r.label) : 0);
 		const right = p.x + p.node.width;
@@ -1215,8 +1340,8 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 	 * below the box first, or comes in from below the target. */
 	private backEdge(r: ClassRelationship): EdgePath | undefined {
 		const w = this.wire(r);
-		const from = this.findPlacement(this.layout, w.from, 0, 0);
-		const to = this.findPlacement(this.layout, w.to, 0, 0);
+		const from = this.placed(w.from);
+		const to = this.placed(w.to);
 		if (!from || !to) return undefined;
 		const scope = this.scopeOf.get(r) ?? ROOT_SCOPE;
 		const k = this.channels.get(scope) ?? 0;
@@ -1267,36 +1392,29 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 
 	private scopeEdgeGeometry(
 		layout: LayoutResult,
-		offsetX: number,
-		offsetY: number,
 		out: Map<ClassRelationship, Pt[]>,
 	): void {
 		// Recurse into compound children first so the inner edges paint
 		// before their containing scope's edges.
 		for (const p of layout.placements.values()) {
 			if (p.node.kind === "namespace" && p.node.innerLayout) {
-				this.scopeEdgeGeometry(
-					p.node.innerLayout,
-					p.x + offsetX + COMPOUND_SIDE_PAD,
-					p.y + offsetY + COMPOUND_HEADER + COMPOUND_TOP_INNER_PAD,
-					out,
-				);
+				this.scopeEdgeGeometry(p.node.innerLayout, out);
 			}
 		}
 
-		// Edges in this scope. Phantoms are rank-only and skipped. Fan-out/
-		// fan-in X's come from the top-level precomputed lane maps so they're
-		// consistent with the cross-scope paths.
+		// Edges in this scope, in flow space. Phantoms are rank-only and
+		// skipped. Fan-out/fan-in X's come from the top-level precomputed
+		// lane maps so they're consistent with the cross-scope paths.
 		for (const e of layout.edges) {
 			if (e.phantom) continue;
 			if (out.has(e.original)) continue;
-			const fromP = layout.placements.get(e.from);
-			const toP = layout.placements.get(e.to);
+			const fromP = this.placed(e.from);
+			const toP = this.placed(e.to);
 			if (!fromP || !toP) continue;
-			const sx = this.fanOutX.get(e.original) ?? fromP.cx + offsetX;
-			const sy = fromP.y + offsetY + fromP.node.height;
-			const ex = this.fanInX.get(e.original) ?? toP.cx + offsetX;
-			const ey = toP.y + offsetY;
+			const sx = this.fanOutX.get(e.original) ?? fromP.cx;
+			const sy = fromP.y + fromP.node.height;
+			const ex = this.fanInX.get(e.original) ?? toP.cx;
+			const ey = toP.y;
 			out.set(
 				e.original,
 				this.routeAround(
@@ -1311,8 +1429,8 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 	private crossScopeEdgeGeometry(out: Map<ClassRelationship, Pt[]>): void {
 		for (const r of this.crossScopeEdges) {
 			const w = this.wire(r);
-			const fromP = this.findPlacement(this.layout, w.from, 0, 0);
-			const toP = this.findPlacement(this.layout, w.to, 0, 0);
+			const fromP = this.placed(w.from);
+			const toP = this.placed(w.to);
 			if (!fromP || !toP) continue;
 			const sx = this.fanOutX.get(r) ?? fromP.cx;
 			const sy = fromP.y + fromP.node.height;
@@ -1325,7 +1443,7 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 			let minJogY = sy + 16;
 			const sourceScope = this.outerScope(w.from, w.to);
 			if (sourceScope) {
-				const compoundP = this.findPlacement(this.layout, sourceScope, 0, 0);
+				const compoundP = this.placed(sourceScope);
 				if (compoundP) {
 					minJogY = Math.max(
 						minJogY,
@@ -1340,7 +1458,7 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 			let maxJogY = ey - 16;
 			const targetScope = this.outerScope(w.to, w.from);
 			if (targetScope) {
-				const compoundP = this.findPlacement(this.layout, targetScope, 0, 0);
+				const compoundP = this.placed(targetScope);
 				if (compoundP) {
 					maxJogY = Math.min(
 						maxJogY,
@@ -1456,7 +1574,7 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 			const a = p[n - 2] as Pt;
 			const b = p[n - 1] as Pt;
 			const hit = this.blockers(a, b, r);
-			const target = this.findPlacement(this.layout, this.wire(r).to, 0, 0);
+			const target = this.placed(this.wire(r).to);
 			if (hit.length > 0 && target) {
 				for (const cx of corridorCandidates(hit, a.x)) {
 					// Land where the target is nearest the corridor, so the
@@ -1496,7 +1614,7 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 			const a = p[0] as Pt;
 			const b = p[1] as Pt;
 			const hit = this.blockers(a, b, r);
-			const source = this.findPlacement(this.layout, this.wire(r).from, 0, 0);
+			const source = this.placed(this.wire(r).from);
 			if (hit.length > 0 && source) {
 				for (const cx of corridorCandidates(hit, b.x)) {
 					const leaveX = clamp(
@@ -1540,7 +1658,7 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 		const { x, y } = p;
 		const w = p.node.width;
 		const h = p.node.height;
-		const look = this.looks.get(cls) ?? classLook(this.ast, cls);
+		const { look, titleFill } = this.paints.get(cls) ?? paintOf(this.ast, cls);
 		const annotation = cls.annotations[0];
 		const stereotypeH = annotation ? CLASS_STEREOTYPE_HEIGHT : 0;
 		const headerH = classHeaderHeight(cls);
@@ -1555,13 +1673,13 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 		);
 		if (annotation) {
 			parts.push(
-				`<text x="${x + w / 2}" y="${y + CLASS_STEREOTYPE_HEIGHT - 2}" text-anchor="middle" font-size="${FONT_SIZE_LABEL}" fill="${look.titleFill}" opacity="0.75"${look.font}>${svgEsc(`«${annotation}»`)}</text>`,
+				`<text x="${x + w / 2}" y="${y + CLASS_STEREOTYPE_HEIGHT - 2}" text-anchor="middle" font-size="${FONT_SIZE_LABEL}" fill="${titleFill}" opacity="0.75">${svgEsc(`«${annotation}»`)}</text>`,
 			);
 		}
 		let titleY = y + stereotypeH + CLASS_HEADER_HEIGHT / 2 + 4;
 		for (const line of classTitleLines(cls)) {
 			parts.push(
-				`<text x="${x + w / 2}" y="${titleY}" text-anchor="middle" font-weight="600" fill="${look.titleFill}"${look.font}>${svgEsc(line)}</text>`,
+				`<text x="${x + w / 2}" y="${titleY}" text-anchor="middle" font-weight="600" fill="${titleFill}">${svgEsc(line)}</text>`,
 			);
 			titleY += CLASS_TITLE_LINE;
 		}
@@ -1570,12 +1688,16 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 		const compartment = (members: ClassMember[]) => {
 			rowY += CLASS_DIVIDER_PAD;
 			for (const m of members) {
-				const italic = m.classifier === "abstract" ? "italic" : look.fontStyle;
-				const underline =
-					m.classifier === "static" ? "underline" : look.textDecoration;
-				const style = `${italic ? ` font-style="${italic}"` : ""}${underline ? ` text-decoration="${underline}"` : ""}`;
+				// A style's text declarations apply to every member; the
+				// member's own classifier wins over them.
+				const attrs = mergeAttributes(
+					` font-size="${FONT_SIZE_LABEL}" fill="${COLOR_NODE_STROKE}"`,
+					look.text,
+					m.classifier === "abstract" ? ' font-style="italic"' : "",
+					m.classifier === "static" ? ' text-decoration="underline"' : "",
+				);
 				parts.push(
-					`<text x="${x + CLASS_SIDE_PAD}" y="${rowY + CLASS_ROW_HEIGHT - 4}" font-size="${FONT_SIZE_LABEL}" fill="${look.textFill}"${look.font}${look.weight}${style}>${svgEsc(memberDisplay(m))}</text>`,
+					`<text x="${x + CLASS_SIDE_PAD}" y="${rowY + CLASS_ROW_HEIGHT - 4}"${attrs}>${svgEsc(memberDisplay(m))}</text>`,
 				);
 				rowY += CLASS_ROW_HEIGHT + CLASS_ROW_GAP;
 			}
@@ -1591,39 +1713,43 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 		}
 		if (methods.length > 0) compartment(methods);
 
-		const classAttr =
-			cls.cssClasses.length > 0
-				? ` class="${svgEsc(cls.cssClasses.join(" "))}"`
-				: "";
-		if (!cls.link && !cls.callback && !classAttr) {
-			out.push(...parts);
-			return;
-		}
-		const tooltip = cls.tooltip ? `<title>${svgEsc(cls.tooltip)}</title>` : "";
-		const callback = cls.callback
-			? ` data-callback="${svgEsc(cls.callback.name)}"${cls.callback.args ? ` data-callback-args="${svgEsc(cls.callback.args)}"` : ""}`
-			: "";
-		if (cls.link) {
-			const target = cls.link.target ? ` target="${cls.link.target}"` : "";
-			out.push(
-				`<a href="${svgEsc(safeUrl(cls.link.href))}"${target}${classAttr}${callback}>${tooltip}${parts.join("")}</a>`,
-			);
-		} else {
-			out.push(`<g${classAttr}${callback}>${tooltip}${parts.join("")}</g>`);
-		}
+		// A link, a tooltip, and a callback wrap the whole box.
+		if (cls.click) out.push(wrapClick(cls.click, parts));
+		else out.push(...parts);
 	}
 
 	/** A lollipop interface's name. Its circle is drawn with the edge that
-	 * ends on it, at the end of the line. */
+	 * ends on it, at the end of the line: on the side of the interface that
+	 * faces its class. The name goes on the far side of the circle. */
 	private renderInterface(
 		node: LayoutNode,
 		x: number,
 		y: number,
 		out: string[],
 	): void {
-		const baseline = node.above ? y + 11 : y + LOLLIPOP_RADIUS * 2 + 13;
+		const circle = LOLLIPOP_RADIUS * 2;
+		// The class is after the interface in the flow when the interface
+		// was written first, and before it otherwise.
+		const facing = {
+			TB: ["top", "bottom"],
+			BT: ["bottom", "top"],
+			LR: ["left", "right"],
+			RL: ["right", "left"],
+		}[this.ast.direction][node.above ? 1 : 0];
+		const at =
+			facing === "top"
+				? { x: x + node.width / 2, y: y + circle + 13, anchor: "middle" }
+				: facing === "bottom"
+					? { x: x + node.width / 2, y: y + 11, anchor: "middle" }
+					: facing === "left"
+						? { x: x + circle + 6, y: y + node.height / 2 + 4, anchor: "start" }
+						: {
+								x: x + node.width - circle - 6,
+								y: y + node.height / 2 + 4,
+								anchor: "end",
+							};
 		out.push(
-			`<text x="${x + node.width / 2}" y="${baseline}" text-anchor="middle" font-size="${FONT_SIZE_LABEL}" fill="${COLOR_LABEL}">${svgEsc(node.label ?? "")}</text>`,
+			`<text x="${at.x}" y="${at.y}" text-anchor="${at.anchor}" font-size="${FONT_SIZE_LABEL}" fill="${COLOR_LABEL}">${svgEsc(node.label ?? "")}</text>`,
 		);
 	}
 
@@ -1704,9 +1830,16 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 		const placed: Rect[] = [];
 		const free = (rect: Rect, own: ClassRelationship): boolean => {
 			const r = inflate(rect, 2);
+			// A box is in the way, and so is the strip a namespace's name is
+			// on: text there would be dark on dark.
 			if (
-				this.obstacles.some(
-					(o) => !o.id.endsWith("#frame") && rectsOverlap(r, o.rect),
+				this.screenObstacles.some((o) =>
+					rectsOverlap(
+						r,
+						o.id.endsWith("#frame")
+							? { ...o.rect, h: COMPOUND_HEADER }
+							: o.rect,
+					),
 				)
 			)
 				return false;
@@ -1742,21 +1875,52 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 				{ x: p.x - 8, y: p.y + far, text, anchor: "end" },
 			];
 		};
+		const down = this.ast.direction === "TB";
+		/** Beside the end of a line that leaves `tip` towards `inner`,
+		 * whichever way that is on the screen. */
+		const beside = (text: string, tip: Pt, inner: Pt): EdgeDecoration[] => {
+			if (Math.abs(tip.x - inner.x) < 0.5) {
+				return around(text, tip, inner.y > tip.y);
+			}
+			const right = inner.x > tip.x;
+			const x = right ? tip.x + 8 : tip.x - 8;
+			const anchor = right ? "start" : "end";
+			return [
+				{ x, y: tip.y - 8, text, anchor },
+				{ x, y: tip.y + 16, text, anchor },
+			];
+		};
 		for (const [r, path] of this.edgeGeoms) {
 			const list: EdgeDecoration[] = [];
-			const first = path.pts[0] as Pt;
-			const last = path.pts[path.pts.length - 1] as Pt;
+			const pts = path.pts;
+			const first = pts[0] as Pt;
+			const last = pts[pts.length - 1] as Pt;
 			// A cardinality stays by the class it was written beside.
 			if (r.fromCardinality) {
-				const d = choose(r, around(oneLine(r.fromCardinality), first, true));
+				const text = oneLine(r.fromCardinality);
+				const d = choose(
+					r,
+					down ? around(text, first, true) : beside(text, first, pts[1] as Pt),
+				);
 				if (d) list.push(d);
 			}
 			if (r.toCardinality) {
-				const d = choose(r, around(oneLine(r.toCardinality), last, false));
+				const text = oneLine(r.toCardinality);
+				const d = choose(
+					r,
+					down
+						? around(text, last, false)
+						: beside(text, last, pts[pts.length - 2] as Pt),
+				);
 				if (d) list.push(d);
 			}
 			if (r.label) {
-				const d = choose(r, this.labelCandidates(r.label, path));
+				const d = choose(
+					r,
+					down
+						? this.labelCandidates(r.label, path)
+						: labelCandidatesAlong(r.label, pts),
+				);
 				if (d) list.push(d);
 			}
 			out.set(r, list);
@@ -1855,7 +2019,7 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 			labels: [],
 			markers: [],
 		};
-		for (const o of this.obstacles)
+		for (const o of this.screenObstacles)
 			d.boxes.push({
 				id: o.id,
 				rect: o.rect,
@@ -1991,6 +2155,42 @@ export class ClassRenderer extends DiagramRenderer<ClassDiagramAST> {
 
 // ─── Standalone helpers ──────────────────────────────────────────────────────
 
+/** How a class box is painted. */
+interface ClassPaint {
+	look: ShapeLook;
+	/** True when a style gives the box a fill of its own. */
+	filled: boolean;
+	/** The colour of the name: white, or dark on a strip too light for it.
+	 * The name sits on the strip, which takes the outline's colour, so a
+	 * style's `color` is for the members and not for it. */
+	titleFill: string;
+}
+
+/** A class's look from the `default` class, its own style classes, and its
+ * `style` statements. */
+function paintOf(ast: ClassDiagramAST, cls: ClassNode): ClassPaint {
+	const styles = stylesOf(ast.classDefs, cls);
+	const map = declarations(styles);
+	return {
+		look: shapeLook(styles),
+		filled: (map.get("fill") ?? map.get("background") ?? "none") !== "none",
+		titleFill: isLight(map.get("stroke")) ? COLOR_TEXT : "white",
+	};
+}
+
+/** True for a hex colour light enough that white text on it is hard to
+ * read. Any other way of writing a colour is taken as dark. */
+function isLight(color: string | undefined): boolean {
+	const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color?.trim() ?? "")?.[1];
+	if (!hex) return false;
+	const pairs =
+		hex.length === 3
+			? hex.split("").map((digit) => digit + digit)
+			: (hex.match(/../g) ?? []);
+	const [r = 0, g = 0, b = 0] = pairs.map((pair) => Number.parseInt(pair, 16));
+	return (r * 299 + g * 587 + b * 114) / 1000 > 170;
+}
+
 /** A class's name as drawn: its label if it has one, a line to each line
  * of it, with its type parameter in angle brackets. */
 function classTitleLines(cls: ClassNode): string[] {
@@ -2039,10 +2239,10 @@ function classWidth(cls: ClassNode): number {
  * methods, each only when it has rows. A class with no members is its
  * header alone, unless a style fills it: then it has a body to show the
  * fill in. */
-function classHeight(cls: ClassNode, look?: ClassLook): number {
+function classHeight(cls: ClassNode, filled: boolean): number {
 	const headerH = classHeaderHeight(cls);
 	if (cls.members.length === 0) {
-		return headerH + (look?.filled ? CLASS_EMPTY_BODY : 4);
+		return headerH + (filled ? CLASS_EMPTY_BODY : 4);
 	}
 	const methods = cls.members.filter((m) => m.kind === "method").length;
 	const compartment = (rows: number) =>
@@ -2072,6 +2272,57 @@ function wrapNoteText(text: string, maxWidth: number): string[] {
 		lines.push(current);
 	}
 	return lines;
+}
+
+/** Where a label could sit beside a path that runs any way on the screen,
+ * best first: over, then under, each level stretch it fits along, longest
+ * stretch first, and beside each upright one. */
+function labelCandidatesAlong(text: string, pts: Pt[]): EdgeDecoration[] {
+	const width = blockWidth(text);
+	const below = (text.split("\n").length - 1) * LABEL_LINE_HEIGHT;
+	const stretches: Array<{ a: Pt; b: Pt; length: number }> = [];
+	for (let i = 1; i < pts.length; i++) {
+		const a = pts[i - 1] as Pt;
+		const b = pts[i] as Pt;
+		stretches.push({ a, b, length: Math.hypot(b.x - a.x, b.y - a.y) });
+	}
+	stretches.sort((s, t) => t.length - s.length);
+	const out: EdgeDecoration[] = [];
+	for (const { a, b, length } of stretches) {
+		const x = (a.x + b.x) / 2;
+		const y = (a.y + b.y) / 2;
+		if (Math.abs(a.y - b.y) < 0.5) {
+			if (length < width + 8) continue;
+			out.push({ x, y: y - 5 - below, text, anchor: "middle" });
+			out.push({ x, y: y + 13, text, anchor: "middle" });
+		} else if (Math.abs(a.x - b.x) < 0.5) {
+			// Beside the middle of the stretch, then nearer each end.
+			for (const t of [0.5, 0.25, 0.75]) {
+				const at = a.y + (b.y - a.y) * t + 4 - below / 2;
+				out.push({ x: x + 6, y: at, text, anchor: "start" });
+				out.push({ x: x - 6, y: at, text, anchor: "end" });
+			}
+		}
+	}
+	// Then over or under a level stretch it is longer than, from its start.
+	for (const { a, b } of stretches) {
+		if (Math.abs(a.y - b.y) >= 0.5) continue;
+		const anchor = b.x > a.x ? "start" : "end";
+		const x = b.x > a.x ? a.x + 6 : a.x - 6;
+		out.push({ x, y: a.y - 5 - below, text, anchor });
+		out.push({ x, y: a.y + 13, text, anchor });
+	}
+	if (out.length === 0) {
+		const a = pts[0] as Pt;
+		const b = pts[pts.length - 1] as Pt;
+		out.push({
+			x: (a.x + b.x) / 2,
+			y: (a.y + b.y) / 2 - 5 - below,
+			text,
+			anchor: "middle",
+		});
+	}
+	return out;
 }
 
 /** Text that is drawn on one line whatever breaks it was written with. */

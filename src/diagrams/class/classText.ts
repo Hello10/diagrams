@@ -1,3 +1,4 @@
+import { encodeText } from "../../text.ts";
 import type {
 	ClassDiagramAST,
 	ClassInterface,
@@ -9,9 +10,8 @@ import type {
 
 /**
  * How class-diagram text reads and is written back: names, generics,
- * members, and the arrow between two classes. The parser, the renderer,
- * `toPlaintext`, and the highlighter share these so they cannot drift
- * apart.
+ * members, and the arrow between two classes. The parser, the renderer, and
+ * `toPlaintext` share these so they cannot drift apart.
  */
 
 /** A letter, digit, or `_`: what a plain class name is made of. */
@@ -20,10 +20,6 @@ export const NAME_CHAR = "[\\p{L}\\p{N}_]";
 /** A plain name: name characters, with single dashes and dots inside
  * (`Ca-r`, `com.acme.User`). `--` and `..` are arrows, so they end it. */
 export const PLAIN_NAME = `${NAME_CHAR}(?:${NAME_CHAR}|-(?!-)|\\.(?=${NAME_CHAR}))*`;
-
-/** A class as a statement names it: plain or in backticks, and either with
- * a generic (`Name~T~`). */
-export const OPERAND = `(?:\`[^\`\\n]+\`|${PLAIN_NAME})(?:~[^~\\n]*~)?`;
 
 /** The arrow between two classes: an optional marker, a line, an optional
  * marker. `o` is a marker only where it is not the start of a name. */
@@ -63,12 +59,6 @@ export function nameSource(name: string): string {
 	return PLAIN_NAME_ONLY.test(name) && !RESERVED.has(name)
 		? name
 		: `\`${name}\``;
-}
-
-/** Text as it goes inside a quoted string: `"` cannot be written there, and
- * a line break is `\n`. */
-export function stringSource(text: string): string {
-	return text.replace(/"/g, "#quot;").replace(/\n/g, "\\n");
 }
 
 /** `List~List~int~~` as `List<List<int>>`. A `~` opens a type list when a
@@ -233,13 +223,13 @@ export function relationshipSource(
 	const name = (end: "from" | "to") =>
 		nameSource(face?.end === end ? face.interface.label : r[end]);
 	const cardinality = (text: string | undefined) =>
-		text ? `"${stringSource(text)}"` : "";
+		text ? `"${encodeText(text)}"` : "";
 	const from = [name("from"), cardinality(r.fromCardinality)]
 		.filter(Boolean)
 		.join(" ");
 	const to = [cardinality(r.toCardinality), name("to")]
 		.filter(Boolean)
 		.join(" ");
-	const label = r.label ? ` : ${r.label.replace(/\n/g, "\\n")}` : "";
+	const label = r.label ? ` : ${r.label.replace(/\n/g, "<br/>")}` : "";
 	return `${from} ${arrowSource(r)} ${to}${label}`;
 }

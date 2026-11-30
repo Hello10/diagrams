@@ -518,7 +518,7 @@ describe("flowchart.dgrm structural assertions", () => {
 
 	test("captures the auth decision diamond with its label", () => {
 		const auth = ast.nodes.find((n) => n.id === "Auth");
-		expect(auth?.shape).toBe("diamond");
+		expect(auth?.shape).toBe("diam");
 		expect(auth?.label).toBe("Has auth header?");
 	});
 
@@ -537,7 +537,7 @@ describe("flowchart.dgrm structural assertions", () => {
 	});
 
 	test("captures the database cylinder shapes", () => {
-		const cylinders = ast.nodes.filter((n) => n.shape === "cylinder");
+		const cylinders = ast.nodes.filter((n) => n.shape === "cyl");
 		const cylinderIds = cylinders.map((n) => n.id);
 		expect(cylinderIds).toEqual(
 			expect.arrayContaining(["Cache", "DB", "Store"]),

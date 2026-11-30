@@ -1,27 +1,20 @@
-import { DiagramParser } from "../../DiagramParser.ts";
-import type { ParseResult, Token } from "../../types.ts";
-import { canonicalShape, LEGACY_SHAPE } from "./flowchartShapes.ts";
+import { SourceParser } from "../../SourceParser.ts";
+import { type Click, splitStyles } from "../../styling.ts";
+import { decodeText, readQuoted, type Text } from "../../text.ts";
+import { canonicalShape } from "./flowchartShapes.ts";
 import type {
-	FlowBracketShape,
 	FlowchartAST,
-	FlowClick,
 	FlowDirection,
 	FlowEdge,
-	FlowEdgeKind,
-	FlowLabelType,
 	FlowMarker,
 	FlowNode,
 	FlowShape,
+	FlowStroke,
 	FlowSubgraph,
 } from "./flowchartTypes.ts";
 
 /**
- * Parses Mermaid flowchart source (the 12.x grammar) straight from the text.
- *
- * The shared tokenizer cannot carry this grammar: link text, quoted and
- * markdown strings, `@{ … }` blocks, and style declarations all need their
- * own lexing. So the parser scans the source itself, statement by statement,
- * and anything it does not recognise is an error rather than a guess.
+ * Reads Mermaid flowchart source (the 12.x grammar).
  */
 
 const DIRECTIONS: Record<string, FlowDirection> = {
@@ -39,107 +32,46 @@ const DIRECTIONS: Record<string, FlowDirection> = {
 const LINK_TARGETS = new Set(["_self", "_blank", "_parent", "_top"]);
 
 /** Bracket openers, longest first, with what closes each and the shape. */
-const BRACKETS: Array<{
+export const BRACKETS: ReadonlyArray<{
 	open: string;
-	close: Array<[string, FlowBracketShape]>;
+	close: ReadonlyArray<readonly [string, FlowShape]>;
 }> = [
-	{ open: "(((", close: [[")))", "double-circle"]] },
+	{ open: "(((", close: [[")))", "dbl-circ"]] },
 	{ open: "((", close: [["))", "circle"]] },
 	{ open: "([", close: [["])", "stadium"]] },
 	{ open: "(-", close: [["-)", "ellipse"]] },
-	{ open: "[[", close: [["]]", "subroutine"]] },
-	{ open: "[(", close: [[")]", "cylinder"]] },
+	{ open: "[[", close: [["]]", "fr-rect"]] },
+	{ open: "[(", close: [[")]", "cyl"]] },
 	{
 		open: "[/",
 		close: [
-			["/]", "parallelogram"],
-			["\\]", "trapezoid"],
+			["/]", "lean-r"],
+			["\\]", "trap-b"],
 		],
 	},
 	{
 		open: "[\\",
 		close: [
-			["\\]", "parallelogram-alt"],
-			["/]", "trapezoid-alt"],
+			["\\]", "lean-l"],
+			["/]", "trap-t"],
 		],
 	},
-	{ open: "{{", close: [["}}", "hexagon"]] },
+	{ open: "{{", close: [["}}", "hex"]] },
 	{ open: "[", close: [["]", "rect"]] },
-	{ open: "(", close: [[")", "round"]] },
-	{ open: "{", close: [["}", "diamond"]] },
-	{ open: ">", close: [["]", "asymmetric"]] },
+	{ open: "(", close: [[")", "rounded"]] },
+	{ open: "{", close: [["}", "diam"]] },
+	{ open: ">", close: [["]", "odd"]] },
 ];
 
 /** Characters that end a node id wherever they appear. */
-const ID_STOP = new Set([
-	" ",
-	"\t",
-	"\n",
-	"\r",
-	"[",
-	"]",
-	"(",
-	")",
-	"{",
-	"}",
-	"|",
-	'"',
-	"<",
-	">",
-	";",
-	"@",
-	"~",
-	"^",
-	"&",
-]);
+const ID_STOP = new Set(' \t\n\r[](){}|"<>;@~^&');
 
-const NAMED_ENTITIES: Record<string, string> = {
-	quot: '"',
-	amp: "&",
-	lt: "<",
-	gt: ">",
-	apos: "'",
-	nbsp: " ",
-	copy: "©",
-	reg: "®",
-	trade: "™",
-	hearts: "♥",
-	larr: "←",
-	rarr: "→",
-	uarr: "↑",
-	darr: "↓",
-	harr: "↔",
-	hellip: "…",
-	mdash: "—",
-	ndash: "–",
-	laquo: "«",
-	raquo: "»",
-	deg: "°",
-	plusmn: "±",
-	times: "×",
-	divide: "÷",
-	euro: "€",
-	pound: "£",
-	yen: "¥",
-	cent: "¢",
-	sect: "§",
-	para: "¶",
-	bull: "•",
-	middot: "·",
-	check: "✓",
-	cross: "✗",
-	infin: "∞",
-	ne: "≠",
-	le: "≤",
-	ge: "≥",
-};
-
-type Text = { text: string; type?: FlowLabelType };
+const PAIR: Record<string, string> = { "]": "[", ")": "(", "}": "{" };
 
 type Link = {
-	kind: FlowEdgeKind;
-	startMarker: FlowMarker;
-	endMarker: FlowMarker;
+	stroke: FlowStroke;
+	start: FlowMarker;
+	end: FlowMarker;
 	length: number;
 	id?: string;
 	label?: Text;
@@ -147,9 +79,9 @@ type Link = {
 
 type Meta = Record<string, string | number | boolean>;
 
-export class FlowchartParser extends DiagramParser<FlowchartAST> {
-	private src = "";
-	private at = 0;
+type Styled = { classes?: string[]; styles?: string[] };
+
+export class FlowchartParser extends SourceParser<FlowchartAST> {
 	private direction: FlowDirection = "TB";
 	private nodes: FlowNode[] = [];
 	private nodeMap = new Map<string, FlowNode>();
@@ -159,8 +91,9 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 	/** The subgraph each node or nested subgraph belongs to. */
 	private ownerOf = new Map<string, string>();
 	private classDefs: Record<string, string[]> = {};
-	/** `class` and `style` statements, applied once every id is known. */
-	private pendingClasses: Array<{ id: string; name: string; at: number }> = [];
+	/** `class`, `style`, `linkStyle`, and `click` statements, applied once
+	 * every id is known. */
+	private pendingClasses: Array<{ id: string; name: string }> = [];
 	private pendingStyles: Array<{ id: string; styles: string[] }> = [];
 	private pendingLinkStyles: Array<{
 		targets: number[] | "default";
@@ -168,68 +101,43 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 		interpolate?: string;
 		at: number;
 	}> = [];
-	private pendingClicks: Array<{ id: string; click: FlowClick; at: number }> =
-		[];
+	private pendingClicks: Array<{ id: string; click: Click; at: number }> = [];
 	private defaultLinkStyle: string[] | undefined;
 	private defaultInterpolate: string | undefined;
 	private autoSubgraphs = 0;
 	private forks = 0;
-	private title: string | undefined;
 	private accTitle: string | undefined;
 	private accDescr: string | undefined;
 
-	constructor(tokens: Token[] = []) {
-		super(tokens);
-	}
-
-	setSource(lines: string[]): this {
-		this.src = blankComments(lines.join("\n"));
-		return this;
-	}
-
-	parse(): ParseResult<FlowchartAST> {
-		this.readFrontMatter();
+	protected read(): FlowchartAST {
 		this.parseHeader();
 		this.parseDocument(null, null);
 		this.applyPending();
-
 		const ast: FlowchartAST = {
 			type: "flowchart",
-			title: this.title,
 			accTitle: this.accTitle,
 			accDescr: this.accDescr,
 			direction: this.direction,
 			nodes: this.nodes,
 			edges: this.edges,
 			subgraphs: this.subgraphs,
+			classDefs: this.classDefs,
 		};
-		if (Object.keys(this.classDefs).length > 0) ast.classDefs = this.classDefs;
 		if (this.defaultLinkStyle) ast.defaultLinkStyle = this.defaultLinkStyle;
 		if (this.defaultInterpolate) {
 			ast.defaultInterpolate = this.defaultInterpolate;
 		}
-		return this.result(ast);
+		return ast;
 	}
 
 	// ─── Document ────────────────────────────────────────────────────────────
 
-	/** A `---` block before the header: its `title` names the diagram, and
-	 * the rest (`config`) is settings this renderer has no use for. */
-	private readFrontMatter(): void {
-		const m = /^\s*---[ \t]*\n([\s\S]*?)\n[ \t]*---[ \t]*(?=\n|$)/.exec(
-			this.src,
-		);
-		if (!m) return;
-		const title = /^[ \t]*title[ \t]*:[ \t]*(.*)$/m.exec(m[1] ?? "");
-		if (title?.[1]) this.title = unquote(title[1].trim());
-		this.at = m[0].length;
-	}
-
 	private parseHeader(): void {
 		this.skipBlank();
-		const head = this.match(/(flowchart-elk|flowchart|graph)(?![\w-])/y);
-		if (!head) return;
-		const dir = this.match(/[ \t]+(TB|TD|BT|LR|RL|[<>^v])(?=[ \t]*(;|\n|$))/y);
+		if (!this.keyword(/(flowchart-elk|flowchart|graph)(?![\w-])/y)) return;
+		const dir = this.keyword(
+			/[ \t]+(TB|TD|BT|LR|RL|[<>^v])(?=[ \t]*(?:;|\n|$))/y,
+		);
 		if (dir?.[1]) this.direction = DIRECTIONS[dir[1]] ?? "TB";
 	}
 
@@ -247,7 +155,7 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 				}
 				return;
 			}
-			if (this.match(/end(?=[ \t]*(;|\n|$))/y)) {
+			if (this.keyword(/end(?=[ \t]*(?:;|\n|$))/y)) {
 				if (within) return;
 				this.fail("end without a subgraph.", this.at - 3);
 				continue;
@@ -263,33 +171,35 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 		within: FlowSubgraph | null,
 	): void {
 		const start = this.at;
-		if (this.match(/subgraph(?=[ \t;]|\n|$)/y)) {
+		if (this.keyword(/subgraph(?=[ \t;]|\n|$)/y)) {
 			this.parseSubgraph(children);
 			return;
 		}
 		const dir = this.match(
-			/direction[ \t]+(TB|TD|BT|LR|RL)(?=[ \t]*(;|\n|$))/y,
+			/direction[ \t]+(TB|TD|BT|LR|RL)(?=[ \t]*(?:;|\n|$))/y,
 		);
 		if (dir?.[1]) {
+			this.mark(start, this.at, "keyword");
 			const value = DIRECTIONS[dir[1]] ?? "TB";
 			if (within) within.direction = value;
 			else this.direction = value;
 			return;
 		}
-		if (this.match(/accTitle[ \t]*:[ \t]*/y)) {
-			this.accTitle = this.restOfLine().trim();
+		if (this.keyword(/(accTitle)[ \t]*:[ \t]*/y)) {
+			this.accTitle = this.labelToEndOfLine();
 			return;
 		}
-		if (this.match(/accDescr[ \t]*:[ \t]*/y)) {
-			this.accDescr = this.restOfLine().trim();
+		if (this.keyword(/(accDescr)[ \t]*:[ \t]*/y)) {
+			this.accDescr = this.labelToEndOfLine();
 			return;
 		}
-		if (this.match(/accDescr[ \t]*\{/y)) {
+		if (this.keyword(/(accDescr)[ \t]*\{/y)) {
 			const close = this.src.indexOf("}", this.at);
 			if (close === -1) {
 				this.fail("accDescr { has no closing }.", start);
 				return;
 			}
+			this.mark(this.at, close, "label");
 			this.accDescr = this.src
 				.slice(this.at, close)
 				.split("\n")
@@ -299,31 +209,20 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 			this.at = close + 1;
 			return;
 		}
-		if (this.match(/title[ \t]+(?![xo<]?(--|==|-\.|~~~))/y)) {
-			this.title = this.restOfLine().trim();
-			return;
-		}
-		if (this.match(/style[ \t]+/y)) {
-			this.parseStyle(start);
-			return;
-		}
-		if (this.match(/classDef[ \t]+/y)) {
-			this.parseClassDef(start);
-			return;
-		}
-		if (this.match(/class[ \t]+/y)) {
-			this.parseClass(start);
-			return;
-		}
-		if (this.match(/linkStyle[ \t]+/y)) {
-			this.parseLinkStyle(start);
-			return;
-		}
-		if (this.match(/click[ \t]+/y)) {
-			this.parseClick(start);
-			return;
-		}
+		if (this.keyword(/(style)[ \t]+/y)) return this.parseStyle(start);
+		if (this.keyword(/(classDef)[ \t]+/y)) return this.parseClassDef(start);
+		if (this.keyword(/(class)[ \t]+/y)) return this.parseClass(start);
+		if (this.keyword(/(linkStyle)[ \t]+/y)) return this.parseLinkStyle(start);
+		if (this.keyword(/(click)[ \t]+/y)) return this.parseClick(start);
 		this.parseVertexStatement(children);
+	}
+
+	/** The rest of the line as label text. */
+	private labelToEndOfLine(): string {
+		const from = this.at;
+		const text = this.restOfLine().trim();
+		this.markTrimmed(from, "label");
+		return text;
 	}
 
 	// ─── Subgraphs ───────────────────────────────────────────────────────────
@@ -334,28 +233,32 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 		let id: string | undefined;
 		let title: Text | undefined;
 
-		const quoted = this.parseQuoted();
+		const titleStart = this.at;
+		const quoted = this.quoted();
 		if (quoted) {
 			title = quoted;
 			id = quoted.text;
 		} else {
 			// `id [title]`, `id[title]`, or bare words that are the title.
-			const line = this.peekLine();
-			const bracket = /^([^\s[\];]+)[ \t]*\[/.exec(line);
+			const bracket = /^([^\s[\];]+)[ \t]*\[/.exec(this.peekLine());
 			if (bracket?.[1]) {
 				id = bracket[1];
+				this.mark(this.at, this.at + id.length, "type");
 				this.at += bracket[0].length;
+				const open = this.at - 1;
 				title = this.parseText(["]"]);
 				if (!title) {
 					this.fail("subgraph title has no closing ].", start);
 					return;
 				}
 				this.at += 1;
+				this.mark(open, this.at, "label");
 			} else {
 				const words = this.restOfStatement().trim();
 				if (words) {
 					id = words;
 					title = { text: decodeText(words) };
+					this.markTrimmed(titleStart, /\s/.test(words) ? "label" : "type");
 				}
 			}
 		}
@@ -382,12 +285,9 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 			this.subgraphs.push(subgraph);
 			this.subgraphMap.set(id, subgraph);
 		}
-		if (title && title.text !== id) {
+		if (title && (title.text !== id || title.type)) {
 			subgraph.label = title.text;
 			if (title.type) subgraph.labelType = title.type;
-		} else if (title?.type) {
-			subgraph.label = title.text;
-			subgraph.labelType = title.type;
 		}
 		this.claim(id, parentChildren);
 		this.parseDocument(subgraph.children, subgraph);
@@ -464,6 +364,7 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 				this.at = mark;
 				break;
 			}
+			this.mark(this.at, this.at + 1, "operator");
 			this.at += 1;
 			this.skipSpaces();
 		}
@@ -477,30 +378,28 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 		const start = this.at;
 		const id = this.scanId();
 		if (!id) return null;
+		this.mark(start, this.at, "type");
 
-		let text: Text | undefined;
-		let shape: FlowShape | undefined;
 		const bracket = this.parseBracket();
 		if (bracket === null) return null;
-		if (bracket) {
-			text = bracket.text;
-			shape = bracket.shape;
-		}
 
 		const classes: string[] = [];
 		let meta: Meta | undefined;
 		while (true) {
+			const sep = this.at;
 			if (this.match(/:::/y)) {
+				this.mark(sep, this.at, "operator");
+				const nameStart = this.at;
 				const name = this.scanId();
 				if (!name) {
 					this.fail("::: needs a class name.", this.at);
 					return null;
 				}
+				this.mark(nameStart, this.at, "type");
 				classes.push(name);
 				continue;
 			}
-			const metaStart = this.match(/[ \t]*@\{/y);
-			if (metaStart) {
+			if (this.match(/[ \t]*@\{/y)) {
 				meta = this.parseMeta(this.at - 2);
 				if (!meta) return null;
 				continue;
@@ -513,7 +412,7 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 			const edge = this.edges.find((e) => e.id === id);
 			if (edge) {
 				this.applyEdgeMeta(edge, meta, start);
-				for (const name of classes) pushUnique(edge, "classes", name);
+				for (const name of classes) addClass(edge, name);
 				return "";
 			}
 		}
@@ -523,18 +422,19 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 			// The subgraph as a whole: an edge endpoint, or its properties.
 			if (meta?.view === "collapsed") subgraph.collapsed = true;
 			if (meta?.view === "expanded") delete subgraph.collapsed;
-			for (const name of classes) pushUnique(subgraph, "classes", name);
+			for (const name of classes) addClass(subgraph, name);
 			return id;
 		}
 
+		// The last text and shape given for a node are the ones used.
 		const node = this.addNode(id, children);
-		if (text) {
-			node.label = text.text;
-			if (text.type) node.labelType = text.type;
+		if (bracket) {
+			node.label = bracket.text.text;
+			if (bracket.text.type) node.labelType = bracket.text.type;
 			else delete node.labelType;
+			node.shape = bracket.shape;
 		}
-		if (shape) node.shape = shape;
-		for (const name of classes) pushUnique(node, "classes", name);
+		for (const name of classes) addClass(node, name);
 		if (meta) this.applyNodeMeta(node, meta, start);
 		return id;
 	}
@@ -542,7 +442,7 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 	private addNode(id: string, children: string[] | null): FlowNode {
 		let node = this.nodeMap.get(id);
 		if (!node) {
-			node = { id, label: undefined, shape: "rect" };
+			node = { id, shape: "rect" };
 			this.nodes.push(node);
 			this.nodeMap.set(id, node);
 		}
@@ -560,15 +460,15 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 		const edge: FlowEdge = {
 			from,
 			to,
-			kind: link.kind,
-			label: link.label?.text || undefined,
+			stroke: link.stroke,
+			start: link.start,
+			end: link.end,
+			length: link.length,
 		};
-		if (link.label?.type && edge.label) edge.labelType = link.label.type;
-		const defaultEnd =
-			link.kind === "line" || link.kind === "invisible" ? "none" : "arrow";
-		if (link.endMarker !== defaultEnd) edge.endMarker = link.endMarker;
-		if (link.startMarker !== "none") edge.startMarker = link.startMarker;
-		if (link.length > 1) edge.length = link.length;
+		if (link.label?.text) {
+			edge.label = link.label.text;
+			if (link.label.type) edge.labelType = link.label.type;
+		}
 		if (named && link.id) edge.id = link.id;
 		if (fork !== undefined) edge.fork = fork;
 		this.edges.push(edge);
@@ -597,20 +497,17 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 
 	/** A shape literal after an id. Undefined when there is none; null (with
 	 * an error recorded) when one opens and never closes. */
-	private parseBracket():
-		| { text: Text; shape: FlowBracketShape }
-		| undefined
-		| null {
+	private parseBracket(): { text: Text; shape: FlowShape } | undefined | null {
 		const start = this.at;
 		// `[|field:value|text]`: a rectangle with a property Mermaid ignores.
-		const props = this.match(/\[\|[^|\n]*\|/y);
-		if (props) {
+		if (this.match(/\[\|[^|\n]*\|/y)) {
 			const text = this.parseText(["]"]);
 			if (!text) {
 				this.fail("Node text has no closing ].", start);
 				return null;
 			}
 			this.at += 1;
+			this.mark(start, this.at, "label");
 			return { text, shape: "rect" };
 		}
 		// `(-` and `[/` also begin plain text (`A(-5)`, `A[/usr/bin]`), so
@@ -627,6 +524,7 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 				: undefined;
 			if (text && closer) {
 				this.at += closer[0].length;
+				this.mark(start, this.at, "label");
 				return { text, shape: closer[1] };
 			}
 		}
@@ -642,15 +540,13 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 	private parseText(closers: string[]): Text | undefined {
 		const mark = this.at;
 		this.skipSpaces();
-		const quoted = this.parseQuoted();
+		const quoted = this.quoted();
 		if (quoted) {
 			this.skipSpaces();
 			if (closers.some((c) => this.src.startsWith(c, this.at))) return quoted;
-			// Quotes inside raw text: fall back to reading it raw.
-			this.at = mark;
-		} else {
-			this.at = mark;
 		}
+		// Not one quoted string: read it raw.
+		this.at = mark;
 		const eol = this.lineEnd();
 		const single = closers.length === 1 && closers[0]?.length === 1;
 		const opener = single ? PAIR[closers[0] as string] : undefined;
@@ -671,99 +567,92 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 		return undefined;
 	}
 
-	/** `"string"` or `` "`markdown`" `` at the position, which may span
-	 * lines. Undefined when neither starts here. */
-	private parseQuoted(): Text | undefined {
-		if (this.src.startsWith('"`', this.at)) {
-			const close = this.src.indexOf('`"', this.at + 2);
-			if (close === -1) return undefined;
-			const raw = this.src.slice(this.at + 2, close);
-			this.at = close + 2;
-			return {
-				text: raw
-					.split("\n")
-					.map((line) => line.trim())
-					.join("\n")
-					.trim(),
-				type: "markdown",
-			};
-		}
-		if (this.src[this.at] === '"') {
-			const close = this.src.indexOf('"', this.at + 1);
-			if (close === -1) return undefined;
-			const raw = this.src.slice(this.at + 1, close);
-			this.at = close + 1;
-			return {
-				text: decodeText(
-					raw
-						.split("\n")
-						.map((line) => line.trim())
-						.join("\n"),
-				),
-			};
-		}
-		return undefined;
+	/** `"string"` or `` "`markdown`" `` at the position. */
+	private quoted(): Text | undefined {
+		const found = readQuoted(this.src, this.at);
+		if (!found) return undefined;
+		this.at = found.end;
+		return found.text;
 	}
 
 	/** A link at the position: `-->`, `-- text -->`, `e1@==>`, `<-.->`,
 	 * `~~~`, and the rest, with any `|text|` after it. Undefined when no
 	 * link starts here. */
 	private parseLink(): Link | undefined {
-		const mark = this.at;
-		let id: string | undefined;
+		const start = this.at;
 		const idMatch = this.match(/([^\s"[\](){}|@]+)@(?![{"\s])/y);
-		if (idMatch) id = idMatch[1];
-
+		const bodyStart = this.at;
 		const link = this.parseLinkBody();
 		if (!link) {
-			this.at = mark;
+			this.at = start;
 			return undefined;
 		}
-		if (id) link.id = id;
+		if (idMatch) {
+			link.id = idMatch[1];
+			this.mark(start, bodyStart - 1, "type");
+		}
 		if (!link.label && this.src[this.at] === "|") {
-			const start = this.at;
+			const bar = this.at;
 			this.at += 1;
 			const text = this.parseText(["|"]);
 			if (!text) {
-				this.fail("Link text has no closing |.", start);
+				this.fail("Link text has no closing |.", bar);
 				return link;
 			}
 			this.at += 1;
+			this.mark(bar, this.at, "label");
 			link.label = text;
 		}
 		return link;
 	}
 
 	private parseLinkBody(): Link | undefined {
+		const start = this.at;
+		const whole = (stroke: FlowStroke, m: RegExpExecArray): Link => {
+			this.mark(start, this.at, "operator");
+			return linkOf(stroke, m[1], m[0]);
+		};
 		// Whole links, in Mermaid's order of preference.
-		const normal = this.match(/([xo<]?)--+([-xo>])/y);
-		if (normal) return linkOf("normal", normal[1], normal[0]);
+		const normal = this.match(/([xo<]?)--+[-xo>]/y);
+		if (normal) return whole("normal", normal);
 		const normalStart = this.match(/([xo<]?)--/y);
 		if (normalStart) {
-			return this.parseLinkText("normal", normalStart[1], /[ \t]*(--+[-xo>])/y);
+			return this.parseLinkText(
+				"normal",
+				start,
+				normalStart[1],
+				/[ \t]*(--+[-xo>])/y,
+			);
 		}
-		const thick = this.match(/([xo<]?)==+([=xo>])/y);
-		if (thick) return linkOf("thick", thick[1], thick[0]);
+		const thick = this.match(/([xo<]?)==+[=xo>]/y);
+		if (thick) return whole("thick", thick);
 		const thickStart = this.match(/([xo<]?)==/y);
 		if (thickStart) {
-			return this.parseLinkText("thick", thickStart[1], /[ \t]*(==+[=xo>])/y);
+			return this.parseLinkText(
+				"thick",
+				start,
+				thickStart[1],
+				/[ \t]*(==+[=xo>])/y,
+			);
 		}
-		const dotted = this.match(/([xo<]?)-?\.+-([xo>]?)/y);
-		if (dotted) return linkOf("dotted", dotted[1], dotted[0]);
+		const dotted = this.match(/([xo<]?)-?\.+-[xo>]?/y);
+		if (dotted) return whole("dotted", dotted);
 		const dottedStart = this.match(/([xo<]?)-\./y);
 		if (dottedStart) {
 			return this.parseLinkText(
 				"dotted",
+				start,
 				dottedStart[1],
 				/[ \t]*(-?\.+-[xo>]?)/y,
 			);
 		}
 		const invisible = this.match(/~~~+/y);
 		if (invisible) {
+			this.mark(start, this.at, "operator");
 			return {
-				kind: "invisible",
-				startMarker: "none",
-				endMarker: "none",
+				stroke: "invisible",
+				start: "none",
+				end: "none",
 				length: Math.max(1, invisible[0].length - 2),
 			};
 		}
@@ -771,26 +660,31 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 	}
 
 	/** The rest of a link written with its text in the middle:
-	 * `-- text -->`, `== text ==>`, `-. text .->`. */
+	 * `-- text -->`, `== text ==>`, `-. text .->`. `opened` is where the
+	 * link began; the position is just past its opening half. */
 	private parseLinkText(
-		stroke: "normal" | "thick" | "dotted",
+		stroke: FlowStroke,
+		opened: number,
 		startChar: string | undefined,
 		close: RegExp,
 	): Link | undefined {
-		const start = this.at;
+		const textStart = this.at;
+		this.mark(opened, textStart, "operator");
 		this.skipSpaces();
-		let label = this.parseQuoted();
+		let label = this.quoted();
+		let textEnd = this.at;
 		let closed: RegExpExecArray | null = null;
 		if (label) {
 			closed = this.match(close);
 		} else {
-			this.at = start;
+			this.at = textStart;
 			const eol = this.lineEnd();
 			for (let i = this.at; i <= eol; i++) {
 				close.lastIndex = i;
 				const m = close.exec(this.src);
 				if (m && m.index === i) {
-					label = { text: decodeText(this.src.slice(start, i).trim()) };
+					label = { text: decodeText(this.src.slice(textStart, i).trim()) };
+					textEnd = i;
 					this.at = i + m[0].length;
 					closed = m;
 					break;
@@ -798,15 +692,13 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 			}
 		}
 		if (!label || !closed) {
-			this.fail("Link text has no closing link.", start);
-			return {
-				kind: "arrow",
-				startMarker: "none",
-				endMarker: "arrow",
-				length: 1,
-			};
+			this.fail("Link text has no closing link.", textStart);
+			return undefined;
 		}
-		const link = linkOf(stroke, startChar, closed[1] ?? closed[0]);
+		this.markTrimmed(textStart, "label", textEnd);
+		const closing = closed[1] ?? closed[0];
+		this.mark(this.at - closing.length, this.at, "operator");
+		const link = linkOf(stroke, startChar, closing);
 		link.label = label;
 		return link;
 	}
@@ -830,16 +722,14 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 		}
 		const body = this.src.slice(this.at, i);
 		this.at = i + 1;
+		this.mark(start, this.at, "data");
 
 		const meta: Meta = {};
 		for (const entry of splitOutsideQuotes(body, /[,\n]/)) {
 			const colon = entry.indexOf(":");
 			if (colon === -1) {
-				if (entry.trim()) {
-					this.fail(`@{ … } entry "${entry.trim()}" has no value.`, start);
-					return undefined;
-				}
-				continue;
+				this.fail(`@{ … } entry "${entry.trim()}" has no value.`, start);
+				return undefined;
 			}
 			const key = entry.slice(0, colon).trim();
 			const raw = entry.slice(colon + 1).trim();
@@ -863,14 +753,14 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 	private applyNodeMeta(node: FlowNode, meta: Meta, at: number): void {
 		if (typeof meta.shape === "string") {
 			const name = meta.shape;
+			// Mermaid takes shape names in lower case only.
 			const shape =
 				name === name.toLowerCase() ? canonicalShape(name) : undefined;
 			if (!shape) {
 				this.fail(`No such shape: ${name}.`, at);
 				return;
 			}
-			node.shape =
-				(LEGACY_SHAPE[shape] as FlowShape | undefined) ?? (shape as FlowShape);
+			node.shape = shape;
 		}
 		if (meta.label !== undefined) {
 			const label = String(meta.label);
@@ -929,8 +819,8 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 
 	/** `style id[,id] property:value,…` */
 	private parseStyle(start: number): void {
-		const ids = this.scanList();
-		const styles = splitStyles(this.restOfStatement());
+		const ids = this.scanList("type");
+		const styles = this.declarations();
 		if (ids.length === 0 || styles.length === 0) {
 			this.fail("style needs an id and at least one property:value.", start);
 			return;
@@ -940,8 +830,8 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 
 	/** `classDef name[,name] property:value,…` */
 	private parseClassDef(start: number): void {
-		const names = this.scanList();
-		const styles = splitStyles(this.restOfStatement());
+		const names = this.scanList("type");
+		const styles = this.declarations();
 		if (names.length === 0 || styles.length === 0) {
 			this.fail(
 				"classDef needs a name and at least one property:value.",
@@ -954,26 +844,24 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 
 	/** `class id[,id] name` */
 	private parseClass(start: number): void {
-		const ids = this.scanList();
+		const ids = this.scanList("type");
+		const from = this.at;
 		const name = this.restOfStatement().trim();
+		this.markTrimmed(from, "type");
 		if (ids.length === 0 || !name || /\s/.test(name)) {
 			this.fail("class needs ids and one class name.", start);
 			return;
 		}
-		for (const id of ids) this.pendingClasses.push({ id, name, at: start });
+		for (const id of ids) this.pendingClasses.push({ id, name });
 	}
 
 	/** `linkStyle default|n[,n] [interpolate curve] [property:value,…]` */
 	private parseLinkStyle(start: number): void {
-		const which = this.scanList();
-		let rest = this.restOfStatement().trim();
+		const which = this.scanList("data");
 		let interpolate: string | undefined;
-		const curve = /^interpolate[ \t]+(\S+)[ \t]*/.exec(rest);
-		if (curve?.[1]) {
-			interpolate = curve[1];
-			rest = rest.slice(curve[0].length);
-		}
-		const styles = splitStyles(rest);
+		const curve = this.keyword(/(interpolate)[ \t]+(\S+)[ \t]*/y);
+		if (curve?.[2]) interpolate = curve[2];
+		const styles = this.declarations();
 		const isDefault = which.length === 1 && which[0] === "default";
 		const targets = which.map(Number);
 		if (
@@ -997,38 +885,45 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 
 	/** `click id …`: a link, a callback, a tooltip, a target. */
 	private parseClick(start: number): void {
+		const idStart = this.at;
 		const id = this.match(/[^\s;]+/y)?.[0];
 		if (!id) {
 			this.fail("click needs a node id.", start);
 			return;
 		}
-		const click: FlowClick = {};
+		this.mark(idStart, this.at, "type");
+		const click: Click = {};
 		this.skipSpaces();
 
-		const strings = (): boolean => {
-			// A tooltip, then a target, either optional.
+		const string = (): string | undefined => {
+			const from = this.at;
+			const text = this.quoted();
+			if (text) this.mark(from, this.at, "string");
+			return text?.text;
+		};
+		/** A tooltip, then a target, either optional. */
+		const trailing = () => {
 			this.skipSpaces();
-			const tooltip = this.parseQuoted();
-			if (tooltip) click.tooltip = tooltip.text;
+			const tooltip = string();
+			if (tooltip !== undefined) click.tooltip = tooltip;
 			this.skipSpaces();
-			const target = this.match(/_(self|blank|parent|top)(?=[ \t]*(;|\n|$))/y);
-			if (target) click.target = target[0] as FlowClick["target"];
-			return true;
+			const target = this.keyword(
+				/_(?:self|blank|parent|top)(?=[ \t]*(?:;|\n|$))/y,
+			);
+			if (target) click.target = target[0] as Click["target"];
 		};
 
-		const call = this.match(/call[ \t]+([^(\s;]+)[ \t]*\(([^)\n]*)\)/y);
+		const call = this.keyword(/(call)[ \t]+([^(\s;]+)[ \t]*\(([^)\n]*)\)/y);
 		if (call) {
-			click.callback = call[1];
-			if (call[2]?.trim()) click.callbackArgs = call[2].trim();
-			strings();
-		} else if (this.match(/href[ \t]+/y) || this.src[this.at] === '"') {
-			const href = this.parseQuoted();
-			if (!href) {
+			click.callback = call[2];
+			if (call[3]?.trim()) click.callbackArgs = call[3].trim();
+		} else if (this.keyword(/(href)[ \t]+/y) || this.src[this.at] === '"') {
+			const href = string();
+			if (href === undefined) {
 				this.fail('click needs a "link" in quotes.', start);
 				return;
 			}
-			click.href = href.text;
-			strings();
+			click.href = href;
 		} else {
 			const callback = this.match(/[^\s";]+/y)?.[0];
 			if (!callback || LINK_TARGETS.has(callback)) {
@@ -1036,8 +931,8 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 				return;
 			}
 			click.callback = callback;
-			strings();
 		}
+		trailing();
 		if (!this.atStatementEnd()) {
 			this.fail(`Unexpected ${this.describeHere()} after click.`, this.at);
 			return;
@@ -1048,19 +943,19 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 	/** Apply what names things by id or number, now that all of them exist. */
 	private applyPending(): void {
 		for (const { id, styles } of this.pendingStyles) {
-			const target =
+			const target: Styled =
 				this.subgraphMap.get(id) ??
 				this.edges.find((e) => e.id === id) ??
 				this.addNode(id, null);
 			target.styles = [...(target.styles ?? []), ...styles];
 		}
 		for (const { id, name } of this.pendingClasses) {
-			const target =
+			const target: Styled | undefined =
 				this.nodeMap.get(id) ??
 				this.subgraphMap.get(id) ??
 				this.edges.find((e) => e.id === id);
 			// Mermaid ignores a class for an id it does not know.
-			if (target) pushUnique(target, "classes", name);
+			if (target) addClass(target, name);
 		}
 		for (const { id, click, at } of this.pendingClicks) {
 			const node = this.nodeMap.get(id);
@@ -1087,113 +982,36 @@ export class FlowchartParser extends DiagramParser<FlowchartAST> {
 					);
 					continue;
 				}
-				if (styles.length > 0)
+				if (styles.length > 0) {
 					edge.styles = [...(edge.styles ?? []), ...styles];
+				}
 				if (interpolate) edge.curve = interpolate;
 			}
 		}
 	}
 
-	// ─── Scanning ────────────────────────────────────────────────────────────
-
-	/** Match a sticky regex at the position, and move past it. */
-	private match(re: RegExp): RegExpExecArray | null {
-		re.lastIndex = this.at;
-		const m = re.exec(this.src);
-		if (!m || m.index !== this.at) return null;
-		this.at += m[0].length;
-		return m;
-	}
-
-	private skipSpaces(): void {
-		while (this.src[this.at] === " " || this.src[this.at] === "\t")
-			this.at += 1;
-	}
-
-	/** Skip whitespace, newlines, and statement-ending semicolons. */
-	private skipBlank(): void {
-		while (
-			this.at < this.src.length &&
-			/[\s;]/.test(this.src[this.at] as string)
-		) {
-			this.at += 1;
-		}
-	}
-
-	private lineEnd(): number {
-		const nl = this.src.indexOf("\n", this.at);
-		return nl === -1 ? this.src.length : nl;
-	}
-
-	private peekLine(): string {
-		return this.src.slice(this.at, this.lineEnd());
-	}
-
-	private restOfLine(): string {
-		const end = this.lineEnd();
-		const text = this.src.slice(this.at, end);
-		this.at = end;
-		return text;
-	}
-
-	/** Up to the end of the line or the next `;`. */
-	private restOfStatement(): string {
-		const end = this.lineEnd();
-		let stop = end;
-		for (let i = this.at; i < end; i++) {
-			if (this.src[i] === ";") {
-				stop = i;
-				break;
-			}
-		}
-		const text = this.src.slice(this.at, stop);
-		this.at = stop;
-		return text;
-	}
-
 	/** Comma-separated names up to the next space. */
-	private scanList(): string[] {
+	private scanList(kind: "type" | "data"): string[] {
+		const from = this.at;
 		const m = this.match(/[^\s;]+/y);
+		if (m) this.mark(from, this.at, kind);
 		this.skipSpaces();
 		return m ? m[0].split(",").filter(Boolean) : [];
 	}
 
-	private skipLine(): void {
-		this.at = this.lineEnd();
-	}
-
-	private atStatementEnd(): boolean {
-		this.skipSpaces();
-		const c = this.src[this.at];
-		return c === undefined || c === "\n" || c === "\r" || c === ";";
-	}
-
-	private describeHere(): string {
-		const word = /^\S{1,20}/.exec(this.peekLine());
-		return word ? `"${word[0]}"` : "end of line";
-	}
-
-	private fail(message: string, offset: number): void {
-		const before = this.src.slice(0, Math.max(0, offset));
-		const line = before.split("\n").length;
-		const col = offset - before.lastIndexOf("\n");
-		this.errors.push({ message, line, col, severity: "error" });
+	/** The style declarations that end a statement. */
+	private declarations(): string[] {
+		const from = this.at;
+		const styles = splitStyles(this.restOfStatement());
+		this.markTrimmed(from, "data");
+		return styles;
 	}
 }
 
-const PAIR: Record<string, string> = { "]": "[", ")": "(", "}": "{" };
-
-/** Blank out `%%` comment lines and `%%{ … }%%` directives, keeping every
- * newline so positions still match the source. */
-function blankComments(source: string): string {
-	const blank = (text: string) => text.replace(/[^\n]/g, " ");
-	return source
-		.replace(/%%\{[\s\S]*?\}%%/g, blank)
-		.replace(/^[ \t]*%%.*$/gm, blank);
-}
-
+/** What a link literal says: its markers and how many ranks it asks for.
+ * `body` is the link, or the closing half of one with text in the middle. */
 function linkOf(
-	stroke: "normal" | "thick" | "dotted",
+	stroke: FlowStroke,
 	startChar: string | undefined,
 	body: string,
 ): Link {
@@ -1206,8 +1024,6 @@ function linkOf(
 					? "circle"
 					: "none";
 	const last = body[body.length - 1];
-	const endMarker = marker(last);
-	const startMarker = marker(startChar);
 	let length: number;
 	if (stroke === "dotted") {
 		length = (body.match(/\./g) ?? []).length;
@@ -1217,15 +1033,12 @@ function linkOf(
 		if (last === unit) count -= 1;
 		length = count - 1;
 	}
-	const kind: FlowEdgeKind =
-		stroke === "thick"
-			? "thick"
-			: stroke === "dotted"
-				? "dotted"
-				: endMarker === "none" && startMarker === "none"
-					? "line"
-					: "arrow";
-	return { kind, startMarker, endMarker, length: Math.max(1, length) };
+	return {
+		stroke,
+		start: marker(startChar),
+		end: marker(last),
+		length: Math.max(1, length),
+	};
 }
 
 /** Split on a separator, leaving quoted stretches whole. */
@@ -1246,83 +1059,7 @@ function splitOutsideQuotes(text: string, separator: RegExp): string[] {
 	return parts.filter((p) => p.trim() !== "");
 }
 
-/** `fill:#f9f,stroke-dasharray: 5 5` as its declarations. A comma inside a
- * value is written `\,`. */
-function splitStyles(text: string): string[] {
-	return text
-		.trim()
-		.replace(/;$/, "")
-		.split(/(?<!\\),/)
-		.map((part) => part.replace(/\\,/g, ",").trim())
-		.filter(Boolean);
-}
-
-function pushUnique(
-	target: { classes?: string[] },
-	_key: "classes",
-	name: string,
-): void {
+function addClass(target: Styled, name: string): void {
 	if (!target.classes) target.classes = [];
 	if (!target.classes.includes(name)) target.classes.push(name);
-}
-
-function unquote(text: string): string {
-	return /^(".*"|'.*')$/.test(text) ? text.slice(1, -1) : text;
-}
-
-/** Label text as it displays: `<br>` and `\n` become line breaks, and
- * entity codes (`#quot;`, `#9829;`) become their characters. */
-export function decodeText(raw: string): string {
-	return raw
-		.replace(/<br\s*\/?>/gi, "\n")
-		.replace(/\\n/g, "\n")
-		.replace(/#(\w+);/g, (whole, code: string) => {
-			if (/^\d+$/.test(code)) return String.fromCodePoint(Number(code));
-			return NAMED_ENTITIES[code] ?? whole;
-		});
-}
-
-// ─── Shape and arrow literals ───────────────────────────────────────────────
-
-/** The shape and text of a bracket literal such as `([Start])`. */
-export function decodeShape(literal: string): {
-	shape: FlowBracketShape;
-	label: string;
-} {
-	for (const { open, close } of BRACKETS) {
-		if (!literal.startsWith(open)) continue;
-		for (const [closer, shape] of close) {
-			if (
-				literal.endsWith(closer) &&
-				literal.length >= open.length + closer.length
-			) {
-				return {
-					shape,
-					label: literal.slice(open.length, literal.length - closer.length),
-				};
-			}
-		}
-	}
-	return { shape: "rect", label: literal };
-}
-
-/** The kind and `|label|` of an arrow literal such as `-->|yes|`. */
-export function decodeArrow(value: string): {
-	kind: FlowEdgeKind;
-	label?: string;
-} {
-	const bar = value.indexOf("|");
-	const arrow = bar === -1 ? value : value.slice(0, bar);
-	const label =
-		bar === -1 ? undefined : value.slice(bar + 1, value.lastIndexOf("|"));
-	const kind: FlowEdgeKind = arrow.includes("~")
-		? "invisible"
-		: arrow.includes(".")
-			? "dotted"
-			: arrow.includes("=")
-				? "thick"
-				: /^[xo<]?-+$/.test(arrow)
-					? "line"
-					: "arrow";
-	return label === undefined ? { kind } : { kind, label };
 }
