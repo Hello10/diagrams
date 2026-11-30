@@ -58,6 +58,7 @@ import {
 	linesWidth,
 	plainLabel,
 	renderLines,
+	titleFrontMatter,
 	type TextLine,
 } from "../../text.ts";
 import { BRACKETS } from "./FlowchartParser.ts";
@@ -593,8 +594,11 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 
 	toPlaintext(): string {
 		const ast = this.source;
-		const lines: string[] = [`flowchart ${ast.direction}`];
-		if (ast.title) lines.push(`  title ${ast.title}`);
+		// A title is front matter, the only place a flowchart takes one from.
+		const lines: string[] = [
+			...(ast.title ? titleFrontMatter(ast.title) : []),
+			`flowchart ${ast.direction}`,
+		];
 		if (ast.accTitle) lines.push(`  accTitle: ${ast.accTitle}`);
 		if (ast.accDescr?.includes("\n")) {
 			lines.push(

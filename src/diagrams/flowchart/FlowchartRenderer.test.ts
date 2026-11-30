@@ -256,6 +256,17 @@ describe("around the diagram", () => {
 });
 
 describe("toPlaintext", () => {
+	test("a title is written back as front matter and read again", () => {
+		const first = assertOk<FlowchartAST>(
+			parse('---\ntitle: "Quoted" flow\n---\nflowchart LR\n  A --> B'),
+		);
+		const written = toPlaintext(first);
+		expect(
+			written.startsWith('---\ntitle: "Quoted" flow\n---\nflowchart LR'),
+		).toBe(true);
+		expect(assertOk<FlowchartAST>(parse(written))).toEqual(first);
+	});
+
 	test("what it writes parses back to the same diagram", () => {
 		const source = `flowchart LR
   A([Start]) -- go --> B{"Is it?"}
