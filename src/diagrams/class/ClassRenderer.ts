@@ -186,6 +186,9 @@ interface EdgeDecoration {
 interface Obstacle {
 	id: string;
 	rect: Rect;
+	/** Set on the frame of a namespace, to the namespace's id. A frame is
+	 * in the way only of an edge that connects nothing inside it. */
+	frameOf?: string;
 }
 
 /** How far an edge keeps from a box it routes beside. */
@@ -1028,6 +1031,7 @@ export class ClassRenderer extends ScopedRenderer<
 				out.push({
 					id: `${p.node.id}#frame`,
 					rect: { x, y, w: p.node.width, h: p.node.height },
+					frameOf: p.node.id,
 				});
 			}
 		}
@@ -1070,7 +1074,7 @@ export class ClassRenderer extends ScopedRenderer<
 			!this.obstacles.some(
 				(o) =>
 					o.id !== self &&
-					!o.id.endsWith("#frame") &&
+					o.frameOf === undefined &&
 					rectsOverlap(o.rect, { x, y: p.cy - 8, w, h: 24 }),
 			);
 		// The loop goes right when it fits there, else left when that is on
@@ -1264,15 +1268,14 @@ export class ClassRenderer extends ScopedRenderer<
 			(o) =>
 				o.id !== w.from &&
 				o.id !== w.to &&
-				!(o.id.endsWith("#frame") && this.enclosesAnEnd(o.id, r)) &&
+				!(o.frameOf !== undefined && this.enclosesAnEnd(o.frameOf, r)) &&
 				segmentIntersectsRect(a, b, inflate(o.rect, 3)),
 		);
 	}
 
-	/** Does the namespace behind a `#frame` obstacle contain either end of
-	 * the relationship, at any depth? */
-	private enclosesAnEnd(frameId: string, r: ClassRelationship): boolean {
-		const ns = frameId.slice(0, -"#frame".length);
+	/** Does a namespace contain either end of the relationship, at any
+	 * depth? */
+	private enclosesAnEnd(ns: string, r: ClassRelationship): boolean {
 		const inside = (id: string) => this.scopesOf(id).includes(ns);
 		const w = this.wire(r);
 		return inside(w.from) || inside(w.to);
@@ -1566,7 +1569,7 @@ export class ClassRenderer extends ScopedRenderer<
 				this.screenObstacles.some((o) =>
 					rectsOverlap(
 						r,
-						o.id.endsWith("#frame")
+						o.frameOf !== undefined
 							? { ...o.rect, h: COMPOUND_HEADER }
 							: o.rect,
 					),
@@ -1753,7 +1756,7 @@ export class ClassRenderer extends ScopedRenderer<
 			d.boxes.push({
 				id: o.id,
 				rect: o.rect,
-				solid: !o.id.endsWith("#frame"),
+				solid: o.frameOf === undefined,
 			});
 		for (const [i, np] of this.notePlacements.entries()) {
 			d.boxes.push({
