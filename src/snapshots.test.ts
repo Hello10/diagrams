@@ -17,7 +17,14 @@ const fixturesDir = resolve(
 	"../examples/diagrams",
 );
 
-for (const name of ["state", "flowchart", "class", "sequence", "ui"]) {
+for (const name of [
+	"state",
+	"flowchart",
+	"class",
+	"sequence",
+	"ui",
+	"journey",
+]) {
 	test(`${name}.dgrm renders the approved SVG`, async () => {
 		const src = readFileSync(resolve(fixturesDir, `${name}.dgrm`), "utf8");
 		const svg = render(assertOk(parse(src)));
