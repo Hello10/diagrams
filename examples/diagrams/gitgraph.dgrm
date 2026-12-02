@@ -1,0 +1,38 @@
+gitGraph LR:
+  title Release flow
+  accTitle: Release flow
+  accDescr {
+    Sign-in is built on a feature branch, merged into develop and released.
+    A hotfix on the release goes to main and is picked back into develop.
+  }
+
+  %% main starts the graph
+  commit id: "init" msg: "Initial commit"
+  commit id: "ci" tag: "v0.1.0"
+
+  branch develop
+  commit id: "api"
+  commit "Wire up the store"  %% a message needs no msg:
+
+  branch "feature/sign-in" order: 3
+  commit id: "form"
+  commit id: "typo" type: REVERSE
+  commit id: "session" type: HIGHLIGHT
+
+  checkout develop
+  merge "feature/sign-in" id: "sign-in" tag: "reviewed"
+
+  branch release order: 1
+  commit id: "notes"
+  switch main
+  merge release tag: "v1.0.0" tag: "latest"
+
+  branch hotfix order: 2
+  commit id: "fix" msg: "Renew expired sessions"
+  checkout main
+  merge hotfix id: "patch" tag: "v1.0.1" type: HIGHLIGHT
+
+  checkout develop
+  cherry-pick id: "fix"
+  checkout release
+  cherry-pick id: "patch" parent: "fix" tag: "backport"
