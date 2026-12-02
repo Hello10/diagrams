@@ -5,13 +5,14 @@
  */
 
 export type TokenType =
-	| "identifier" // Any bare word: Stack, screen, band.name, $click; a run of digits; one of { } ; , - and, for a list, ( ) =
+	| "identifier" // A word: Stack, screen, band.name; a number or a ratio: 2, 1.5, 16/9; one of { } ; , - = and, for a list, ( )
 	| "hook" // @name — a mode: @shows
-	| "string" // "double-quoted values"
-	| "attribute" // key=value pairs
+	| "dollar" // $name — an event: $click
+	| "hash" // #id — an instance handle, with what is read of it: #qty.value
+	| "tilde" // ~name — an io operation, with its mode: ~band.loading
+	| "string" // "double-quoted text"
+	| "route" // /bands/:id — a screen's path, directly after an =
 	| "arrow" // => — and an arrow that is not the language's, such as -->
-	| "hash" // #id — an instance handle
-	| "tilde" // ~name — an io operation
 	| "text" // The rest of a title, accTitle, or accDescr line, as written
 	| "unknown" // A run of characters the language has no use for: [, &, a ( that follows no name
 	| "indent" // Synthetic: emitted when indent level increases
@@ -20,18 +21,34 @@ export type TokenType =
 	| "comment" // %% comment text
 	| "directive"; // %%{...}%%
 
+/** One run of a string: text as it stands, or `{path}`, the data shown in
+ * its place. `id` is set when the path starts at a handle, `{#qty.value}`.
+ * The columns are those of the braces. */
+export type StringPart =
+	| { kind: "text"; text: string }
+	| { kind: "data"; id?: string; path: string[]; col: number; endCol: number };
+
 export type Token = {
 	type: TokenType;
-	/** Raw text value of the token. */
+	/** The token's text, without what marks its type: a string's quotes, a
+	 * comment's `%%`, the sigil of a mode, an event, a handle, or an
+	 * operation. */
 	value: string;
 	/** 1-indexed line number in the source. */
 	line: number;
 	/** 1-indexed column number of the token start. */
 	col: number;
-	/** 1-indexed column just past the token's source text. `value` can be
-	 * shorter than that text: strings lose their quotes, comments their `%%`,
-	 * handles and operations their sigil. */
+	/** 1-indexed column just past the token's source text. */
 	endCol: number;
 	/** Indentation depth of the line this token is on (0-based). */
 	indentLevel: number;
+	/** A word, a handle, or an operation, split at its dots: `band.name` is
+	 * `["band", "name"]`. */
+	path?: string[];
+	/** A string's runs of text and the data between them. */
+	parts?: StringPart[];
+	/** A route's parameters: `/bands/:id` has `["id"]`. */
+	params?: string[];
+	/** A number's value, or a ratio's two: `16/9` has `[16, 9]`. */
+	numbers?: number[];
 };

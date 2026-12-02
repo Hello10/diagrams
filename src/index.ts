@@ -25,24 +25,32 @@ export {
 	renderUiApp,
 	renderUiAscii,
 	renderUiFlow,
+	attributeText,
 	renderUiStoryboard,
+	renderValue,
 	UI_STANDARD_ELEMENTS,
 	UI_STANDARD_MODULE,
 	UiDiagram,
 } from "./diagrams/ui/index.ts";
 export type {
 	UiAppAST,
+	UiArgs,
 	UiAsciiRenderContext,
 	UiAST,
+	UiCall,
 	UiComponent,
+	UiContent,
+	UiData,
 	UiElementAdapter,
 	UiElementContract,
+	UiHandleRef,
 	UiImportedDecl,
 	UiLibraryAdapter,
 	UiNode,
 	UiRenderType,
 	UiSvgRenderContext,
 	UiTheme,
+	UiValue,
 } from "./diagrams/ui/uiTypes.ts";
 export { diagramExtensions, isDiagramPath } from "./extensions.ts";
 export type {

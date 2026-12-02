@@ -1,4 +1,4 @@
-import type { Token, TokenType } from "./uiTokens.ts";
+import type { StringPart, Token, TokenType } from "./uiTokens.ts";
 
 // Two-spaces or a tab count as one indent level.
 const INDENT_WIDTH = 2;
@@ -9,7 +9,23 @@ const INDENT_WIDTH = 2;
  * it can say which arrow it got. A lone `-` is punctuation. */
 const ARROW = /[-=]+>|--+/y;
 
-const NUMBER = /[0-9]+(\.[0-9]+)?/y;
+/** A word, with any dotted segments: `Stack`, `band.name`, `Tickets.Show`. */
+const WORD = /[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*/y;
+
+/** A module path written bare on a `use` line: `@scope/pkg`. */
+const MODULE = /@[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+/y;
+
+/** A number, and a ratio of two: `2`, `-1`, `1.5`, `16/9`, `4:3`, `1x1`. */
+const NUMBER = /-?[0-9]+(?:\.[0-9]+)?/y;
+const RATIO = /([0-9]+(?:\.[0-9]+)?)[:/x]([0-9]+(?:\.[0-9]+)?)/y;
+
+/** A screen's path, directly after an `=`: `/bands/:id`. */
+const ROUTE = /\/[^\s;{}(),"]*/y;
+const ROUTE_PARAM = /:([A-Za-z_][A-Za-z0-9_]*)/g;
+
+/** `{path}` in a string: a data path, or one that starts at a handle. */
+const INTERPOLATION =
+	/\{\s*(#)?([a-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*)\s*\}/g;
 
 /** A line that is `title`, `accTitle`, or `accDescr`, then text: the
  * keyword, an optional `:`, and the rest of the line as it is written. */
@@ -23,8 +39,8 @@ type LexState = {
 /**
  * Tokenize a ui document into a flat Token[].
  *
- * The tokenizer works at the lexical level only: words, strings,
- * attributes, the arrow, the sigils, argument lists, comments,
+ * The tokenizer works at the lexical level only: words, numbers, strings
+ * and the data in them, the arrow, the sigils, lists, routes, comments,
  * directives, and the text of a title line. It knows the three words
  * whose line is text and no other keyword: which word is one, and what a
  * statement is, are `UiParser`'s to say. Every character of a line is
@@ -134,239 +150,178 @@ function lexContent(
 	let pos = 0;
 	// How many lists are open. A list ends with its line.
 	let depth = 0;
+	const add = (
+		type: TokenType,
+		value: string,
+		length: number,
+		more: Partial<Token> = {},
+	) => {
+		const col = colOffset + pos + 1;
+		state.tokens.push({
+			type,
+			value,
+			line: lineNum,
+			col,
+			endCol: col + length,
+			indentLevel,
+			...more,
+		});
+		pos += length;
+	};
+	const match = (pattern: RegExp) => {
+		pattern.lastIndex = pos;
+		return pattern.exec(raw);
+	};
 
 	while (pos < raw.length) {
+		const ch = raw[pos] as string;
 		// Skip spaces between tokens
-		if (raw[pos] === " " || raw[pos] === "\t") {
+		if (ch === " " || ch === "\t") {
 			pos++;
 			continue;
 		}
+		const last = state.tokens[state.tokens.length - 1];
+		const afterName = pos > 0 && /[A-Za-z0-9_]/.test(raw[pos - 1] as string);
 
-		const col = colOffset + pos + 1; // 1-indexed
-
-		ARROW.lastIndex = pos;
-		const arrow = ARROW.exec(raw)?.[0];
+		const arrow = match(ARROW)?.[0];
 		if (arrow) {
-			emit(state, "arrow", arrow, lineNum, col, indentLevel);
-			pos += arrow.length;
+			add("arrow", arrow, arrow.length);
 			continue;
 		}
 
-		// String: "..."
-		if (raw[pos] === '"') {
-			const closeQuote = raw.indexOf('"', pos + 1);
-			if (closeQuote !== -1) {
-				emit(
-					state,
-					"string",
-					raw.slice(pos + 1, closeQuote),
-					lineNum,
-					col,
-					indentLevel,
-					colOffset + closeQuote + 2,
-				);
-				pos = closeQuote + 1;
-			} else {
-				// Unclosed string — consume to end of line
-				emit(
-					state,
-					"string",
-					raw.slice(pos + 1),
-					lineNum,
-					col,
-					indentLevel,
-					colOffset + raw.length + 1,
-				);
-				pos = raw.length;
-			}
+		// String: "...", to its closing quote or to the end of the line.
+		if (ch === '"') {
+			const close = raw.indexOf('"', pos + 1);
+			const text = raw.slice(pos + 1, close === -1 ? raw.length : close);
+			add("string", text, close === -1 ? raw.length - pos : close + 1 - pos, {
+				parts: stringParts(text, colOffset + pos + 2),
+			});
 			continue;
 		}
 
 		// A list: `(` directly after a name, then items and `,` up to `)`.
 		// Parameters, arguments, or the one value of a mode or an event:
-		// `Card(band)`, `go Band(id=picked.id)`, `@playing(picked)`. In a list
-		// `=` is a token of its own, between an argument's name and its value.
-		if (raw[pos] === "(" && pos > 0 && isIdentChar(raw[pos - 1] ?? "")) {
-			emit(state, "identifier", "(", lineNum, col, indentLevel);
+		// `Card(band)`, `go Band(id=picked.id)`, `@playing(picked)`.
+		if (ch === "(" && afterName) {
+			add("identifier", "(", 1);
 			depth++;
-			pos++;
 			continue;
 		}
-		if (depth > 0 && (raw[pos] === ")" || raw[pos] === "=")) {
-			emit(state, "identifier", raw[pos] ?? "", lineNum, col, indentLevel);
-			if (raw[pos] === ")") depth--;
-			pos++;
-			continue;
-		}
-
-		// Handle: #id, an instance in a tree, with dotted segments
-		// (`#qty.value`).
-		if (raw[pos] === "#" && isIdentStart(raw[pos + 1] ?? "")) {
-			const start = pos;
-			pos++;
-			while (pos < raw.length && isIdentChar(raw[pos] as string)) pos++;
-			emit(
-				state,
-				"hash",
-				raw.slice(start + 1, pos),
-				lineNum,
-				col,
-				indentLevel,
-				colOffset + pos + 1,
-			);
+		if (ch === ")" && depth > 0) {
+			add("identifier", ")", 1);
+			depth--;
 			continue;
 		}
 
-		// Io operation: ~name, with dotted segments (`~signIn.error`).
-		if (raw[pos] === "~" && isIdentStart(raw[pos + 1] ?? "")) {
-			const start = pos;
-			pos++;
-			while (pos < raw.length && isIdentChar(raw[pos] as string)) pos++;
-			emit(
-				state,
-				"tilde",
-				raw.slice(start + 1, pos),
-				lineNum,
-				col,
-				indentLevel,
-				colOffset + pos + 1,
-			);
-			continue;
-		}
-
-		// Mode: @name. A module path written bare, `@scope/pkg`, has a `/` in it
-		// and is an identifier. An `@` with no name after it is not a token.
-		if (raw[pos] === "@" && isIdentStart(raw[pos + 1] ?? "")) {
-			const start = pos;
-			pos++; // skip @
-			while (
-				pos < raw.length &&
-				raw[pos] !== " " &&
-				raw[pos] !== "\t" &&
-				raw[pos] !== "," &&
-				raw[pos] !== ")" &&
-				raw[pos] !== "(" &&
-				raw[pos] !== "{" &&
-				raw[pos] !== "}" &&
-				raw[pos] !== ";"
-			) {
-				pos++;
+		// A sigil and the name it marks. Handles and operations take dotted
+		// segments: `#qty.value`, `~signIn.error`.
+		if (ch === "#" || ch === "~" || ch === "@" || ch === "$") {
+			// A module path written bare, `@scope/pkg`, is a word.
+			const module = ch === "@" ? match(MODULE)?.[0] : undefined;
+			if (module) {
+				add("identifier", module, module.length);
+				continue;
 			}
-			const rawValue = raw.slice(start, pos);
-			if (rawValue.includes("/")) {
-				emit(state, "identifier", rawValue, lineNum, col, indentLevel);
-			} else {
-				emit(state, "hook", rawValue, lineNum, col, indentLevel);
+			pos++;
+			const word = match(WORD)?.[0];
+			pos--;
+			const dotted = ch === "#" || ch === "~";
+			const name = dotted ? word : word?.split(".")[0];
+			if (name) {
+				add(SIGILS[ch] as TokenType, name, name.length + 1, {
+					path: name.split("."),
+				});
+				continue;
 			}
+		}
+
+		// A screen's path, as the value after `route=`.
+		if (ch === "/" && depth === 0 && isPunctuation(last, "=")) {
+			const route = match(ROUTE)?.[0] ?? ch;
+			add("route", route, route.length, {
+				params: [...route.matchAll(ROUTE_PARAM)].map((m) => m[1] ?? ""),
+			});
 			continue;
 		}
 
-		// Identifier or attribute (key=value)
-		if (isIdentStart(raw[pos] as string)) {
-			const start = pos;
-			while (pos < raw.length && isIdentChar(raw[pos] as string)) {
-				pos++;
-			}
-			const word = raw.slice(start, pos);
-
-			// Check for attribute: key=value. In a list the word is a name
-			// and `=` follows as its own token.
-			if (raw[pos] === "=" && depth === 0) {
-				pos++; // skip '='
-				let value: string;
-				if (raw[pos] === '"') {
-					const closeQuote = raw.indexOf('"', pos + 1);
-					if (closeQuote !== -1) {
-						value = raw.slice(pos + 1, closeQuote);
-						pos = closeQuote + 1;
-					} else {
-						value = raw.slice(pos + 1);
-						pos = raw.length;
-					}
-				} else {
-					// An unquoted value ends at whitespace or at a statement or
-					// block terminator, so `value=a.b;` and `{ k=v }` lex cleanly.
-					// It ends at `(` too: what follows a name there is the list
-					// of a call, `layout=AppShell(current=Search)`.
-					const valueStart = pos;
-					while (pos < raw.length && !" \t;}(".includes(raw[pos] as string))
-						pos++;
-					value = raw.slice(valueStart, pos);
-				}
-				emit(
-					state,
-					"attribute",
-					`${word}=${value}`,
-					lineNum,
-					col,
-					indentLevel,
-					colOffset + pos + 1,
-				);
-			} else {
-				emit(state, "identifier", word, lineNum, col, indentLevel);
-			}
+		// A number is a word of its own kind, and so is a ratio of two.
+		const ratio = match(RATIO);
+		if (ratio) {
+			add("identifier", ratio[0], ratio[0].length, {
+				numbers: [Number(ratio[1]), Number(ratio[2])],
+			});
+			continue;
+		}
+		const number = match(NUMBER)?.[0];
+		if (number) {
+			add("identifier", number, number.length, { numbers: [Number(number)] });
 			continue;
 		}
 
-		// A number is a word: digits, with a decimal part or without. A
-		// `when` case matches one, and an argument may be one.
-		if (raw[pos] !== undefined && /[0-9]/.test(raw[pos] as string)) {
-			const start = pos;
-			NUMBER.lastIndex = pos;
-			pos += NUMBER.exec(raw)?.[0].length ?? 1;
-			emit(
-				state,
-				"identifier",
-				raw.slice(start, pos),
-				lineNum,
-				col,
-				indentLevel,
-			);
+		const word = match(WORD)?.[0];
+		if (word) {
+			add("identifier", word, word.length, { path: word.split(".") });
 			continue;
 		}
 
 		// Punctuation that is a token of its own. `{`, `}`, and `;` shape
-		// blocks, `,` separates the items of a list, and the parser has a
-		// message for a lone `-`.
-		if (
-			raw[pos] === "{" ||
-			raw[pos] === "}" ||
-			raw[pos] === ";" ||
-			raw[pos] === "," ||
-			raw[pos] === "-"
-		) {
-			const punctuation = raw[pos];
-			if (punctuation) {
-				emit(
-					state,
-					"identifier",
-					punctuation,
-					lineNum,
-					colOffset + pos + 1,
-					indentLevel,
-				);
-			}
-			pos++;
+		// blocks, `,` separates the items of a list, `=` joins a name to its
+		// value, and the parser has a message for a lone `-`.
+		if ("{};,=-".includes(ch)) {
+			add("identifier", ch, 1);
 			continue;
 		}
 
 		// A character the language has no use for. A run of them is one
 		// token, but a paren is always one of its own: a `(` that follows no
 		// name, a `)` with no list open.
-		const last = state.tokens[state.tokens.length - 1];
 		if (
 			last?.type === "unknown" &&
 			last.line === lineNum &&
-			last.endCol === col &&
-			!/[()]/.test(last.value + raw[pos])
+			last.endCol === colOffset + pos + 1 &&
+			!/[()]/.test(last.value + ch)
 		) {
-			last.value += raw[pos];
+			last.value += ch;
 			last.endCol++;
+			pos++;
 		} else {
-			emit(state, "unknown", raw[pos] ?? "", lineNum, col, indentLevel);
+			add("unknown", ch, 1);
 		}
-		pos++;
 	}
+}
+
+const SIGILS: Record<string, TokenType> = {
+	"#": "hash",
+	"~": "tilde",
+	"@": "hook",
+	$: "dollar",
+};
+
+function isPunctuation(t: Token | undefined, value: string): boolean {
+	return t?.type === "identifier" && t.value === value && t.path === undefined;
+}
+
+/** A string's text and the data in it. `{…}` that holds anything but a
+ * path is text like the rest. `col` is the column of the first character. */
+function stringParts(text: string, col: number): StringPart[] {
+	const parts: StringPart[] = [];
+	let from = 0;
+	for (const m of text.matchAll(INTERPOLATION)) {
+		if (m.index > from)
+			parts.push({ kind: "text", text: text.slice(from, m.index) });
+		const path = (m[2] ?? "").split(".");
+		const start = col + m.index;
+		parts.push({
+			kind: "data",
+			...(m[1] ? { id: path.shift() } : {}),
+			path,
+			col: start,
+			endCol: start + m[0].length,
+		});
+		from = m.index + m[0].length;
+	}
+	if (from < text.length) parts.push({ kind: "text", text: text.slice(from) });
+	return parts;
 }
 
 function emit(
@@ -379,12 +334,4 @@ function emit(
 	endCol: number = col + value.length,
 ): void {
 	state.tokens.push({ type, value, line, col, endCol, indentLevel });
-}
-
-function isIdentStart(ch: string): boolean {
-	return /[a-zA-Z_$]/.test(ch);
-}
-
-function isIdentChar(ch: string): boolean {
-	return /[a-zA-Z0-9_$.]/.test(ch);
 }

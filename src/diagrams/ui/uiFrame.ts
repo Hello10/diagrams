@@ -1,17 +1,21 @@
 import { FONT_MONO } from "../../style.ts";
 import { arrowMarker, svgEsc } from "../../svg.ts";
 import { getUiLibraryAdapter } from "./uiAdapters.ts";
-import { interpolations, isDataPath, parseCall } from "./UiParser.ts";
 import { targetId, targetLabel, UiScope } from "./uiScope.ts";
 import {
+	attributeText,
 	badgeInk,
+	renderAction,
+	renderValue,
 	UI_DEFAULT_THEME,
 	UI_STANDARD_ELEMENTS,
 	type UiAppAST,
 	type UiAST,
+	type UiCall,
 	type UiCase,
 	type UiComponent,
 	type UiCondition,
+	type UiData,
 	type UiElementAdapter,
 	type UiHandler,
 	type UiIoMode,
@@ -19,6 +23,7 @@ import {
 	type UiOverride,
 	type UiRenderType,
 	type UiTheme,
+	type UiValue,
 } from "./uiTypes.ts";
 
 /**
@@ -179,7 +184,7 @@ export interface LNode {
 	label: string;
 	/** True when `label` is a data path standing in for a value. */
 	placeholder: boolean;
-	props: Record<string, string>;
+	props: Record<string, UiValue>;
 	flags: Set<string>;
 	/** True when the element fires nothing in this view (see
 	 * `UiElementContract.inert`); a person cannot act on it. */
@@ -197,7 +202,8 @@ export interface LNode {
 	/** True on the screen's own content where it fills its layout's Outlet;
 	 * outlined faintly so the slot stays visible. */
 	outlet?: boolean;
-	data?: string;
+	/** The data the node shows, when it shows any. */
+	data?: UiValue;
 	children: LNode[];
 	direction: Direction;
 	gap: number;
@@ -222,10 +228,10 @@ export interface BuildContext {
 	/** Overrides by handle, from the component-level `when` cases that hold
 	 * in this view. */
 	overrides: Map<string, UiOverride[]>;
-	/** Parameter → the expression the parent bound it to, so placeholders
+	/** Parameter → the value the parent bound it to, so placeholders
 	 * inside an embedded component show the data that actually flows in,
 	 * and `when <subject>` can match a bound value. */
-	bindings: Map<string, string>;
+	bindings: Map<string, UiValue>;
 	/** Components being expanded, to stop recursion. */
 	trail: Set<string>;
 	/** Modals met while building; drawn as overlays. */
@@ -350,8 +356,8 @@ export class UiFrameEngine {
 			: undefined;
 		let content = own;
 		if (layout && layoutDoc) {
-			const bindings = new Map<string, string>();
-			for (const [k, v] of Object.entries(component.layoutArgs))
+			const bindings = new Map<string, UiValue>();
+			for (const [k, v] of Object.entries(component.layout?.args ?? {}))
 				bindings.set(k, v);
 			const wrap = this.context(
 				layout,
@@ -395,7 +401,7 @@ export class UiFrameEngine {
 		component: UiComponent,
 		doc: UiAST,
 		view: UiView,
-		bindings: Map<string, string>,
+		bindings: Map<string, UiValue>,
 		trail: Set<string>,
 		modals: LNode[],
 		chrome: boolean,
@@ -473,7 +479,7 @@ export class UiFrameEngine {
 	 * by the view; an `in` is ready at rest and an `out` is idle. A subject
 	 * matches a value when the subject is bound to it. A bare data path
 	 * cannot be known from a diagram and is false, so `else` branches show. */
-	holds(c: UiCondition, ctx: BuildContext, subject?: string): boolean {
+	holds(c: UiCondition, ctx: BuildContext, subject?: UiData): boolean {
 		switch (c.kind) {
 			case "else":
 				return true;
@@ -486,12 +492,12 @@ export class UiFrameEngine {
 					ctx.doc.io.find((io) => io.name === c.name)?.kind;
 				return kind === "in" && c.mode === "ready";
 			}
-			case "path":
+			case "data":
 				return false;
 			case "value": {
 				if (subject === undefined) return false;
 				const bound = this.substitute(subject, ctx.bindings);
-				return bound !== subject && bound === c.value;
+				return bound !== subject && sameValue(bound, c.value);
 			}
 		}
 	}
@@ -555,8 +561,7 @@ export class UiFrameEngine {
 		}
 
 		if (node.kind === "list") {
-			const head = (node.data ?? "").split(".")[0] ?? "";
-			if (!this.inHand(head, ctx)) return undefined;
+			if (!this.inHand(node.data?.path[0] ?? "", ctx)) return undefined;
 			const eff = this.effective(node, ctx);
 			const children = this.buildMany(node.children, ctx);
 			if (children.length === 0) return undefined;
@@ -566,7 +571,6 @@ export class UiFrameEngine {
 					: this.syntheticStack(children, "column", DEFAULT_GAP, node);
 			const stack = this.baseNode("stack", node, eff);
 			if (ctx.chrome) stack.chrome = true;
-			stack.direction = eff.attributes.direction === "row" ? "row" : "column";
 			stack.children = Array.from({ length: REPEAT_COUNT }, () => item);
 			stack.repeatCount = REPEAT_COUNT;
 			stack.repeatItem = item;
@@ -639,7 +643,7 @@ export class UiFrameEngine {
 					: targetLabel(target);
 			return box;
 		}
-		const bindings = new Map<string, string>();
+		const bindings = new Map<string, UiValue>();
 		for (const [param, value] of Object.entries(use.args))
 			bindings.set(param, this.substitute(value, ctx.bindings));
 		const inner = this.context(
@@ -674,7 +678,7 @@ export class UiFrameEngine {
 	 * a callout inside an embedded component reads in the parent's terms:
 	 * `go Detail(id=featured.id)`. */
 	private bindHandler(h: UiHandler, ctx: BuildContext): UiHandler {
-		const sub = (v: string) => this.substitute(v, ctx.bindings);
+		const sub = (v: UiValue) => this.substitute(v, ctx.bindings);
 		const a = h.action;
 		let action: UiHandler["action"];
 		switch (a.kind) {
@@ -696,13 +700,18 @@ export class UiFrameEngine {
 		return { ...h, action };
 	}
 
-	/** `show.title` with `show` bound to `featured` → `featured.title`. */
-	private substitute(value: string, bindings: Map<string, string>): string {
-		const dot = value.indexOf(".");
-		const head = dot === -1 ? value : value.slice(0, dot);
+	/** `show.title` with `show` bound to `featured` → `featured.title`. A
+	 * name bound to anything but data is that value; a path into one, which
+	 * leads nowhere, is shown as written, `"x".name`. */
+	private substitute(value: UiValue, bindings: Map<string, UiValue>): UiValue {
+		if (value.kind !== "data") return value;
+		const [head = "", ...rest] = value.path;
 		const bound = bindings.get(head);
 		if (bound === undefined) return value;
-		return dot === -1 ? bound : `${bound}${value.slice(dot)}`;
+		if (rest.length === 0) return bound;
+		if (bound.kind === "data" || bound.kind === "handle")
+			return { ...bound, path: [...bound.path, ...rest] };
+		return { kind: "data", path: [renderValue(bound), ...rest] };
 	}
 
 	private boxNode(node: UiNode, eff: Effective): LNode {
@@ -710,6 +719,7 @@ export class UiFrameEngine {
 	}
 
 	private baseNode(kind: LKind, node: UiNode, eff: Effective): LNode {
+		const row = attributeText(eff.attributes.direction) === "row";
 		return {
 			kind,
 			source: node,
@@ -722,10 +732,10 @@ export class UiFrameEngine {
 			handlers: eff.handlers,
 			data: eff.data,
 			children: [],
-			direction: eff.attributes.direction === "row" ? "row" : "column",
+			direction: row ? "row" : "column",
 			gap: DEFAULT_GAP,
 			padding: 0,
-			align: eff.attributes.direction === "row" ? "center" : "stretch",
+			align: row ? "center" : "stretch",
 			justify: "start",
 			title: node.name ?? node.kind,
 		};
@@ -768,7 +778,7 @@ export class UiFrameEngine {
 	/** The node's own declaration with the view's overrides applied, its
 	 * content interpolated, and whether the data it shows is in hand. */
 	private effective(node: UiNode, ctx: BuildContext): Effective {
-		const attributes: Record<string, string> = { ...node.attributes };
+		const attributes: Record<string, UiValue> = { ...node.attributes };
 		const flags = new Set(node.flags);
 		const handlers = node.handlers.map((h) => this.bindHandler(h, ctx));
 		let content = node.content;
@@ -787,63 +797,60 @@ export class UiFrameEngine {
 				else handlers[at] = bound;
 			}
 		}
-		// Every data path the node depends on: interpolations in its content,
-		// data attributes, a data-path value, and a component's arguments.
-		const heads: string[] = [];
-		const paths = content !== undefined ? interpolations(content) : [];
-		for (const key of ["src", "options"]) {
-			const v = attributes[key];
-			if (v !== undefined) paths.push(v);
-		}
+		// All the data the node depends on: what its content shows, its data
+		// attributes, and a component's arguments.
 		const value = attributes.value;
-		if (value !== undefined && isDataPath(value)) paths.push(value);
-		for (const v of Object.values(node.args)) paths.push(v);
-		for (const p of paths) if (!isQuoted(p)) heads.push(p.split(".")[0] ?? p);
-		const available = heads.every((h) => this.inHand(h, ctx));
+		const shown = (content ?? []).filter((part) => part.kind !== "text");
+		const uses: (UiValue | undefined)[] = [
+			...shown,
+			attributes.src,
+			attributes.options,
+			value,
+			...Object.values(node.args),
+		];
+		const available = uses.every(
+			(v) => v?.kind !== "data" || this.inHand(v.path[0] ?? "", ctx),
+		);
 
-		// Content: a literal, or `{path}` standing in for a value. A whole
-		// interpolation is a placeholder; a mixed string keeps its braces.
+		// Content: a literal, or `{path}` standing in for a value. Content
+		// that is one piece of data and nothing else is a placeholder; a
+		// mixed string keeps its braces.
 		let label = "";
 		let placeholder = false;
-		let data: string | undefined;
-		if (content !== undefined) {
+		let data: UiValue | undefined;
+		const show = (v: UiValue) => {
+			data = this.substitute(v, ctx.bindings);
 			// An argument given as quoted text (`Card(title="Hello")`) is
 			// that text: `{title}` shows Hello, not a placeholder.
-			const whole = /^\{([^}]+)\}$/.exec(content.trim());
-			const bound = (p: string) => this.substitute(p.trim(), ctx.bindings);
-			if (whole) {
-				const v = bound(whole[1] ?? "");
-				if (isQuoted(v)) label = v.slice(1, -1);
-				else {
-					data = v;
-					label = `{${data}}`;
-					placeholder = true;
-				}
-			} else {
-				label = content.replace(/\{([^}]+)\}/g, (_, p: string) => {
-					const v = bound(p);
-					return isQuoted(v) ? v.slice(1, -1) : `{${v}}`;
-				});
+			if (data.kind === "text") {
+				label = data.text;
+				data = undefined;
+				return;
 			}
+			label = `{${renderValue(data)}}`;
+			placeholder = true;
+		};
+		if (content !== undefined) {
+			const [only] = shown;
+			const whole =
+				shown.length === 1 &&
+				content.every((part) => part.kind !== "text" || !part.text.trim());
+			if (whole && only) show(only);
+			else
+				label = content
+					.map((part) => {
+						if (part.kind === "text") return part.text;
+						const v = this.substitute(part, ctx.bindings);
+						return v.kind === "text" ? v.text : `{${renderValue(v)}}`;
+					})
+					.join("");
 		} else if (value !== undefined) {
-			if (isDataPath(value)) {
-				data = this.substitute(value, ctx.bindings);
-				label = `{${data}}`;
-				placeholder = true;
-			} else {
-				label = value;
-			}
+			if (value.kind === "data" || value.kind === "handle") show(value);
+			else label = plain(value);
 		} else if (attributes.src !== undefined) {
 			data = this.substitute(attributes.src, ctx.bindings);
-			label = `{${data}}`;
+			label = `{${plain(data)}}`;
 			placeholder = true;
-		}
-		// A link's `to=` is a screen call; its label is its content.
-		const to = attributes.to;
-		if (to !== undefined) {
-			const call = parseCall(to);
-			if (call)
-				attributes.to = `${call.name}${call.args ? `(${call.args})` : ""}`;
 		}
 		return {
 			label,
@@ -990,7 +997,10 @@ export class UiFrameEngine {
 				return CONTROL_HEIGHT;
 			case "input":
 			case "select":
-				return CONTROL_HEIGHT + (n.props.label ? FIELD_LABEL_HEIGHT : 0);
+				return (
+					CONTROL_HEIGHT +
+					(attributeText(n.props.label) ? FIELD_LABEL_HEIGHT : 0)
+				);
 			case "checkbox":
 			case "radio":
 				return Math.max(CHOICE_SIZE + 4, Math.ceil(size * LINE_HEIGHT));
@@ -1184,7 +1194,7 @@ export class UiFrameEngine {
 		const attrs: string[] = [];
 		if (n.id) attrs.push(`data-id="${svgEsc(n.id)}"`);
 		if (n.name) attrs.push(`data-component="${svgEsc(n.name)}"`);
-		if (n.data) attrs.push(`data-ref="${svgEsc(n.data)}"`);
+		if (n.data) attrs.push(`data-ref="${svgEsc(plain(n.data))}"`);
 		if (n.flags.has("disabled")) attrs.push(`opacity="0.45"`);
 		// A callout marks the element that fires the transition, once: a
 		// repeated element gets the badge on its first copy only.
@@ -1354,17 +1364,18 @@ export class UiFrameEngine {
 		const fill = n.placeholder || n.flags.has("muted") ? MUTED : this.ink;
 		const style =
 			n.kind === "link" && !selected ? ' text-decoration="underline"' : "";
+		const align = attributeText(n.props.align);
 		const anchor =
-			n.props.align === "center"
+			align === "center"
 				? "middle"
-				: n.props.align === "end" || n.props.align === "right"
+				: align === "end" || align === "right"
 					? "end"
 					: "start";
 		const tx = anchor === "middle" ? x + w / 2 : anchor === "end" ? x + w : x;
 		return lines
 			.map(
 				(line, i) =>
-					`<text x="${tx}" y="${round(y + i * lineH + size * 1.05)}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}"${style}>${svgEsc(n.placeholder ? this.fit(line, w, size, weight) : line)}</text>`,
+					`<text x="${tx}" y="${round(y + i * lineH + size * 1.05)}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}"${style}>${svgEsc(n.placeholder ? this.fit(n, line, w, size, weight) : line)}</text>`,
 			)
 			.join("\n");
 	}
@@ -1374,15 +1385,15 @@ export class UiFrameEngine {
 	 * `{ticket.show.venue}` becomes `{…venue}`, and is cut only after that.
 	 * Literal text is what it says and is never shortened. */
 	private fit(
+		n: LNode,
 		line: string,
 		maxW: number,
 		size: number,
 		weight: number,
 	): string {
 		if (this.textWidth(line, size, weight) <= maxW) return line;
-		const m = /^\{(.+)\}$/.exec(line);
-		if (m) {
-			const segments = (m[1] ?? "").split(".");
+		if (n.data) {
+			const segments = segmentsOf(n.data);
 			while (segments.length > 1) {
 				segments.shift();
 				const short = `{…${segments.join(".")}}`;
@@ -1436,15 +1447,17 @@ export class UiFrameEngine {
 	private drawField(n: LNode, x: number, y: number, w: number): string {
 		const parts: string[] = [];
 		let fy = y;
-		if (n.props.label) {
+		const fieldLabel = attributeText(n.props.label);
+		if (fieldLabel) {
 			parts.push(
-				`<text x="${x}" y="${fy + 11}" font-size="${FONT.sm}" font-weight="500" fill="${INK_SOFT}">${svgEsc(n.props.label)}</text>`,
+				`<text x="${x}" y="${fy + 11}" font-size="${FONT.sm}" font-weight="500" fill="${INK_SOFT}">${svgEsc(fieldLabel)}</text>`,
 			);
 			fy += FIELD_LABEL_HEIGHT;
 		}
 		const value = n.label;
 		const placeholder =
-			n.props.placeholder ?? (n.kind === "select" ? "Select…" : "");
+			attributeText(n.props.placeholder) ??
+			(n.kind === "select" ? "Select…" : "");
 		const shown = value || placeholder;
 		const fill = n.flags.has("disabled") ? SURFACE : WHITE;
 		parts.push(
@@ -1725,59 +1738,50 @@ export class UiFrameEngine {
 
 	private fontSize(n: LNode): number {
 		if (n.kind === "heading") {
-			const level = Number.parseInt(n.props.level ?? "2", 10);
+			const level = numberOf(n.props.level) ?? 2;
 			return level <= 1
 				? (FONT.xl ?? 24)
 				: level === 2
 					? (FONT.lg ?? 18)
 					: (FONT.md ?? 14);
 		}
-		const named = n.props.size ? FONT[n.props.size] : undefined;
+		const size = n.props.size;
+		const named = size?.kind === "text" ? FONT[size.text] : undefined;
 		if (named !== undefined) return named;
-		const parsed = Number.parseInt(n.props.size ?? "", 10);
-		if (Number.isFinite(parsed) && parsed > 0) return parsed;
+		const px = numberOf(size);
+		if (px !== undefined && px > 0) return px;
 		return FONT.md ?? 14;
 	}
 
 	private fontWeight(n: LNode): number {
 		if (n.kind === "heading") return 700;
-		const weight = n.props.weight;
+		const weight = attributeText(n.props.weight);
 		if (weight === "bold" || n.flags.has("bold")) return 700;
 		if (weight === "medium") return 500;
 		if (weight === "semibold") return 600;
-		const parsed = Number.parseInt(weight ?? "", 10);
-		if (Number.isFinite(parsed) && parsed >= 100) return parsed;
+		const number = numberOf(n.props.weight);
+		if (number !== undefined && number >= 100) return number;
 		return 400;
 	}
 
 	private aspect(n: LNode, fallback: number): number {
-		const raw = n.props.aspect;
-		if (!raw) return fallback;
-		const m = /^(\d+(?:\.\d+)?)[:/x](\d+(?:\.\d+)?)$/.exec(raw);
-		if (m) {
-			const a = Number.parseFloat(m[1] ?? "0");
-			const b = Number.parseFloat(m[2] ?? "0");
-			if (a > 0 && b > 0) return a / b;
-		}
-		const single = Number.parseFloat(raw);
-		return Number.isFinite(single) && single > 0 ? single : fallback;
+		const aspect = n.props.aspect;
+		if (aspect?.kind === "ratio" && aspect.width > 0 && aspect.height > 0)
+			return aspect.width / aspect.height;
+		if (aspect?.kind === "number" && aspect.value > 0) return aspect.value;
+		return fallback;
 	}
 
 	tableColumns(n: LNode): string[] {
-		const raw = n.props.columns;
-		if (raw) {
-			const cols = raw
-				.split(",")
-				.map((c) => c.trim())
-				.filter(Boolean);
-			if (cols.length > 0) return cols;
-		}
+		const columns = n.props.columns;
+		if (columns?.kind === "list" && columns.items.length > 0)
+			return columns.items;
 		return ["Column", "Column", "Column"];
 	}
 
 	private tableRows(n: LNode): number {
-		const parsed = Number.parseInt(n.props.rows ?? "", 10);
-		return Number.isFinite(parsed) && parsed >= 0 ? parsed : 3;
+		const rows = numberOf(n.props.rows);
+		return rows !== undefined && rows >= 0 ? rows : 3;
 	}
 
 	private boxLabel(n: LNode): string {
@@ -1840,12 +1844,12 @@ export class UiFrameEngine {
 type Effective = {
 	label: string;
 	placeholder: boolean;
-	attributes: Record<string, string>;
+	attributes: Record<string, UiValue>;
 	flags: Set<string>;
 	handlers: UiHandler[];
 	/** False when the node shows data that is not in hand in this view. */
 	available: boolean;
-	data?: string;
+	data?: UiValue;
 	/** A mode set on a component instance by an override: `#nav @search`. */
 	mode?: string;
 };
@@ -1862,7 +1866,7 @@ export type Callout = {
 	action: string;
 	handler?: UiHandler;
 	/** A link's destination, when the callout is a `to=`. */
-	to?: string;
+	to?: UiCall;
 };
 
 /** Every callout in a built frame, in drawing order. Hidden elements are
@@ -1893,16 +1897,17 @@ export function frameCallouts(frame: Frame): Callout[] {
 				out.push({
 					origin,
 					event: h.param !== undefined ? `${h.event}(${h.param})` : h.event,
-					action: printAction(h),
+					action: renderAction(h.action),
 					handler: h,
 				});
 			}
-			if (n.kind === "link" && n.props.to) {
+			const to = n.props.to;
+			if (n.kind === "link" && to?.kind === "call") {
 				out.push({
 					origin: n,
 					event: "click",
-					action: `go ${n.props.to}`,
-					to: n.props.to,
+					action: `go ${renderValue(to)}`,
+					to,
 				});
 			}
 		}
@@ -1973,31 +1978,13 @@ export function originOf(
 	return hit;
 }
 
-function printAction(h: UiHandler): string {
-	const a = h.action;
-	switch (a.kind) {
-		case "mode":
-			return `@${a.mode}${a.value !== undefined ? `(${a.value})` : ""}`;
-		case "emit":
-			return `$${a.event}${a.value !== undefined ? `(${a.value})` : ""}`;
-		case "io":
-			return `~${a.name}`;
-		case "go": {
-			const args = Object.entries(a.args).map(([k, v]) =>
-				k === v ? k : `${k}=${v}`,
-			);
-			return `go ${a.screen}${args.length ? `(${args.join(", ")})` : ""}`;
-		}
-	}
-}
-
 /** What a frame's legend calls the element a callout sits on: its content
  * or placeholder, else its type. */
 export function elementName(n: LNode): string {
 	return (
 		n.label ||
-		n.props.placeholder ||
-		n.props.label ||
+		attributeText(n.props.placeholder) ||
+		attributeText(n.props.label) ||
 		n.component ||
 		n.name ||
 		n.title ||
@@ -2013,8 +2000,31 @@ type RowLine = { items: number[]; sizes: Size[]; h: number; totalW: number };
 type RowLines = { lines: RowLine[]; height: number };
 
 /** Advance width of a character in ems, for the system sans stack. */
-function isQuoted(v: string): boolean {
-	return v.length >= 2 && v.startsWith('"') && v.endsWith('"');
+/** A value as a frame shows it: text as it stands, anything else as
+ * source writes it. */
+function plain(value: UiValue): string {
+	return value.kind === "text" ? value.text : renderValue(value);
+}
+
+/** A number an attribute gives, whole. */
+function numberOf(value: UiValue | undefined): number | undefined {
+	return value?.kind === "number" ? Math.trunc(value.value) : undefined;
+}
+
+/** Does what a subject is bound to match a case's value? */
+function sameValue(a: UiValue, b: UiValue): boolean {
+	if (a.kind === "name" && b.kind === "name") return a.name === b.name;
+	if (a.kind === "number" && b.kind === "number") return a.text === b.text;
+	if (a.kind === "text" && b.kind === "text") return a.text === b.text;
+	return false;
+}
+
+/** The parts of the data a placeholder shows, for shortening it from the
+ * front: `ticket.show.venue` is three. */
+function segmentsOf(data: UiValue): string[] {
+	if (data.kind === "data") return [...data.path];
+	if (data.kind === "handle") return [`#${data.id}`, ...data.path];
+	return [plain(data)];
 }
 
 function charEm(ch: string): number {

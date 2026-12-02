@@ -1,15 +1,18 @@
-import { parseCall } from "./UiParser.ts";
 import {
 	renderAction,
 	renderArgs,
 	renderCondition,
+	renderContent,
 	renderHandler,
+	renderValue,
+	UI_ATTRIBUTE_KINDS,
 	type UiAST,
 	type UiCase,
 	type UiComponent,
 	type UiIo,
 	type UiNode,
 	type UiOverride,
+	type UiValue,
 } from "./uiTypes.ts";
 
 /** Canonical plaintext: `end` blocks throughout, declarations in the order
@@ -61,10 +64,7 @@ function renderComponent(c: UiComponent, indent: string): string[] {
 	const params = c.params.length ? `(${c.params.join(", ")})` : "";
 	let head: string;
 	if (c.route !== undefined) {
-		const layout =
-			c.layoutName !== undefined
-				? ` layout=${c.layoutName}${renderArgs(c.layoutArgs)}`
-				: "";
+		const layout = c.layout ? ` layout=${renderValue(c.layout)}` : "";
 		head = `${indent}screen ${c.name} route=${c.route}${layout}`;
 	} else if (c.isLayout) {
 		head = `${indent}layout ${c.name}${params}`;
@@ -108,10 +108,11 @@ export function renderNode(node: UiNode, indent: string): string[] {
 			];
 		case "list": {
 			const attrs = Object.entries(node.attributes).map(
-				([k, v]) => ` ${k}=${quote(v)}`,
+				([k, v]) => ` ${k}=${pairValue(k, v)}`,
 			);
+			const data = node.data ? renderValue(node.data) : "";
 			return [
-				`${indent}list ${node.data} as ${node.item}${attrs.join("")}`,
+				`${indent}list ${data} as ${node.item}${attrs.join("")}`,
 				...node.children.flatMap((c) => renderNode(c, `${indent}  `)),
 				`${indent}end`,
 			];
@@ -122,7 +123,8 @@ export function renderNode(node: UiNode, indent: string): string[] {
 			break;
 	}
 	const parts: string[] = [`${node.name ?? "Missing"}${renderArgs(node.args)}`];
-	if (node.content !== undefined) parts.push(`"${node.content}"`);
+	if (node.content !== undefined)
+		parts.push(`"${renderContent(node.content)}"`);
 	if (node.id !== undefined) parts.push(`#${node.id}`);
 	for (const [k, v] of Object.entries(node.attributes))
 		parts.push(`${k}=${pairValue(k, v)}`);
@@ -144,7 +146,7 @@ export function renderNode(node: UiNode, indent: string): string[] {
 
 function renderWhen(node: UiNode, indent: string): string[] {
 	const lines = [
-		`${indent}when${node.subject !== undefined ? ` ${node.subject}` : ""}`,
+		`${indent}when${node.subject !== undefined ? ` ${renderValue(node.subject)}` : ""}`,
 	];
 	for (const kase of node.cases ?? [])
 		lines.push(...renderCase(kase, `${indent}  `));
@@ -165,24 +167,31 @@ function renderCase(kase: UiCase, indent: string): string[] {
 
 function renderOverride(o: UiOverride): string {
 	const parts = [`#${o.handle}`];
-	if (o.content !== undefined) parts.push(`"${o.content}"`);
+	if (o.content !== undefined) parts.push(`"${renderContent(o.content)}"`);
 	for (const [k, v] of Object.entries(o.attributes))
 		parts.push(`${k}=${pairValue(k, v)}`);
 	parts.push(...o.flags);
 	if (o.mode)
 		parts.push(
-			`@${o.mode.mode}${o.mode.value !== undefined ? `(${o.mode.value})` : ""}`,
+			`@${o.mode.mode}${o.mode.value !== undefined ? `(${renderValue(o.mode.value)})` : ""}`,
 		);
 	for (const h of o.handlers) parts.push(renderHandler(h));
 	return parts.join(" ");
 }
 
-/** A value after `key=`. A link's `to=` that is a call is written as one,
- * its list after its name; quoted, it would be text. */
-function pairValue(key: string, value: string): string {
-	return key === "to" && parseCall(value)?.args ? value : quote(value);
+/** A value after `key=`, written so that it reads back as the value it
+ * is. Text is bare when it is one word and its key reads a bare word as
+ * text, and quoted otherwise. */
+function pairValue(key: string, value: UiValue): string {
+	if (value.kind !== "text") return renderValue(value);
+	const kind = UI_ATTRIBUTE_KINDS[key];
+	const dotted = value.text.includes(".");
+	const bare =
+		WORD.test(value.text) &&
+		(kind === undefined || (kind === "value" && !dotted));
+	return bare ? value.text : renderValue(value);
 }
 
-function quote(value: string): string {
-	return /[\s"]/u.test(value) || value === "" ? `"${value}"` : value;
-}
+/** What the tokenizer reads as one word or one number. */
+const WORD =
+	/^(?:[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)*|-?[0-9]+(?:\.[0-9]+)?)$/;

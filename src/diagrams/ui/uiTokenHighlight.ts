@@ -12,12 +12,11 @@ export function tokenHighlight(
 	classify: (tokens: Token[]) => HighlightRange[],
 ): HighlightRange[] {
 	const tokens = tokenize(source);
-	const lines = source.split("\n");
-	return [...lexicalRanges(tokens, lines), ...classify(tokens)];
+	return [...lexicalRanges(tokens), ...classify(tokens)];
 }
 
 /** What is known from the token type alone. */
-function lexicalRanges(tokens: Token[], lines: string[]): HighlightRange[] {
+function lexicalRanges(tokens: Token[]): HighlightRange[] {
 	const out: HighlightRange[] = [];
 	for (const t of tokens) {
 		switch (t.type) {
@@ -36,25 +35,10 @@ function lexicalRanges(tokens: Token[], lines: string[]): HighlightRange[] {
 			case "text":
 				out.push(mark(t, "label"));
 				break;
-			case "attribute": {
-				const eq = t.value.indexOf("=");
-				const valueCol = t.col + eq + 1;
-				const quoted = lines[t.line - 1]?.[valueCol - 1] === '"';
-				out.push({ ...span(t.line, t.col, valueCol - 1), kind: "property" });
-				out.push({
-					...span(t.line, valueCol, t.endCol),
-					kind: quoted ? "string" : "data",
-				});
-				break;
-			}
 			default:
 		}
 	}
 	return out;
-}
-
-function span(line: number, col: number, endCol: number) {
-	return { line, col, endCol };
 }
 
 // ─── For the classifier ──────────────────────────────────────────────────────

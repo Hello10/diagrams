@@ -22,16 +22,103 @@ describe("tokenize", () => {
 		expect(str?.value).toBe("Hello World");
 	});
 
-	test("produces attribute tokens for key=value pairs", () => {
-		const tokens = tokenize("Stack direction=row");
-		const attr = tokens.find((t) => t.type === "attribute");
-		expect(attr?.value).toBe("direction=row");
+	test("name=value is a name, an =, and a value", () => {
+		expect(lex("Stack direction=row")).toEqual([
+			"identifier:Stack",
+			"identifier:direction",
+			"identifier:=",
+			"identifier:row",
+		]);
+		expect(lex('Input placeholder="Your email" value = profile.name')).toEqual([
+			"identifier:Input",
+			"identifier:placeholder",
+			"identifier:=",
+			"string:Your email",
+			"identifier:value",
+			"identifier:=",
+			"identifier:profile.name",
+		]);
 	});
 
-	test('produces attribute tokens for key="quoted value" pairs', () => {
-		const tokens = tokenize('Input placeholder="Your email"');
-		const attr = tokens.find((t) => t.type === "attribute");
-		expect(attr?.value).toBe("placeholder=Your email");
+	test("a route is one token after its =, with its parameters", () => {
+		const tokens = tokenize("screen Show route=/shows/:id/:tab @a");
+		expect(lex("screen Show route=/shows/:id/:tab @a")).toEqual([
+			"identifier:screen",
+			"identifier:Show",
+			"identifier:route",
+			"identifier:=",
+			"route:/shows/:id/:tab",
+			"hook:a",
+		]);
+		expect(tokens.find((t) => t.type === "route")?.params).toEqual([
+			"id",
+			"tab",
+		]);
+		expect(tokenize("route=/").find((t) => t.type === "route")).toMatchObject({
+			value: "/",
+			params: [],
+		});
+		// A slash anywhere else is no route.
+		expect(lex("Text /x")).toEqual([
+			"identifier:Text",
+			"unknown:/",
+			"identifier:x",
+		]);
+	});
+
+	test("a word, a handle, and an operation carry their dotted segments", () => {
+		const paths = (source: string) =>
+			tokenize(source)
+				.filter((t) => t.path !== undefined)
+				.map((t) => `${t.type}:${t.path?.join("/")}`);
+		expect(paths("band.name #qty.value ~band.loading Tickets.Show")).toEqual([
+			"identifier:band/name",
+			"hash:qty/value",
+			"tilde:band/loading",
+			"identifier:Tickets/Show",
+		]);
+		expect(lex("a..b c.")).toEqual([
+			"identifier:a",
+			"unknown:..",
+			"identifier:b",
+			"identifier:c",
+			"unknown:.",
+		]);
+	});
+
+	test("a number is a word with its value, and so is a ratio", () => {
+		const numbers = (source: string) =>
+			tokenize(source)
+				.filter((t) => t.numbers !== undefined)
+				.map((t) => `${t.value}:${t.numbers?.join(",")}`);
+		expect(numbers("2 1.5 -1 007 16/9 4:3 1x1")).toEqual([
+			"2:2",
+			"1.5:1.5",
+			"-1:-1",
+			"007:7",
+			"16/9:16,9",
+			"4:3:4,3",
+			"1x1:1,1",
+		]);
+		expect(tokenize("2").every((t) => t.path === undefined)).toBe(true);
+	});
+
+	test("a string carries its text and the data in it", () => {
+		const [s] = tokenize('Text "Hi {user.name}, {#q.value} {} {a b}"');
+		const string = tokenize('Text "Hi {user.name}, {#q.value} {} {a b}"').find(
+			(t) => t.type === "string",
+		);
+		expect(s?.parts).toBeUndefined();
+		expect(string?.parts).toEqual([
+			{ kind: "text", text: "Hi " },
+			{ kind: "data", path: ["user", "name"], col: 10, endCol: 21 },
+			{ kind: "text", text: ", " },
+			{ kind: "data", id: "q", path: ["value"], col: 23, endCol: 33 },
+			{ kind: "text", text: " {} {a b}" },
+		]);
+		expect(
+			tokenize('"{ band.name }"').find((t) => t.type === "string")?.parts,
+		).toEqual([{ kind: "data", path: ["band", "name"], col: 2, endCol: 15 }]);
 	});
 
 	test("produces an arrow token for =>", () => {
@@ -43,9 +130,9 @@ describe("tokenize", () => {
 	test("reads another notation's arrow as one arrow token, for the parser to name", () => {
 		for (const arrow of ["-->", "->", "==>", "--", "---", "--->"]) {
 			expect(lex(`$click ${arrow} @mine`)).toEqual([
-				"identifier:$click",
+				"dollar:click",
 				`arrow:${arrow}`,
-				"hook:@mine",
+				"hook:mine",
 			]);
 		}
 	});
@@ -61,7 +148,7 @@ describe("tokenize", () => {
 	test("produces hook tokens for @-prefixed identifiers", () => {
 		const tokens = tokenize('Link "Shows" $click => @shows');
 		const hook = tokens.find((t) => t.type === "hook");
-		expect(hook?.value).toBe("@shows");
+		expect(hook?.value).toBe("shows");
 	});
 
 	test("treats @scope/module paths as identifiers for use declarations", () => {
@@ -99,8 +186,8 @@ describe("tokenize", () => {
 			"identifier:,",
 			"identifier:size",
 			"identifier:)",
-			"hook:@closed",
-			"hook:@open",
+			"hook:closed",
+			"hook:open",
 			"identifier:(",
 			"identifier:picked",
 			"identifier:)",
@@ -111,7 +198,7 @@ describe("tokenize", () => {
 			"identifier:(",
 			"identifier:id",
 			"identifier:)",
-			"identifier:$open",
+			"dollar:open",
 			"identifier:(",
 			"identifier:picked",
 			"identifier:)",
@@ -148,11 +235,13 @@ describe("tokenize", () => {
 		]);
 	});
 
-	test("the list of a call follows the attribute that names it", () => {
+	test("the list of a call follows the name the attribute gives", () => {
 		expect(lex('Link "Band" to=Band(id=show.band.id) selected')).toEqual([
 			"identifier:Link",
 			"string:Band",
-			"attribute:to=Band",
+			"identifier:to",
+			"identifier:=",
+			"identifier:Band",
 			"identifier:(",
 			"identifier:id",
 			"identifier:=",
@@ -163,7 +252,9 @@ describe("tokenize", () => {
 		expect(lex("screen Home layout=Shell(current=Home, x=1) @a")).toEqual([
 			"identifier:screen",
 			"identifier:Home",
-			"attribute:layout=Shell",
+			"identifier:layout",
+			"identifier:=",
+			"identifier:Shell",
 			"identifier:(",
 			"identifier:current",
 			"identifier:=",
@@ -173,7 +264,7 @@ describe("tokenize", () => {
 			"identifier:=",
 			"identifier:1",
 			"identifier:)",
-			"hook:@a",
+			"hook:a",
 		]);
 	});
 
@@ -201,7 +292,10 @@ describe("tokenize", () => {
 			"identifier:(",
 			"identifier:band",
 			"identifier:Text",
-			"attribute:a=b)",
+			"identifier:a",
+			"identifier:=",
+			"identifier:b",
+			"unknown:)",
 		]);
 		expect(lex("Card(band)) )")).toEqual([
 			"identifier:Card",
@@ -232,7 +326,7 @@ describe("tokenize", () => {
 			"identifier:}",
 		]);
 		expect(lex("@mine => { #mine selected }")).toEqual([
-			"hook:@mine",
+			"hook:mine",
 			"arrow:=>",
 			"identifier:{",
 			"hash:mine",
@@ -260,9 +354,9 @@ describe("tokenize", () => {
 			"unknown:%%",
 			"identifier:note",
 		]);
-		expect(lex("a = b : c")).toEqual([
+		expect(lex("a < b : c")).toEqual([
 			"identifier:a",
-			"unknown:=",
+			"unknown:<",
 			"identifier:b",
 			"unknown::",
 			"identifier:c",
@@ -336,7 +430,11 @@ describe("tokenize", () => {
 			"arrow:=>",
 			"identifier:x",
 		]);
-		expect(lex("title=Foo")).toEqual(["attribute:title=Foo"]);
+		expect(lex("title=Foo")).toEqual([
+			"identifier:title",
+			"identifier:=",
+			"identifier:Foo",
+		]);
 		expect(lex("Card(title) title")).toEqual([
 			"identifier:Card",
 			"identifier:(",
@@ -407,12 +505,16 @@ describe("tokenize", () => {
 		expect(str?.value).toBe("unclosed");
 	});
 
-	test("handles $event identifiers", () => {
-		const tokens = tokenize('Button "Go" $click => ~save');
-		const event = tokens.find(
-			(t) => t.type === "identifier" && t.value === "$click",
-		);
-		expect(event).toBeDefined();
+	test("a sigil is not part of its token's value", () => {
+		expect(lex('Button "Go" #go $click => ~save')).toEqual([
+			"identifier:Button",
+			"string:Go",
+			"hash:go",
+			"dollar:click",
+			"arrow:=>",
+			"tilde:save",
+		]);
+		expect(lex("#nav @search")).toEqual(["hash:nav", "hook:search"]);
 	});
 
 	test("multiple tokens on one line have correct order", () => {
@@ -423,7 +525,7 @@ describe("tokenize", () => {
 			"identifier",
 			"string",
 			"identifier",
-			"identifier",
+			"dollar",
 			"arrow",
 			"hook",
 		]);
@@ -435,7 +537,9 @@ describe("tokenize", () => {
 			"identifier:(",
 			"identifier:band",
 			"identifier:Input",
-			"attribute:placeholder=val",
+			"identifier:placeholder",
+			"identifier:=",
+			"string:val",
 		]);
 	});
 
@@ -453,7 +557,7 @@ describe("tokenize", () => {
 		expect(tokens.map((t) => `${t.type}:${t.value}`)).toEqual([
 			"identifier:Button",
 			"string:Go",
-			"identifier:$click",
+			"dollar:click",
 			"arrow:=>",
 			"tilde:signIn",
 			"newline:",
@@ -462,7 +566,7 @@ describe("tokenize", () => {
 		expect(cond.map((t) => `${t.type}:${t.value}`)).toEqual([
 			"tilde:band.loading",
 			"arrow:=>",
-			"hook:@playing",
+			"hook:playing",
 			"identifier:(",
 			"identifier:picked",
 			"identifier:)",
@@ -470,13 +574,15 @@ describe("tokenize", () => {
 		]);
 	});
 
-	test("unquoted attribute values stop at ; and }", () => {
+	test("a value ends at ; and }", () => {
 		expect(lex("@a => { #query value=query.value; #results hidden }")).toEqual([
-			"hook:@a",
+			"hook:a",
 			"arrow:=>",
 			"identifier:{",
 			"hash:query",
-			"attribute:value=query.value",
+			"identifier:value",
+			"identifier:=",
+			"identifier:query.value",
 			"identifier:;",
 			"hash:results",
 			"identifier:hidden",
@@ -498,10 +604,10 @@ describe("token end positions", () => {
 		expect(ends("%%{theme ink=#fff}%%", "directive")).toEqual([
 			"%%{theme ink=#fff}%%",
 		]);
-		expect(ends('a placeholder="x y" b=c', "attribute")).toEqual([
-			'placeholder="x y"',
-			"b=c",
-		]);
+		expect(ends('a placeholder="x y" b=c', "string")).toEqual(['"x y"']);
+		expect(ends("screen S route=/s/:id", "route")).toEqual(["/s/:id"]);
+		expect(ends("$open(x) => @mine", "dollar")).toEqual(["$open"]);
+		expect(ends("$open(x) => @mine", "hook")).toEqual(["@mine"]);
 		expect(ends("Input #query", "hash")).toEqual(["#query"]);
 		expect(ends("in ~band.error", "tilde")).toEqual(["~band.error"]);
 		expect(ends("$click --> @mine", "arrow")).toEqual(["-->"]);

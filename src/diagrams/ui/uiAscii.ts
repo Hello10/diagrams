@@ -5,7 +5,7 @@ import {
 	type UiFrameEngine,
 	viewLabel,
 } from "./uiFrame.ts";
-import type { UiAST } from "./uiTypes.ts";
+import { attributeText, type UiAST } from "./uiTypes.ts";
 
 /** Text rendering of the same expanded trees the storyboard draws. */
 export function renderUiAsciiText(ast: UiAST, engine: UiFrameEngine): string {
@@ -87,7 +87,7 @@ function asciiNode(
 		case "input":
 		case "select":
 			head =
-				`${indent}[${n.kind}] ${label || n.props.placeholder || n.props.label || ""}`.trimEnd();
+				`${indent}[${n.kind}] ${label || attributeText(n.props.placeholder) || attributeText(n.props.label) || ""}`.trimEnd();
 			break;
 		case "table":
 			head = `${indent}[table] ${engine.tableColumns(n).join(" | ")}`;

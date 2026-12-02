@@ -166,9 +166,62 @@ export const UI_STANDARD_ELEMENTS: Record<string, UiElementContract> = {
 	},
 };
 
-/** Element attributes whose value is a data path or a call rather than
- * literal text. Everything else on an element is what it says. */
-export const UI_DATA_ATTRIBUTES = new Set(["src", "options", "to"]);
+// ─── Values ──────────────────────────────────────────────────────────────────
+
+/** Data by its path: `band.name` is `["band", "name"]`. A bare name is a
+ * path of one. */
+export type UiData = { kind: "data"; path: string[] };
+
+/** What is read of an instance: `#qty.value` is the handle `qty` and the
+ * path `["value"]`. */
+export type UiHandleRef = { kind: "handle"; id: string; path: string[] };
+
+/** A screen or a layout by name, with the arguments it is given:
+ * `Band(id=show.band.id)`. A name alone is a call with none. */
+export type UiCall = { kind: "call"; name: string; args: UiArgs };
+
+/** What an argument, an attribute, or a `when` case holds, as what it is.
+ * Quoted text is `text` and nothing else; a number keeps how it was
+ * written beside its value. */
+export type UiValue =
+	| { kind: "text"; text: string }
+	| { kind: "number"; value: number; text: string }
+	/** `16/9`, `4:3`, `1x1`. */
+	| { kind: "ratio"; width: number; height: number }
+	/** A declared name used as a value: `current=Search`. */
+	| { kind: "name"; name: string }
+	/** The names a `columns=` gives, in order. */
+	| { kind: "list"; items: string[] }
+	| UiData
+	| UiHandleRef
+	| UiCall;
+
+/** Arguments by name: `(id=picked.id, tab=2)`. `name` alone is short for
+ * `name=name`. */
+export type UiArgs = Record<string, UiValue>;
+
+/** The quoted text an element shows: runs of text as they stand, and the
+ * data shown between them, `"Hi, {session.user.name}"`. */
+export type UiContent = (
+	| { kind: "text"; text: string }
+	| UiData
+	| UiHandleRef
+)[];
+
+/** How the value after `key=` is read, for the keys that are not plain
+ * text. `data` is a path, bare or dotted. `value` is a path when it is
+ * dotted and text otherwise. `call` is a screen by name with its
+ * arguments. `list` is names between commas. */
+export const UI_ATTRIBUTE_KINDS: Record<
+	string,
+	"data" | "value" | "call" | "list"
+> = {
+	src: "data",
+	options: "data",
+	value: "value",
+	to: "call",
+	columns: "list",
+};
 
 // ─── References ──────────────────────────────────────────────────────────────
 
@@ -191,7 +244,7 @@ export type UiIoMode = (typeof UI_IO_MODES)[number];
 export type UiIo = {
 	kind: "in" | "out";
 	name: string;
-	args: Record<string, string>;
+	args: UiArgs;
 	/** `ready => go Search`: what happens on entering an io mode. */
 	outcomes: UiOutcome[];
 };
@@ -202,10 +255,10 @@ export type UiOutcome = { mode: UiIoMode; action: UiAction };
 
 /** What follows `=>` after an event or an io mode. */
 export type UiAction =
-	| { kind: "mode"; mode: string; value?: string }
-	| { kind: "emit"; event: string; value?: string }
+	| { kind: "mode"; mode: string; value?: UiValue }
+	| { kind: "emit"; event: string; value?: UiValue }
 	| { kind: "io"; name: string }
-	| { kind: "go"; screen: string; args: Record<string, string> };
+	| { kind: "go"; screen: string; args: UiArgs };
 
 /** `$click => ~signIn`, `$open(picked) => go Band(id=picked.id)`: on an
  * element or instance line, or in an override. */
@@ -217,9 +270,9 @@ export type UiHandler = { event: string; param?: string; action: UiAction };
 export type UiCondition =
 	| { kind: "else" }
 	/** In `when <subject>`: a value the subject is matched against. */
-	| { kind: "value"; value: string }
+	| { kind: "value"; value: UiValue }
 	/** A data path, true when it holds a value. */
-	| { kind: "path"; path: string }
+	| UiData
 	/** `~signIn.error`: an operation in one of its modes. */
 	| { kind: "io"; name: string; mode: UiIoMode }
 	/** `@shows`: the component is in that mode. */
@@ -244,26 +297,25 @@ export type UiNode = {
 	/** As written: `Button`, `App.Nav`. Instances only. */
 	name?: string;
 	ref?: UiRef;
-	content?: string;
+	content?: UiContent;
 	/** `#id` */
 	id?: string;
 	/** Bare words after the head, in order; become flags once the name
 	 * resolves. */
 	words: string[];
 	/** `key=value` pairs; become attributes once the name resolves. */
-	pairs: Record<string, string>;
-	/** Component use: `Nav(current=Search)`, with `name` short for
-	 * `name=name`. */
-	args: Record<string, string>;
-	attributes: Record<string, string>;
+	pairs: Record<string, UiValue>;
+	/** Component use: `Nav(current=Search)`. */
+	args: UiArgs;
+	attributes: Record<string, UiValue>;
 	flags: string[];
 	/** `$click => ~signIn`, one per event the line handles. */
 	handlers: UiHandler[];
 	/** `list <data> as <item>` */
-	data?: string;
+	data?: UiData;
 	item?: string;
 	/** `when [subject]` */
-	subject?: string;
+	subject?: UiData;
 	cases?: UiCase[];
 	children: UiNode[];
 };
@@ -272,10 +324,10 @@ export type UiNode = {
  * change to an instance the tree declares, in a component-level `when`. */
 export type UiOverride = {
 	handle: string;
-	content?: string;
-	attributes: Record<string, string>;
+	content?: UiContent;
+	attributes: Record<string, UiValue>;
 	flags: string[];
-	mode?: { mode: string; value?: string };
+	mode?: { mode: string; value?: UiValue };
 	handlers: UiHandler[];
 };
 
@@ -291,10 +343,9 @@ export type UiComponent = {
 	routeParams: string[];
 	/** True for a `layout`: a component with one `Outlet` that wraps screens. */
 	isLayout?: boolean;
-	/** On a screen: the `layout=` it names, as written, and the arguments it
-	 * passes. */
-	layoutName?: string;
-	layoutArgs: Record<string, string>;
+	/** On a screen: the `layout=` it names, as written, with the arguments
+	 * it passes. */
+	layout?: UiCall;
 	/** On a screen: the declared name of the layout that wraps it, once
 	 * `layout=` resolves. With `usesLayoutModule`, the layout is imported
 	 * from that document. Computed after parsing. */
@@ -421,12 +472,51 @@ export type UiLibraryAdapter = {
 
 // ─── Printing ────────────────────────────────────────────────────────────────
 
+/** A value as source writes it: text in its quotes, a path with its dots,
+ * a handle with its sigil. */
+export function renderValue(value: UiValue): string {
+	switch (value.kind) {
+		case "text":
+			return `"${value.text}"`;
+		case "number":
+			return value.text;
+		case "ratio":
+			return `${value.width}/${value.height}`;
+		case "name":
+			return value.name;
+		case "list":
+			return `"${value.items.join(", ")}"`;
+		case "data":
+			return value.path.join(".");
+		case "handle":
+			return [`#${value.id}`, ...value.path].join(".");
+		case "call":
+			return `${value.name}${renderArgs(value.args)}`;
+	}
+}
+
+/** What an attribute says in words, when it holds text or a number. */
+export function attributeText(value: UiValue | undefined): string | undefined {
+	return value?.kind === "text" || value?.kind === "number"
+		? value.text
+		: undefined;
+}
+
+/** Content as source writes it between its quotes: `Hi, {user.name}`. */
+export function renderContent(content: UiContent): string {
+	return content
+		.map((part) =>
+			part.kind === "text" ? part.text : `{${renderValue(part)}}`,
+		)
+		.join("");
+}
+
 export function renderAction(action: UiAction): string {
 	switch (action.kind) {
 		case "mode":
-			return `@${action.mode}${action.value !== undefined ? `(${action.value})` : ""}`;
+			return `@${action.mode}${action.value !== undefined ? `(${renderValue(action.value)})` : ""}`;
 		case "emit":
-			return `$${action.event}${action.value !== undefined ? `(${action.value})` : ""}`;
+			return `$${action.event}${action.value !== undefined ? `(${renderValue(action.value)})` : ""}`;
 		case "io":
 			return `~${action.name}`;
 		case "go": {
@@ -438,9 +528,11 @@ export function renderAction(action: UiAction): string {
 
 /** `(id=picked.id)`, with `name=name` printed as `name`; empty when there
  * are no arguments. */
-export function renderArgs(args: Record<string, string>): string {
+export function renderArgs(args: UiArgs): string {
 	const parts = Object.entries(args).map(([k, v]) =>
-		k === v ? k : `${k}=${v}`,
+		v.kind === "data" && v.path.length === 1 && v.path[0] === k
+			? k
+			: `${k}=${renderValue(v)}`,
 	);
 	return parts.length ? `(${parts.join(", ")})` : "";
 }
@@ -450,9 +542,9 @@ export function renderCondition(c: UiCondition): string {
 		case "else":
 			return "else";
 		case "value":
-			return c.value;
-		case "path":
-			return c.path;
+			return renderValue(c.value);
+		case "data":
+			return renderValue(c);
 		case "io":
 			return `~${c.name}.${c.mode}`;
 		case "mode":

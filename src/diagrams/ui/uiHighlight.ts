@@ -4,7 +4,7 @@ import { isWord, mark, statements } from "./uiTokenHighlight.ts";
 import type { Token } from "./uiTokens.ts";
 import { UI_IO_MODES } from "./uiTypes.ts";
 
-const PUNCTUATION = new Set(["{", "}", ";", ","]);
+const PUNCTUATION = new Set(["{", "}", ";", ",", "="]);
 const IO_MODES = new Set<string>(UI_IO_MODES);
 
 export function uiHighlight(tokens: Token[]): HighlightRange[] {
@@ -40,11 +40,18 @@ function classify(
 	i: number,
 	first: Token,
 ): HighlightRange[] {
+	const prev = statement[i - 1];
+	const next = statement[i + 1];
+	// `name=value`: the name is a property, and what it is given is data,
+	// or a string when it is quoted.
+	if (isEquals(prev)) return t.type === "string" ? [] : [mark(t, "data")];
 	switch (t.type) {
 		case "hash":
 			return [mark(t, "handle")];
 		case "hook":
 			return [mark(t, "mode")];
+		case "dollar":
+			return [mark(t, "event")];
 		case "tilde":
 			return [mark(t, "operation")];
 		case "string":
@@ -55,11 +62,9 @@ function classify(
 			return [];
 	}
 	const word = t.value;
-	if (PUNCTUATION.has(word)) return [];
-	if (word.startsWith("$")) return [mark(t, "event")];
+	if (t.path === undefined && PUNCTUATION.has(word)) return [];
+	if (isEquals(next)) return [mark(t, "property")];
 	if (isWord(first, "api") && i > 0) return [mark(t, "operation")];
-	const prev = statement[i - 1];
-	const next = statement[i + 1];
 	// An outcome's mode: `ready => go Login`. Elsewhere those words are reserved.
 	if (next?.type === "arrow" && IO_MODES.has(word)) return [mark(t, "mode")];
 	if (KEYWORDS.has(word) || word === "go") return [mark(t, "keyword")];
@@ -84,18 +89,21 @@ function closeOf(statement: Token[], open: number): number {
 	return statement.length - 1;
 }
 
+function isEquals(t: Token | undefined): boolean {
+	return t?.type === "identifier" && t.path === undefined && t.value === "=";
+}
+
 /** A string, with each `{path}` in it marked as the data it is. */
 function interpolations(t: Token): HighlightRange[] {
 	const out: HighlightRange[] = [mark(t, "string")];
-	for (const m of t.value.matchAll(/\{[^}]*\}/g)) {
-		// The value starts one column in, past the opening quote.
-		const col = t.col + 1 + m.index;
-		out.push({
-			line: t.line,
-			col,
-			endCol: col + m[0].length,
-			kind: "data",
-		});
+	for (const part of t.parts ?? []) {
+		if (part.kind === "data")
+			out.push({
+				line: t.line,
+				col: part.col,
+				endCol: part.endCol,
+				kind: "data",
+			});
 	}
 	return out;
 }
