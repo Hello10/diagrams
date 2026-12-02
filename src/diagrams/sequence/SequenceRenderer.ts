@@ -33,6 +33,7 @@ import {
 	renderLines,
 	type TextLine,
 	wrapLabel,
+	accessibilitySource,
 } from "../../text.ts";
 import type {
 	ActivationStatement,
@@ -360,16 +361,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 		lines.push("sequenceDiagram");
 		if (ast.wrap) lines.push("  %%{wrap}%%");
 		if (ast.title) lines.push(`  title ${encodeLabel(plainLabel(ast.title))}`);
-		if (ast.accTitle) lines.push(`  accTitle: ${plainLabel(ast.accTitle)}`);
-		if (ast.accDescr) {
-			if (ast.accDescr.includes("\n")) {
-				lines.push("  accDescr {");
-				for (const line of ast.accDescr.split("\n")) lines.push(`    ${line}`);
-				lines.push("  }");
-			} else {
-				lines.push(`  accDescr: ${ast.accDescr}`);
-			}
-		}
+		lines.push(...accessibilitySource(ast));
 
 		// A box can be written around its participants where they are
 		// declared when they stand together, in the order of the boxes.

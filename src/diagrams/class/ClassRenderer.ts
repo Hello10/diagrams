@@ -26,7 +26,6 @@ import {
 	COLOR_LABEL,
 	COLOR_NODE_FILL,
 	COLOR_NODE_STROKE,
-	COLOR_TEXT,
 	FONT_SIZE_LABEL,
 	PADDING_OUTER,
 } from "../../style.ts";
@@ -37,6 +36,8 @@ import {
 	shapeLook,
 	stylesOf,
 	wrapClick,
+	joinStyles,
+	readableOn,
 } from "../../styling.ts";
 import {
 	edgeLabel,
@@ -48,7 +49,12 @@ import {
 	renderTitle,
 	svgEsc,
 } from "../../svg.ts";
-import { encodeText, titleFrontMatter } from "../../text.ts";
+import {
+	encodeText,
+	titleFrontMatter,
+	wrapLabel,
+	accessibilitySource,
+} from "../../text.ts";
 import {
 	arrowSource,
 	genericText,
@@ -371,7 +377,11 @@ export class ClassRenderer extends ScopedRenderer<
 		}
 
 		for (const note of this.ast.notes) {
-			const lines = wrapNoteText(note.text, NOTE_WIDTH - NOTE_PADDING * 2);
+			const lines = wrapLabel(
+				note.text,
+				NOTE_WIDTH - NOTE_PADDING * 2,
+				FONT_SIZE_LABEL,
+			).split("\n");
 			// A note for a class carries the class's name as a caption, so
 			// the tie reads wherever the note finds room.
 			const h =
@@ -577,16 +587,7 @@ export class ClassRenderer extends ScopedRenderer<
 		if (ast.title) head.push(...titleFrontMatter(ast.title));
 		head.push("classDiagram");
 		if (ast.direction !== "TB") head.push(`  direction ${ast.direction}`);
-		if (ast.accTitle) head.push(`  accTitle: ${ast.accTitle}`);
-		if (ast.accDescr?.includes("\n")) {
-			head.push(
-				"  accDescr {",
-				...ast.accDescr.split("\n").map((line) => `    ${line}`),
-				"  }",
-			);
-		} else if (ast.accDescr) {
-			head.push(`  accDescr: ${ast.accDescr}`);
-		}
+		head.push(...accessibilitySource(ast));
 
 		const lines: string[] = [];
 		const classIndex = new Map(ast.classes.map((c, i) => [c.id, i]));
@@ -799,10 +800,8 @@ export class ClassRenderer extends ScopedRenderer<
 			}
 		}
 
-		const styleList = (styles: string[]) =>
-			styles.map((style) => style.replace(/,/g, "\\,")).join(",");
 		for (const [name, styles] of Object.entries(ast.classDefs)) {
-			lines.push(`  classDef ${name} ${styleList(styles)}`);
+			lines.push(`  classDef ${name} ${joinStyles(styles)}`);
 		}
 		for (const cls of ast.classes) {
 			const name = nameSource(cls.id);
@@ -810,7 +809,7 @@ export class ClassRenderer extends ScopedRenderer<
 				lines.push(`  cssClass "${cls.id}" ${styleClass}`);
 			}
 			if (cls.styles?.length) {
-				lines.push(`  style ${name} ${styleList(cls.styles)}`);
+				lines.push(`  style ${name} ${joinStyles(cls.styles)}`);
 			}
 			const click = cls.click;
 			if (!click) continue;
@@ -1902,24 +1901,13 @@ interface ClassPaint {
 function paintOf(ast: ClassDiagramAST, cls: ClassNode): ClassPaint {
 	const styles = stylesOf(ast.classDefs, cls);
 	const map = declarations(styles);
+	const stroke = map.get("stroke");
 	return {
 		look: shapeLook(styles),
 		filled: (map.get("fill") ?? map.get("background") ?? "none") !== "none",
-		titleFill: isLight(map.get("stroke")) ? COLOR_TEXT : "white",
+		// The header strip takes the stroke colour; the name must show on it.
+		titleFill: stroke ? readableOn(stroke) : "white",
 	};
-}
-
-/** True for a hex colour light enough that white text on it is hard to
- * read. Any other way of writing a colour is taken as dark. */
-function isLight(color: string | undefined): boolean {
-	const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color?.trim() ?? "")?.[1];
-	if (!hex) return false;
-	const pairs =
-		hex.length === 3
-			? hex.split("").map((digit) => digit + digit)
-			: (hex.match(/../g) ?? []);
-	const [r = 0, g = 0, b = 0] = pairs.map((pair) => Number.parseInt(pair, 16));
-	return (r * 299 + g * 587 + b * 114) / 1000 > 170;
 }
 
 /** A class's name as drawn: its label if it has one, a line to each line
@@ -1983,26 +1971,6 @@ function classHeight(cls: ClassNode, filled: boolean): number {
 	return (
 		headerH + compartment(cls.members.length - methods) + compartment(methods)
 	);
-}
-
-/** A note's text as lines no wider than the note: its own line breaks
- * kept, and long lines wrapped at spaces. */
-function wrapNoteText(text: string, maxWidth: number): string[] {
-	const lines: string[] = [];
-	for (const paragraph of text.split("\n")) {
-		let current = "";
-		for (const word of paragraph.split(/\s+/).filter(Boolean)) {
-			const next = current ? `${current} ${word}` : word;
-			if (estimateTextWidth(next, FONT_SIZE_LABEL) <= maxWidth) {
-				current = next;
-			} else {
-				if (current) lines.push(current);
-				current = word;
-			}
-		}
-		lines.push(current);
-	}
-	return lines;
 }
 
 /** Where a label could sit beside a path that runs any way on the screen,

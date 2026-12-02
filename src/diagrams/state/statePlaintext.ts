@@ -1,4 +1,9 @@
-import { encodeText, titleFrontMatter } from "../../text.ts";
+import { joinStyles } from "../../styling.ts";
+import {
+	encodeText,
+	titleFrontMatter,
+	accessibilitySource,
+} from "../../text.ts";
 import {
 	type Home,
 	indexStates,
@@ -27,18 +32,9 @@ export function statePlaintext(ast: StateDiagramAST): string {
 	if (ast.title) lines.push(...titleFrontMatter(ast.title));
 	lines.push("stateDiagram-v2");
 	if (ast.direction !== "TB") lines.push(`  direction ${ast.direction}`);
-	if (ast.accTitle) lines.push(`  accTitle: ${ast.accTitle}`);
-	if (ast.accDescr) {
-		if (ast.accDescr.includes("\n")) {
-			lines.push("  accDescr {");
-			for (const line of ast.accDescr.split("\n")) lines.push(`    ${line}`);
-			lines.push("  }");
-		} else {
-			lines.push(`  accDescr: ${ast.accDescr}`);
-		}
-	}
+	lines.push(...accessibilitySource(ast));
 	for (const [name, styles] of Object.entries(ast.classDefs)) {
-		lines.push(`  classDef ${name} ${styleList(styles)}`);
+		lines.push(`  classDef ${name} ${joinStyles(styles)}`);
 	}
 
 	lines.push(...new Writer(ast, index).scope(ast.states, {}, "  "));
@@ -54,7 +50,7 @@ export function statePlaintext(ast: StateDiagramAST): string {
 	}
 	for (const state of index.byId.values()) {
 		if (state.styles?.length) {
-			lines.push(`  style ${state.id} ${styleList(state.styles)}`);
+			lines.push(`  style ${state.id} ${joinStyles(state.styles)}`);
 		}
 	}
 	for (const state of index.byId.values()) {
@@ -93,11 +89,6 @@ function noteLines(note: StateNote): string[] {
 			.map((line) => `    ${line.replace(/^e(?=nd\s+note\b)/i, "#101;")}`),
 		"  end note",
 	];
-}
-
-/** Style declarations as one list. A comma inside a value is escaped. */
-function styleList(styles: string[]): string {
-	return styles.map((style) => style.replace(/,/g, "\\,")).join(",");
 }
 
 /** Text as source that reads back as `text`, after a colon or in a note

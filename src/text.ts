@@ -231,3 +231,23 @@ export function titleFrontMatter(title: string): string[] {
 	const quoted = /^(".*"|'.*')$/.test(title);
 	return ["---", `title: ${quoted ? `"${title}"` : title}`, "---"];
 }
+
+/** `accTitle` and `accDescr` as source lines, each indented by `indent`.
+ * A description of several lines goes in the block form. */
+export function accessibilitySource(
+	ast: { accTitle?: string; accDescr?: string },
+	indent = "  ",
+): string[] {
+	const lines: string[] = [];
+	if (ast.accTitle) lines.push(`${indent}accTitle: ${ast.accTitle}`);
+	if (ast.accDescr?.includes("\n")) {
+		lines.push(
+			`${indent}accDescr {`,
+			...ast.accDescr.split("\n").map((line) => `${indent}  ${line}`),
+			`${indent}}`,
+		);
+	} else if (ast.accDescr) {
+		lines.push(`${indent}accDescr: ${ast.accDescr}`);
+	}
+	return lines;
+}

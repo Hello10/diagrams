@@ -188,6 +188,12 @@ export function wrapClick(click: Click, parts: string[]): string {
 	return `<g${callback}>${tooltip}${parts.join("")}</g>`;
 }
 
+/** Declarations as source: the inverse of `splitStyles`. A comma inside a
+ * value is escaped. */
+export function joinStyles(styles: string[]): string {
+	return styles.map((style) => style.replace(/,/g, "\\,")).join(",");
+}
+
 /** `fill:#f9f,stroke-dasharray: 5 5` as its declarations. A comma inside
  * a value may be written `\\,`; written bare, as in `stroke-dasharray: 9,5`,
  * the part after it has no property of its own and stays with the value. */

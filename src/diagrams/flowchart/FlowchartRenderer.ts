@@ -31,6 +31,7 @@ import {
 	shapeLook,
 	stylesOf,
 	wrapClick,
+	joinStyles,
 } from "../../styling.ts";
 import {
 	edgeLabel,
@@ -50,6 +51,8 @@ import {
 	renderLines,
 	titleFrontMatter,
 	type TextLine,
+	encodeText,
+	accessibilitySource,
 } from "../../text.ts";
 import { BRACKETS } from "./FlowchartParser.ts";
 import {
@@ -261,11 +264,7 @@ function collapseSubgraphs(ast: FlowchartAST): FlowchartAST {
 function labelSource(label: string, markdown: boolean): string {
 	if (markdown) return `"\`${label}\`"`;
 	if (/^[\w .,!?'-]+$/.test(label) && label.trim() === label) return label;
-	const escaped = label
-		.replace(/#/g, "#35;")
-		.replace(/"/g, "#quot;")
-		.replace(/\n/g, "<br/>");
-	return `"${escaped}"`;
+	return `"${encodeText(label)}"`;
 }
 
 // ─── Edge rendering ──────────────────────────────────────────────────────────
@@ -457,16 +456,7 @@ export class FlowchartRenderer extends ScopedRenderer<
 			...(ast.title ? titleFrontMatter(ast.title) : []),
 			`flowchart ${ast.direction}`,
 		];
-		if (ast.accTitle) lines.push(`  accTitle: ${ast.accTitle}`);
-		if (ast.accDescr?.includes("\n")) {
-			lines.push(
-				"  accDescr {",
-				...ast.accDescr.split("\n").map((l) => `    ${l}`),
-				"  }",
-			);
-		} else if (ast.accDescr) {
-			lines.push(`  accDescr: ${ast.accDescr}`);
-		}
+		lines.push(...accessibilitySource(ast));
 
 		const memberOf = new Map<string, string>();
 		for (const sg of ast.subgraphs) {
@@ -587,10 +577,8 @@ export class FlowchartRenderer extends ScopedRenderer<
 		for (const sg of ast.subgraphs) {
 			if (sg.collapsed) lines.push(`  ${sg.id}@{ view: collapsed }`);
 		}
-		const styleList = (styles: string[]) =>
-			styles.map((style) => style.replace(/,/g, "\\,")).join(",");
 		for (const [name, styles] of Object.entries(ast.classDefs ?? {})) {
-			lines.push(`  classDef ${name} ${styleList(styles)}`);
+			lines.push(`  classDef ${name} ${joinStyles(styles)}`);
 		}
 		const styled = [
 			...ast.nodes,
@@ -603,10 +591,10 @@ export class FlowchartRenderer extends ScopedRenderer<
 			}
 			if (target.styles?.length && subgraphs.has(target.id) === false) {
 				if (nodes.has(target.id)) {
-					lines.push(`  style ${target.id} ${styleList(target.styles)}`);
+					lines.push(`  style ${target.id} ${joinStyles(target.styles)}`);
 				}
 			} else if (target.styles?.length) {
-				lines.push(`  style ${target.id} ${styleList(target.styles)}`);
+				lines.push(`  style ${target.id} ${joinStyles(target.styles)}`);
 			}
 		}
 		if (ast.defaultLinkStyle || ast.defaultInterpolate) {
@@ -614,13 +602,13 @@ export class FlowchartRenderer extends ScopedRenderer<
 				? ` interpolate ${ast.defaultInterpolate}`
 				: "";
 			const styles = ast.defaultLinkStyle
-				? ` ${styleList(ast.defaultLinkStyle)}`
+				? ` ${joinStyles(ast.defaultLinkStyle)}`
 				: "";
 			lines.push(`  linkStyle default${curve}${styles}`);
 		}
 		emittedEdges.forEach((e, index) => {
 			if (e.styles?.length) {
-				lines.push(`  linkStyle ${index} ${styleList(e.styles)}`);
+				lines.push(`  linkStyle ${index} ${joinStyles(e.styles)}`);
 			}
 		});
 		for (const node of ast.nodes) {
