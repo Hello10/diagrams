@@ -271,7 +271,7 @@ export class ClassRenderer extends ScopedRenderer<
 			const { x, y, w, h } = o.rect;
 			const box = this.frame.toFlow({ x, y, width: w, height: h });
 			return {
-				id: o.id,
+				...o,
 				rect: { x: box.x, y: box.y, w: box.width, h: box.height },
 			};
 		});
