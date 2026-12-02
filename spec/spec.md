@@ -19,7 +19,7 @@ We classify every syntactic decision against Mermaid into one of four buckets: a
 
 ### 2.0 Headers
 
-The first line of a source names its diagram type. The four Mermaid types take the headers Mermaid has:
+The first line of a source names its diagram type. The Mermaid types take the headers Mermaid has:
 
 | Diagram | Header | Also accepted | Case |
 |---------|--------|---------------|------|
@@ -27,9 +27,13 @@ The first line of a source names its diagram type. The four Mermaid types take t
 | State | `stateDiagram-v2` | `stateDiagram` | any |
 | Flowchart | `flowchart` | `graph`, `flowchart-elk` | as written |
 | Class | `classDiagram` | `classDiagram-v2` | as written |
+| User journey | `journey` | | as written |
+| XY chart | `xychart` | `xychart-beta` | as written |
+| Sankey | `sankey` | `sankey-beta` | as written |
+| Git graph | `gitGraph` | | as written |
 | UI | `ui` | | any |
 
-A flowchart header may carry a direction (`flowchart LR`) and, after a `;`, statements. A sequence or state header may share its line with the first statement. A class header is alone on its line. Whichever header is written, the AST's `type` is the diagram's type key: `sequenceDiagram`, `stateDiagram`, `flowchart`, `classDiagram`, or `ui`.
+A flowchart header may carry a direction (`flowchart LR`) and, after a `;`, statements. A sequence or state header may share its line with the first statement. A class or Sankey header is alone on its line. A journey, XY chart, or git graph header may share its line with the first statement; an XY chart header may carry an orientation (`xychart horizontal`) and a git graph header a direction (`gitGraph TB:`). Whichever header is written, the AST's `type` is the diagram's type key: `sequenceDiagram`, `stateDiagram`, `flowchart`, `classDiagram`, `journey`, `xychart`, `sankey`, `gitGraph`, or `ui`.
 
 ### 2.1 Adopted verbatim
 
@@ -110,6 +114,10 @@ The library's purpose is to support **living specifications** — documentation 
 | 2 | State | `stateDiagram` (header `stateDiagram-v2` or `stateDiagram`) | Implemented to the Mermaid 12.4.0 grammar (§5.1) |
 | 3 | Flowchart | `flowchart` (also `graph`, `flowchart-elk`) | Implemented to the Mermaid 12.4.0 grammar (§5.3) |
 | 3 | Class | `classDiagram` (also `classDiagram-v2`) | Implemented to the Mermaid 12.4.0 grammar (§5.5) |
+| 4 | User journey | `journey` | Implemented to the Mermaid 12.4.0 grammar (§5.6) |
+| 4 | XY chart | `xychart` (also `xychart-beta`) | Implemented to the Mermaid 12.4.0 grammar (§5.7) |
+| 4 | Sankey | `sankey` (also `sankey-beta`) | Implemented to the Mermaid 12.4.0 grammar (§5.8) |
+| 4 | Git graph | `gitGraph` | Implemented to the Mermaid 12.4.0 grammar (§5.9) |
 
 ### Further diagram types
 
@@ -120,7 +128,6 @@ Defensible spec material for specific domains, planning workflows, or software-d
 | Diagram | Type key | Spec role |
 |---------|----------|-----------|
 | Architecture | `architecture-beta` | Service / infrastructure topology |
-| User Journey | `journey` | Product flows and UX intent |
 
 **On-demand, no committed phase.** Order below is rough relevance, not a queue.
 
@@ -129,7 +136,6 @@ Defensible spec material for specific domains, planning workflows, or software-d
 | Gantt | `gantt` | Release / project schedule |
 | Timeline | `timeline` | Version and milestone progression |
 | Requirement | `requirementDiagram` | Formal requirements tracking, SysML-flavored; useful in regulated domains |
-| GitGraph | `gitGraph` | Branching strategy and release-flow documentation |
 | Packet | `packet-beta` | Wire-protocol / binary-format documentation: byte layouts, field offsets |
 | Event Modeling | `eventmodeling` | Event-sourced system structure (commands → events → projections); CQRS / event-driven architectures |
 | Ishikawa | `ishikawa` | Cause-and-effect / fishbone — failure-mode documentation, threat modeling, design-decision rationale |
@@ -141,7 +147,7 @@ Defensible spec material for specific domains, planning workflows, or software-d
 
 These Mermaid types exist but don't serve the living-spec goal. Documenting them as out of scope makes future "should we add X?" conversations short.
 
-- **Analytics / data viz** (don't describe the system itself): Pie chart, Quadrant chart, Sankey, XY chart, Radar, Treemap, Venn
+- **Analytics / data viz** beyond the two a spec uses to show a measurement (XY chart) and where a quantity goes (Sankey): Pie chart, Quadrant chart, Radar, Treemap, Venn
 - **Task tracking** (dynamic operational state, not spec material): Kanban
 - **Display-only viewer:** TreeView
 - **Redundant with what we already cover:** ZenUML (alternative sequence-diagram syntax — `sequenceDiagram` covers it)
@@ -151,7 +157,7 @@ These Mermaid types exist but don't serve the living-spec goal. Documenting them
 
 1. The `ui` type in use by Jump specs; renderer gaps fixed as real screens expose them.
 2. Fix known renderer bugs in `state` and `sequence` when a Jump diagram hits them.
-3. Architecture and user journey are the next diagram types. Neither is scheduled.
+3. Architecture is the next diagram type. It is not scheduled.
 
 ## 4. Architecture
 
@@ -185,9 +191,9 @@ Each diagram has one reader of its source. `parse()` and `highlight()` both come
 
 #### Mermaid diagrams: `SourceParser`
 
-The flowchart, sequence, state, and class diagrams each have a parser that extends `SourceParser` (`src/SourceParser.ts`): `FlowchartParser`, `SequenceParser`, `StateParser`, `ClassParser`. A parser scans the source text statement by statement, following the Mermaid 12.4.0 grammar for its diagram. What it recognises goes into the AST and is marked for highlighting in the same pass. What it does not recognise is an error with a line and column. Each of the four reads the text directly; a tokenizer is used by the UI diagram alone.
+Every Mermaid diagram has a parser that extends `SourceParser` (`src/SourceParser.ts`): `FlowchartParser`, `SequenceParser`, `StateParser`, `ClassParser`, `JourneyParser`, `XyChartParser`, `SankeyParser`, `GitGraphParser`. A parser scans the source text statement by statement, following the Mermaid 12.4.0 grammar for its diagram. What it recognises goes into the AST and is marked for highlighting in the same pass. What it does not recognise is an error with a line and column. Each of the four reads the text directly; a tokenizer is used by the UI diagram alone.
 
-`SourceParser` holds what the four have in common:
+`SourceParser` holds what they have in common:
 
 - **The source.** `%%{…}%%` directives and whole-line `%%` comments are blanked out and marked for highlighting before the scan. Every newline is kept, so an offset is the same in the source and in what the parser reads.
 - **Scanning.** The position (`at`), sticky-regex matching (`match`, and `keyword`, which also marks what it matched), and the rest of a line or of a statement (`restOfLine`, `restOfStatement`).
@@ -346,7 +352,7 @@ type BaseElementNode = {
 };
 ```
 
-Diagram types extend `DiagramAST` with their own fields; each type's AST is in its `*Types.ts` and exported from the package (`UiAST`, `FlowchartAST`, `StateDiagramAST`, `SequenceDiagramAST`, `ClassDiagramAST`). `BaseElementNode` is the recommended shape for contained nodes in a new component-like grammar; no current type uses it (the UI diagram's `UiNode` carries structured handlers, cases, and children instead). Diagram-type-specific fields are declared on the concrete subtype, never added to `BaseElementNode`.
+Diagram types extend `DiagramAST` with their own fields; each type's AST is in its `*Types.ts` and exported from the package (`UiAST`, `FlowchartAST`, `StateDiagramAST`, `SequenceDiagramAST`, `ClassDiagramAST`, `JourneyDiagramAST`, `XyChartAST`, `SankeyAST`, `GitGraphAST`). `BaseElementNode` is the recommended shape for contained nodes in a new component-like grammar; no current type uses it (the UI diagram's `UiNode` carries structured handlers, cases, and children instead). Diagram-type-specific fields are declared on the concrete subtype, never added to `BaseElementNode`.
 
 `accTitle` and `accDescr` are the diagram's accessible name and description. Every renderer writes them as the SVG's `<title>` and `<desc>`, and neither is drawn. `title` is the heading above the diagram, and every renderer draws it. Where each comes from:
 
@@ -354,6 +360,8 @@ Diagram types extend `DiagramAST` with their own fields; each type's AST is in i
 |---------|---------|------------------------|
 | Sequence | `title Text` or `title: Text`; otherwise front matter | `accTitle: Text`, `accDescr: Text`, `accDescr { … }` |
 | Flowchart, state, class | Front matter only: Mermaid has no title statement for them | `accTitle: Text`, `accDescr: Text`, `accDescr { … }` |
+| User journey, XY chart, git graph | `title Text`; otherwise front matter | `accTitle: Text`, `accDescr: Text`, `accDescr { … }` |
+| Sankey | Front matter only | None: the Sankey grammar reads neither |
 | UI | `title Text`; otherwise front matter | `accTitle Text`, `accDescr Text` |
 
 ### 4.6 Error model
@@ -374,7 +382,7 @@ type ParseResult<T> =
 
 - Hard errors fail the parse but a `partialAst` is still returned so consumers can render what was understood (the examples viewer renders partials at 50% opacity).
 - Warnings keep `ok: true` and come back in `warnings`. When a parse fails, its warnings are in `errors` with the errors, told apart by `severity`.
-- In the four Mermaid diagrams, anything the parser does not recognise is an error: nothing is skipped or guessed at. A statement that fails is given up and the scan goes on with what follows, so one source can report several errors, each with its own line and column.
+- In the Mermaid diagrams, anything the parser does not recognise is an error: nothing is skipped or guessed at. A statement that fails is given up and the scan goes on with what follows, so one source can report several errors, each with its own line and column.
 - What Mermaid itself reads and then does nothing with is a warning: a floating note in a state diagram, a class name on a line of its own in a class diagram.
 - Neither parser base throws. `SourceParser` records problems with `fail()` and `warn()`, which take an offset into the source; `UiTokenParser` records them with `error()` and `warn()`, which take a token.
 
@@ -426,9 +434,9 @@ What the diagrams have in common lives in `src/`, outside any one diagram's fold
 
 | Module | What it holds |
 |--------|---------------|
-| `SourceParser.ts` | The base of the four Mermaid parsers (§4.2) |
+| `SourceParser.ts` | The base of every Mermaid parser (§4.2) |
 | `DiagramRenderer.ts` | The base of every renderer: the SVG envelope, with `accTitle` and `accDescr` as `<title>` and `<desc>`, and the room a title takes |
-| `text.ts` | Label text as Mermaid writes it: entity codes (`#quot;`, `#9829;`), `<br>` and `\n` line breaks, quoted and markdown strings, the bold and italic runs of a markdown string, a `<text>` element of several lines, word wrap, and the encoding that writes text back as source |
+| `text.ts` | Label text as Mermaid writes it: entity codes (`#quot;`, `#9829;`), `<br>` and `\n` line breaks (and the decoding for diagrams where `\n` is not a break), quoted and markdown strings, the bold and italic runs of a markdown string, a `<text>` element of several lines, word wrap, and the encoding that writes text back as source |
 | `styling.ts` | `classDef`, `class`, `:::`, `style`, and `linkStyle` resolved to the declarations that apply to one node or line, later ones winning; the link, tooltip, and callback a `click` statement gives; the check that a word is a CSS colour; the guard that keeps a script URL out of the SVG |
 | `ScopedRenderer.ts` | The base of the flowchart, state, and class renderers: the tree of nested scopes, each scope's flow direction, the recursive layout of a scope, where a thing sits in the whole drawing, and the walks that draw compounds, nodes, and edges. A renderer supplies its node sizes, its compound padding, and how it draws each thing |
 | `layout.ts` | The layered layout pipeline: back edges, ranks, virtual nodes for edges that span several ranks, order within a rank, positions |
@@ -436,6 +444,8 @@ What the diagrams have in common lives in `src/`, outside any one diagram's fold
 | `edgeRouter.ts` | Paths and label positions for the edges of a layered graph: straight drops, jogs, chains through virtual nodes, twin arcs for a two-way pair, a branching fork, back edges up a channel, self loops |
 | `svg.ts` | SVG primitives: the root element, escaping, text-width estimates, the diagram title, edge labels, end markers (arrowheads, circles, crosses), the frame of a compound container, the sticky note |
 | `numbers.ts` | `clamp`, and the one-decimal format coordinates are written in |
+| `style.ts` | The design tokens every renderer draws with: fonts, sizes, inks, strokes, and the series colors that tell actors, series, flows, and branches apart, in a fixed order whose neighbours stay distinct to color-blind readers |
+| `legend.ts` | A legend's entries wrapped into rows |
 
 The flowchart, state, and class renderers lay out nested scopes (subgraphs, composite states, namespaces) the same way, through `ScopedRenderer.ts`: a scope is laid out on its own with `layout.ts`, takes part in its parent's layout as one box of that size, and is turned onto its direction with `orientation.ts`. The flowchart and state renderers and the UI flow route their edges with `edgeRouter.ts`.
 
@@ -1368,6 +1378,521 @@ What Mermaid reads and then ignores is a warning here: a class name on a line of
 
 The first class named in a relationship is laid out before the second along the diagram's direction, whichever way the arrow points, as in Mermaid. Relationships are routed around the boxes they would cut through, and `src/diagnostics.test.ts` checks the result (§6).
 
+### 5.6 User journey
+
+**Type key:** `journey`
+**Detection:** the first word of the first line is `journey`, in that case. A statement may follow on the same line.
+
+The grammar is Mermaid 12.4.0's. `JourneyParser` reads the source text statement by statement the way Mermaid's lexer does, and anything that is not journey syntax is an error with a line and column.
+
+#### Grammar
+
+```
+journey
+  title Seeing a band with the Gigs app
+  accTitle: A night out, from finding the gig to getting home
+  accDescr {
+    A user journey in four sections. Each task has a score from 1 to 5
+    and the people who take part in it.
+  }
+
+  %% A task before the first section stands in a frame with no name.
+  Hear a song on the radio: 4: Fan
+
+  section Find a gig
+    Search for the band: 5: Fan
+    Compare dates & venues: 3: Fan, Friend   # the list has no map yet
+    Pick a night<br/>that suits everyone: 2: Fan, Friend, Babysitter
+
+  section Buy tickets
+    Choose seats: 4: Fan
+    Pay #40;card declined once#41;: 1: Fan, Bank
+    Get the tickets by email: 4.5: Fan, Friend
+
+  section At the venue
+    Scan the ticket: 5: Fan, Door staff
+    Encore: 5
+```
+
+Constructs:
+
+- **Tasks**: `Name: score` or `Name: score: Actor, Actor`. The score is a number from 1 (worst) to 5 (best), whole or with decimals. `Name: score:` names nobody, the same as `Name: score`. A third `:` is an error.
+- **Sections**: `section Name`. The tasks under it, up to the next `section`, are in it. A section may have no tasks. Tasks before the first `section` are in a section with no name.
+- **Actors** are declared by the tasks that name them. A name runs to the next `,`; an empty name is an error.
+- **Title and accessibility**: `title Text`, `accTitle: Text`, `accDescr: Text`, `accDescr { … }`. A later `title` replaces an earlier one, and a `title` statement replaces a front matter title (§4.7).
+- **Text**: `<br>` in any spelling breaks a line in a task's or a section's name; in a title or an actor's name it reads as a space. Entity codes (`#9829;`, `#quot;`) are their characters. A `#` that starts no entity code starts a comment that runs to the end of the line, and a `:` divides a task, so in text they are written `#35;` and `#58;`; a `,` in an actor's name is written `#44;`. A backslash-n is the two characters it is.
+- **Comments**: a `%%` line, and `#` to the end of a line after any statement. `%%` after a statement's text is part of the text, as in Mermaid.
+- **Keywords** (`title`, `section`, `accTitle`, `accDescr`) are read in any case. A line that starts with `title ` or `section ` is that statement whatever follows, so a task's name cannot start with either word and a space; nor can it start with the word `journey`, which Mermaid's lexer reads as the header wherever a statement starts.
+- **One statement to a line.** A `;` is an error wherever it stands outside an entity code and `accTitle` / `accDescr` text: Mermaid's journey grammar has no statement separator.
+
+#### AST
+
+```ts
+type JourneyDiagramAST = DiagramAST & {
+  type: 'journey';
+  sections: JourneySection[];   // in source order
+};
+
+type JourneySection = {
+  name?: string;                // absent for the tasks written before the first `section`
+  tasks: JourneyTask[];
+};
+
+type JourneyTask = {
+  name: string;
+  score: number;                // 1 to 5
+  actors: string[];             // as written, in order; empty when the task names nobody
+};
+```
+
+`name` is stored as displayed: entity codes decoded, line breaks as `\n`. `title` and each entry of `actors` are one line. The section with no name, when there is one, is first. The set of actors is not stored: it is every name the tasks use.
+
+`toPlaintext()` writes `title` as a statement, sections indented under the header and tasks under their section, and every character that would end a text early as its entity code. A task name that would read as another statement (`title …`, `section …`, `journey`, `accDescr {`, `%%`) has its first character written as an entity code.
+
+#### Rendering
+
+- **Sections** stand side by side in source order, each a framed box with its name in the header: the frame of a state diagram's composite and a flowchart's subgraph. The section with no name has a frame with no header. A section with no tasks is drawn one task wide.
+- **Tasks** are boxes of one size in a row across the top of their section, in source order. A name wraps to the box; a word wider than the box widens every box.
+- **Scores** share one scale under the tasks, 5 at the top and 1 at the bottom, with a line across every section at each whole score and the scores written at the left. Each task has a face on the scale under its box, joined to the box by a dashed line. The score shows three ways: the height of the face, the bend of its mouth (up above 3, flat at 3, down below 3, further the further from 3), and the number under it. One line runs through every face in order, across the sections.
+- **Actors** have a colour each from the series colours (`seriesColor`, `src/style.ts`), given in the order of their names sorted, as Mermaid gives them. A task holds a dot for each of its actors, in the order written, on further rows when one row is not enough. A dot carries the actor's initial, in a colour that reads on the dot's, and the actor's name as its tooltip.
+- **Legend**: a dot and a name for every actor, above the sections, in rows that wrap to the diagram's width. Names are drawn in the text colour.
+- **Title**: centred above the legend.
+
+#### Mermaid coverage
+
+| Feature | Status |
+|---------|--------|
+| `title` | Drawn |
+| `section`, with a name on several lines | Drawn |
+| Tasks, with a name on several lines | Drawn |
+| Score | Drawn: position, face, and number |
+| Actors on a task, and the actor legend | Drawn |
+| Tasks before the first section | Drawn, in a frame with no header |
+| accTitle / accDescr | Supported |
+| Front matter `title` | Supported (§4.7) |
+| `#` comments, `%%` comments | Read |
+| `journey` settings in front matter `config` or an `init` directive (sizes, `actorColours`, `sectionFills`, `sectionColours`, `maxLabelWidth`) | Ignored |
+
+#### Known issues
+
+- A score outside 1 to 5 is an error. Mermaid takes any number and draws the face off the scale.
+- A score is digits, with an optional decimal part. Mermaid passes the text to JavaScript's `Number`, which also takes `1e0`, `0x5`, and `+5`.
+- A third `:` on a task line is an error. Mermaid reads the task and drops what follows the third colon.
+- An empty actor name (`Task: 5: Me,` or `Task: 5: , Me`) is an error. Mermaid makes it an actor with no name.
+- `title` on a line with no text after it is an error. Mermaid's lexer takes the next line as the title.
+- A section with no tasks is drawn. Mermaid draws a section only where a task is in it, and draws two neighbouring sections of one name as one.
+- `<br>` in a title or an actor's name reads as a space. Mermaid draws the four characters.
+- An actor named twice on one task has two dots there, as in Mermaid.
+- The line through the faces is this library's own; Mermaid draws none.
+- Sections are told apart by their frames and headers. Mermaid fills each section and its tasks with a colour from `sectionFills`.
+
+### 5.7 XY chart
+
+**Type key:** `xychart`
+**Detection:** the first line starts with `xychart` or `xychart-beta`, in that case, as Mermaid's own detector reads them. An orientation and statements may follow on the same line.
+
+The grammar is Mermaid 12.4.0's. `XyChartParser` reads the source statement by statement the way Mermaid's lexer does, and anything that is not XY chart syntax is an error with a line and column.
+
+#### Grammar
+
+```
+xychart vertical
+  title "Monthly revenue against plan"
+  accTitle: Monthly revenue against plan
+  accDescr {
+    Two bars a month, subscriptions and services, in thousands of
+    dollars, with the plan for subscriptions as a line over them.
+  }
+
+  %% A category is a bare word or a quoted string.
+  x-axis "Month (2026)" [Jan, Feb, Mar, Apr, May, Jun, Jul, Aug, Sep, Oct, Nov, "Dec (est.)"]
+  y-axis "Revenue ($K)" 0 --> 100
+
+  bar "Subscriptions" [42, 45, 51, 58, 60, 66, 71, 70, 78, 84, 90, 97]
+  bar "Services" [18, 16, 20, 15.5, 22, 19, 17, 21, 16, 18, 20, 19]
+  line "Plan" [40 "Plan set", 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84 "Year end"] %% a label follows its value
+```
+
+Constructs:
+
+- **Header**: `xychart` or `xychart-beta`, then `vertical` or `horizontal` on the same line. Without one the chart is vertical. The header appears once.
+- **Title**: `title Text`.
+- **x-axis**: `x-axis [Title] [a, "b c", d]` gives categories; `x-axis [Title] min --> max` gives a numeric range; `x-axis Title` gives only the title. Categories stay on the line of their axis. A statement with categories or a range replaces the axis; one with a title alone keeps the categories or range the axis had.
+- **y-axis**: `y-axis [Title] [min --> max]`. It is numeric and takes no categories.
+- **Series**: `line [Title] [values]` and `bar [Title] [values]`, any number of each, in any order. The values are numbers between `[` and `]` with commas between, on one line, at least one. A quoted string after a value is that point's label: `[25 "Launch", 45, 90 "Target"]`. The title names the series in the legend.
+- **Text**: a title, a category, or a series title is a quoted string (`"Revenue (in $)"`), a markdown string (`` "`Revenue`" ``), or a bare word. A quoted string may span lines, and entity codes (`#quot;`, `#35;`) in it are their characters. A bare word holds ASCII letters, digits, and `+ = * . # - _ &`, and is not a keyword. Bare words with spaces between them are joined into one word, as Mermaid joins them, with a warning. A point's label is a quoted string only.
+- **Numbers**: an optional sign, digits, and an optional fraction, or a fraction alone: `23`, `+1.3`, `-.34`. There is no exponent form.
+- **Digits on an axis line**: from `x-axis` or `y-axis` to the end of its line, Mermaid's lexer reads digits as a number, so a bare title ends at the first digit: `x-axis Q1` is the title `Q` and the start of a range. A title with digits goes in quotes. Inside `[ ]` digits are text, so `[2024, 2025]` are categories.
+- **Statements**: a statement ends at the end of its line, at a `;`, or where the keyword of the next begins. Keywords are read in any case; the header is read in lower case.
+- **Comments**: `%%` to the end of the line, on a line of its own or after a statement.
+- **Accessibility**: `accTitle: Text`, `accDescr: Text`, `accDescr { … }`.
+
+#### AST
+
+```ts
+type XyChartAST = DiagramAST & {
+  type: 'xychart';
+  orientation: 'vertical' | 'horizontal';
+  xAxis: { title?: string; categories?: string[]; range?: XyRange };
+  yAxis: { title?: string; range?: XyRange };
+  series: XySeries[];
+};
+
+type XyRange = { min: number; max: number };   // `min --> max`, as written
+
+type XySeries = {
+  kind: 'bar' | 'line';
+  title?: string;
+  points: XyPoint[];
+};
+
+type XyPoint = { value: number; label?: string };
+```
+
+`title` is the chart's `title` statement; without one, a front matter title (§4.7). An x-axis has `categories`, a `range`, or neither, never both. Numbers are stored as numbers. Text is stored as displayed, on one line: entity codes decoded, and a markdown string without its markers. `toPlaintext` writes every text in quotes.
+
+#### Rendering
+
+- **One value scale.** Every series is drawn against the same y-axis. Its ticks are round values (1, 2, or 5 times a power of ten apart) that cover every value drawn and the range the y-axis was given. With a bar in the chart the scale also covers zero, since bars grow from zero; a chart of lines alone keeps to its data and range. A grid line runs across the plot at each tick, light, and the line the bars stand on is one step darker. Tick labels are written in full under 10,000 (`2,000`) and in thousands, millions, billions, or trillions on an axis that reaches it (`10K`, `1.5M`), all ticks of an axis the same way.
+- **x-axis.** Categories take equal slots, in order. A numeric range has round ticks inside it, and each series is spread evenly from `min` to `max`, as Mermaid spreads it. With no x-axis statement the points of the first series are numbered from 1, in whole numbers. Labels under the plot are level when they fit side by side, with a long one broken at its spaces; otherwise they are slanted, and thinned out when even slanted ones would touch.
+- **Orientation.** A vertical chart has the x-axis along the bottom and values up the left. A horizontal chart has the x-axis down the left, first place at the top, and values along the bottom; bars grow to the right.
+- **Bars.** No thicker than 24px, with the rest of the slot left empty. The bars of several series at one place stand side by side with a 2px gap. The end that shows the value is rounded and the foot is square. A negative value grows the other way from zero.
+- **Lines.** 2px, with a dot on each point; a line whose points are closer than 12px has no dots.
+- **Colours.** Series take `seriesColor(index)` in the order they are written, bars and lines counted together. Text is in the text colours, never a series colour.
+- **Legend.** Above the plot, for two or more series, and for a single series that has a title. Each entry is a swatch (a square for a bar, a line with a dot for a line) and the series' title; a series with no title is `Bar 1`, `Line 2`, numbered within its kind. Entries that do not fit on one row go on the next.
+- **Point labels.** A line's point labels are drawn beside their points: above the point in a vertical chart and to its right in a horizontal one, or on the opposite side where the line rises away from the point on both sides or the first place is taken. The first and last points of a line may take theirs past the end of the line. A label never covers another label or an axis label, and takes a place clear of the bars when one is free.
+- **Tooltips.** Each bar and each dot carries a `<title>` with its place and value, and its series name when there are several.
+- **Size.** The value axis is 240px in a vertical chart and 420px in a horizontal one. The x-axis is as long as its slots need, between 300 and 720px vertical and between 120 and 640px horizontal. The canvas grows to hold everything drawn around the plot.
+
+#### Mermaid coverage
+
+| Feature | Status |
+|---------|--------|
+| `xychart`, `xychart-beta`, `vertical`, `horizontal` | Drawn |
+| `title` | Drawn |
+| x-axis with categories, with a numeric range, or absent | Drawn |
+| y-axis title and range | Drawn; the range is the least the axis covers, and the axis widens to the data, and to zero when there are bars |
+| `bar` | Drawn; several bar series stand side by side, where Mermaid draws them over one another |
+| `line` | Drawn, with a dot on each point |
+| Series titles | Drawn in the legend; series with no title are in the legend too, by kind and number |
+| Point labels on a line | Drawn, in the text colour |
+| Point labels on a bar | Read, with a warning; not drawn, as in Mermaid |
+| More values than categories | The values past the last category are not drawn, as in Mermaid, with a warning |
+| Bare words joined into one | Read as Mermaid reads them, with a warning |
+| Markdown strings | Read; drawn as plain text |
+| accTitle / accDescr | Supported |
+| Statement order | A series reads the same before or after the axis statements; Mermaid places a series by the x-axis written above it |
+| A chart with no `line` or `bar` | Error; Mermaid reads it and fails when it draws |
+| A second header | Error; Mermaid's grammar reads any number of headers before the first statement |
+| Front matter `config.xyChart`: `width`, `height`, `showDataLabel`, `showDataLabelOutsideBar`, `showTitle`, `showLegend`, `chartOrientation`, font sizes, paddings, and the `xAxis` / `yAxis` settings | Ignored (§4.7) |
+| Front matter `config.themeVariables.xyChart`: `plotColorPalette`, `titleColor`, and the other colours | Ignored (§4.7) |
+
+#### Known issues
+
+- Values are not written on bars: Mermaid writes them only under `showDataLabel`, which is configuration. Each bar and dot has its value in a tooltip.
+- A reversed range (`10 --> 0`) is drawn low to high on the y-axis. On the x-axis a series still runs from `min` at the start to `max` at the end.
+- A point label that has no place clear of the bars is drawn over them, and a label may cross the line of another series. A label with no place clear of other labels is left out.
+- Text widths are estimated, so a legend entry or a label can sit a little further from its neighbour than it needs to.
+
+### 5.8 Sankey diagram
+
+**Type key:** `sankey`
+**Detection:** the first line is `sankey` or `sankey-beta`, in that case, as Mermaid's own detector reads it.
+
+The grammar is Mermaid 12.4.0's: the header, then CSV rows. `SankeyParser` reads the rows field by field the way Mermaid's lexer does, and anything that is not a `source,target,value` row is an error with a line and column. The fixture `examples/diagrams/sankey.dgrm` exercises each construct and round-trips.
+
+#### Grammar
+
+```
+---
+title: Where a month's pay goes
+---
+sankey
+
+%% Each row is source,target,value
+Salary,Income,4200
+Freelance work,Income,650.5
+
+Income,Taxes,1050
+Income,Housing,1400
+Income,Living,1200.5
+Income,Savings,1200
+
+%% A name that holds a comma goes in double quotes
+Housing,"Rent, utilities",1250
+Housing,Insurance,150
+
+Living,Groceries,520
+Living,Transport,230.5
+%% and a quote inside the quotes is written twice
+Living,"""Fun"" money",450
+
+Savings,Pension,700
+Savings,Emergency fund,500
+```
+
+Constructs:
+
+- **Header**: `sankey` or `sankey-beta`, alone on its line. The rows start on the next line.
+- **Rows**: `source,target,value`, one link per line, with exactly three fields. A row adds `value` to the flow from the node named `source` to the node named `target`. A node is whatever a row names; nothing else declares one. The same pair in two rows is two links.
+- **Bare fields**: text up to the next comma or the end of the line, trimmed. It holds printable ASCII (space to `~`) but for `"` and `,`. A name keeps the spaces inside it. A bare field may be empty, which names a node with no name.
+- **Quoted fields**: `"…"`, the whole field, with the opening quote straight after the comma or at the start of the line and the closing quote straight before the next comma. Inside the quotes a comma is text, `""` is one quote, and a line break is kept, so a quoted field may run over several lines; blank lines inside it are dropped. What is inside is trimmed. Any of the three fields may be quoted. `""` is an error: an empty field is left empty.
+- **Values**: a number as JavaScript's `parseFloat` reads it: `7`, `0.597`, `.5`, `1e3`. It is zero or more, and finite. Text after the number (`12 units`) is ignored, with a warning.
+- **Blank lines**: allowed anywhere among the rows. A line of nothing but spaces is a blank line, and so is a `%%` comment.
+- **Line ends**: spaces after the last field's closing quote, and after the header, are not part of the row.
+- **Title**: from front matter only. The Sankey grammar has no `title`, `accTitle`, or `accDescr` statement; a line that starts with one is read as a row.
+- **Text**: a name is drawn as written. Entity codes, `<br>`, and markdown are not read in a Sankey.
+
+Errors, each at the line and column where the row goes wrong:
+
+| Source | Error |
+|--------|-------|
+| `a,b` or `a` | The row stops after the target, or after the source |
+| `a,b,1,2` | A row is three fields and no more |
+| `a, "b",1`, `a,"b" ,1`, `a,b"c",1` | A quoted field is quoted whole |
+| `a,"b,1` | The quote is never closed |
+| `Café,b,1`, a tab | Mermaid reads printable ASCII only |
+| `a,b,lots`, `a,b,` | The value is not a number |
+| `a,b,-3`, `a,b,Infinity` | The value is negative or infinite |
+| `a,a,1` | A flow goes from one node to another |
+| `a,b,1` … `b,a,1` | The row that closes a loop, naming the two nodes |
+| No rows | A Sankey diagram has at least one row |
+
+A row that fails is left out and the scan goes on with the next line, so the partial AST holds every good row.
+
+#### AST
+
+```ts
+type SankeyAST = DiagramAST & {
+  type: 'sankey';
+  links: SankeyLink[];
+};
+
+type SankeyLink = { source: string; target: string; value: number };
+```
+
+`links` is in the order written. The nodes are the names the links hold, in the order they first appear; the AST has no list of them. `source` and `target` are stored as read: trimmed, with `""` as `"`. `title` comes from front matter; `accTitle` and `accDescr` are never set.
+
+`toPlaintext` writes `sankey`, a blank line, and one row per link. A name goes in quotes when it holds a comma, a quote, or a line break, or starts with `%%`. A title is written as front matter.
+
+#### Layout
+
+`layoutSankey(links)` (`sankeyLayout.ts`) places the nodes and bands down the page; the renderer places the columns across it.
+
+- **Columns.** A node's column is the longest run of links that reaches it. A node nothing flows out of goes in the last column, whatever its depth, so the ends of the flow line up (Mermaid's default `justify` alignment).
+- **One scale.** Every value becomes a height at one scale for the whole diagram. A node is as tall as the larger of what flows into it and what flows out. A band is as thick as its link's value. The column that needs the most room for its values and gaps fills the height: 240, or 42 for each node of the fullest column when that is more.
+- **Gaps.** Two nodes in a column are at least 18 apart, which is room for a line of label text.
+- **Order.** Nodes start in a column in the order they first appear. Over 16 rounds each node is moved toward where its bands would run level, each band counting for its value times the columns it spans, first against the columns to its right and then against those to its left, and nodes that would overlap are parted. A node passes its neighbours as it moves, which reorders a column. Then two neighbours in a column change places wherever that leaves their bands crossing less, pass after pass until nothing more is gained. The same links always give the same layout.
+- **Bands at a node.** The bands that leave a node are stacked from its top in the order of their targets, top down; the bands that arrive, in the order of their sources. A band's ends lie within its nodes, and no two share room there.
+- **Across.** A column is a bar 12 wide. Two columns stand at least 110 apart and as far apart as the labels between them need: every label ends short of the next column, and where a label from either side sits at one height the two fit end to end.
+
+#### Drawing
+
+- **Nodes**: a bar in a series colour (`seriesColor` in `src/style.ts`), by the order the nodes first appear. A node with nothing through it is drawn 1 tall.
+- **Bands**: a filled shape from the right edge of its source to the left edge of its target, in its source's colour at 38% opacity, so crossings stay legible. Its two edges are the same curve one band width apart, so it is as thick as its value all the way along. A band thinner than 1 is drawn as a line 1 wide. Thick bands are drawn first, so a thin one is never buried.
+- **Labels**: each node's name, and after it the node's total to two decimals, on one line level with the middle of its bar. The name is in text ink and the total is smaller and subdued; neither is in a series colour. A white edge keeps both readable over the bands. A label reads to the right of its bar; in the last column it reads to the left, so nothing is drawn past the last bars.
+- **Title**: drawn above the diagram. Under a title wider than the columns, the columns are centred.
+- **Diagnostics**: `diagnostics()` gives the bars and the label boxes, so the overlap check (§6) covers a Sankey's labels. Bands are left out of it: they cross bars and each other by design.
+
+#### Mermaid coverage
+
+| Feature | Status |
+|---------|--------|
+| `sankey` and `sankey-beta` headers | Read |
+| Rows of `source,target,value` | Drawn |
+| Quoted fields, commas inside quotes, `""` for a quote | Read |
+| Quoted fields over several lines | Read; the name is drawn on one line |
+| Blank lines and `%%` comments among the rows | Read |
+| Node totals beside the names (`showValues`) | Always drawn |
+| Front matter `title` | Drawn; Mermaid reads it and does not draw it |
+| `config.sankey`: `width`, `height`, `linkColor`, `nodeAlignment`, `showValues`, `prefix`, `suffix`, `labelStyle`, `nodeWidth`, `nodePadding`, `nodeColors` | Ignored, as every `config` is (§4.7) |
+
+Of the eight examples in Mermaid's Sankey documentation, eight parse, draw, highlight, and round-trip. Four of them open with a `config` block, which changes nothing.
+
+#### Where this differs from Mermaid
+
+- A link that returns to a node already upstream of it, and a link from a node to itself, are errors at the row that closes the loop. Mermaid reads them and then stops in its layout with "circular link".
+- A value that is not a number, is negative, or is infinite is an error. Mermaid reads it and hands its layout a number it cannot place.
+- A line of nothing but spaces is a blank line, and spaces may follow the header and the closing quote of a row's last field. Mermaid 12.4.0 strips such space only at the two ends of the whole source and rejects it elsewhere. Here a comment and a Windows line ending each read as space (§4.2), so the two cannot be told apart from it.
+- Bands take their source's colour. Mermaid's default blends from the source's colour to the target's.
+- The size of the drawing follows its content. Mermaid draws every Sankey 600 by 400 unless `config` says otherwise.
+
+#### Known issues
+
+- A band that spans several columns runs straight through the columns between, and can pass behind a bar there. The bar is drawn over it.
+- Labels are sized by an estimate of their text's width, which runs wide, so columns stand a little further apart than the text strictly needs.
+- The layout compares bands pair by pair, so its time grows with the square of the links: about a tenth of a second for 300 links and a second for 1,000.
+- More than eight nodes share the eight series colours, in turn, so two neighbours in a column can have the same colour.
+- A name with a line break in it is drawn on one line, as Mermaid draws it.
+
+### 5.9 Git graph
+
+**Type key:** `gitGraph`
+**Detection:** the first line starts with `gitGraph`, in that case, alone or followed by a space or a `:`. Statements may follow the header on the same line.
+
+The grammar is Mermaid 12.4.0's. `GitGraphParser` reads the source text statement by statement, taking tokens where Mermaid's lexer takes them, and anything that is not git graph syntax is an error with a line and column. The statements are a program of git commands: `buildGitGraph` (`gitGraphBuilder.ts`) runs them into the commit graph, in one place that the parser's checks and the renderer both use.
+
+#### Grammar
+
+```
+gitGraph LR:
+  title Release flow
+  accTitle: Release flow
+  accDescr {
+    Sign-in is built on a feature branch, merged into develop and released.
+    A hotfix on the release goes to main and is picked back into develop.
+  }
+
+  %% main starts the graph
+  commit id: "init" msg: "Initial commit"
+  commit id: "ci" tag: "v0.1.0"
+
+  branch develop
+  commit id: "api"
+  commit "Wire up the store"  %% a message needs no msg:
+
+  branch "feature/sign-in" order: 3
+  commit id: "form"
+  commit id: "typo" type: REVERSE
+  commit id: "session" type: HIGHLIGHT
+
+  checkout develop
+  merge "feature/sign-in" id: "sign-in" tag: "reviewed"
+
+  branch release order: 1
+  commit id: "notes"
+  switch main
+  merge release tag: "v1.0.0" tag: "latest"
+
+  branch hotfix order: 2
+  commit id: "fix" msg: "Renew expired sessions"
+  checkout main
+  merge hotfix id: "patch" tag: "v1.0.1" type: HIGHLIGHT
+
+  checkout develop
+  cherry-pick id: "fix"
+  checkout release
+  cherry-pick id: "patch" parent: "fix" tag: "backport"
+```
+
+Constructs:
+
+- **Header**: `gitGraph`, `gitGraph:`, or `gitGraph` with a direction and a colon: `LR:` (left to right, the default), `TB:` (top to bottom), `BT:` (bottom to top). The direction is in capitals and the colon is required.
+- **`commit`**: a commit on the current branch, with any of `id: "…"`, `msg: "…"`, `tag: "…"`, `type: NORMAL|REVERSE|HIGHLIGHT`, in any order. A string with no key is the message. `tag:` may be given several times; of any other option given twice the last one counts.
+- **`branch name`**: makes a branch at the current commit and makes it current. `order: n`, a whole number, follows the name and places its lane.
+- **`checkout name`**, **`switch name`**: make an existing branch current. The two are one statement.
+- **`merge name`**: a merge commit on the current branch that joins it with the head of the named branch, with any of `id:`, `tag:`, `type:`.
+- **`cherry-pick`**: a commit on the current branch that copies the commit `id: "…"` from another branch, with `tag:` and, for a merge commit, `parent: "…"` naming one of its parents.
+- **Branch names**: written bare, a name is letters, digits, and `_`, with `-`, `.`, and `/` inside it. A name in quotes may be anything. A name is written in quotes when it is one of the words `gitGraph`, `commit`, `branch`, `merge`, `checkout`, `switch`, `cherry-pick`, `NORMAL`, `REVERSE`, `HIGHLIGHT`, `LR`, `TB`, `BT`; when it starts with digits that read as a whole number (`42`, `2024-release`, `0.1.0`; `1.0.1` does not); or when it starts with `title`. These are the tokens Mermaid's lexer takes before a name.
+- **Strings**: in double or single quotes, on one line or several. A backslash escapes the character after it; `\n`, `\t`, `\r`, `\b`, `\f`, `\v`, and `\0` are the characters they name.
+- **Title and accessibility**: `title Text`, `accTitle: Text`, `accDescr: Text`, `accDescr { … }`.
+- **Comments**: `%%` to the end of the line, on a line of its own or after a statement.
+- A statement ends with its line. Keywords, option keys, types, and directions are read in the case shown.
+
+#### The commit graph
+
+`buildGitGraph(ast)` returns the branches in lane order, the commits in sequence, and the problems it found, each with the index of its statement. The graph starts on the branch `main`.
+
+- A commit follows the head of its branch. A branch's first commit follows the commit the branch was made at; in a graph with no commit yet, it has no parent.
+- A merge follows the head of the current branch and the head of the merged branch. A cherry-pick follows the head of the current branch and the commit it picks.
+- A commit with no `id:`, or an empty one, gets seven hex digits worked out from its place in the sequence, so a source always makes the same graph. `toPlaintext` writes only the ids the source has.
+- A cherry-pick with no `tag:` is tagged `cherry-pick:<id>`, and `cherry-pick:<id>|parent:<parent>` when it picks a merge commit. One empty tag leaves it with none.
+- Lanes run in order of `order:`, with 0 for `main` and for a branch that gives none; branches of the same order run in the order they were made.
+
+Once the source reads without error, the parser reports each problem at the line and column of its statement. These are the cases Mermaid refuses, and each is an error:
+
+| Statement | Refused when |
+|-----------|--------------|
+| `branch` | the branch exists |
+| `checkout`, `switch` | the branch does not exist |
+| `merge` | the branch is the current one; the head of the current branch is a commit made on the named branch; the current branch has no commits; the named branch does not exist or has no commits; both have the same head; its `id:` is the id of a commit |
+| `cherry-pick` | it has no `id:`, or no commit has that id; `parent:` is not a parent of the picked commit; the picked commit is a merge and no `parent:` is given; the picked commit was made on the current branch; the current branch has no commits |
+
+A `commit` whose `id:` an earlier commit has is a warning: the later commit takes the earlier one's place in the graph, as in Mermaid. A refused statement makes nothing, and the statements after it run.
+
+#### AST
+
+```ts
+type GitGraphAST = DiagramAST & {
+  type: 'gitGraph';
+  direction: 'LR' | 'TB' | 'BT';
+  statements: GitStatement[];
+};
+
+type CommitType = 'NORMAL' | 'REVERSE' | 'HIGHLIGHT';
+
+type GitStatement =
+  | { kind: 'commit'; id?: string; message?: string; tags?: string[]; type?: CommitType; }
+  | { kind: 'branch'; name: string; order?: number; }
+  | { kind: 'checkout'; branch: string; }
+  | { kind: 'merge'; branch: string; id?: string; tags?: string[]; type?: CommitType; }
+  | { kind: 'cherry-pick'; id?: string; tags?: string[]; parent?: string; };
+```
+
+The statements are held as written, in order. `checkout` and `switch` are both `checkout`. `direction` is `LR` when the header gives none. Strings are held as Mermaid reads them: without their quotes, each escape as its character, and entity codes and `<br>` as written. `title` comes from the `title` statement, or from front matter when the graph has none.
+
+The graph the statements make is not part of the AST:
+
+```ts
+type GitGraph = { branches: GitBranch[]; commits: GitCommit[]; problems: GitProblem[]; };
+
+type GitBranch = { name: string; order: number; };
+
+type GitCommit = {
+  id: string;
+  seq: number;                               // its place among the commits, from 0
+  branch: string;
+  made: 'commit' | 'merge' | 'cherry-pick';
+  symbol: CommitType | 'MERGE' | 'CHERRY_PICK';
+  parents: string[];                         // commit ids
+  label?: string;                            // the id as drawn
+  tags: string[];
+  message?: string;
+};
+
+type GitProblem = { statement: number; message: string; severity: 'error' | 'warning'; };
+```
+
+#### Rendering
+
+- **Lanes.** Each branch is a lane in its series color (`seriesColor`, by lane order), with its name on a label of that color at the start of the lane and a dotted guide along it. A branch with no commits has its lane all the same. A name with a line break in it is drawn on as many lines.
+- **Commits.** Each commit is a symbol on its branch's lane, in sequence: a disc for `NORMAL`, a disc with a cross for `REVERSE`, a square for `HIGHLIGHT`, a disc with a ring for a merge, and a disc with a pair of cherries for a cherry-pick. A merge with a `type:` is drawn as a commit of that type.
+- **Ids.** A commit's id is drawn beside it, written or not. A merge's id is drawn only when the source gives one, and a cherry-pick has none.
+- **Tags.** Each tag is a tag shape, on the other side of the lane from the id. Several tags of one commit are stacked in the order written.
+- **Messages.** `msg:` is the commit's tooltip (an SVG `<title>`).
+- **Lines.** A line joins each commit to the one it follows. Along a lane it is straight. Between lanes it turns with rounded corners: a branch leaves its first commit's lane just after that commit, in the new branch's color; a merge runs along the merged branch's lane, in that branch's color, and turns in just before the merge commit. A cherry-pick's line to the commit it picked is dashed and grey.
+- **Orientation.** `LR` runs the commits left to right with the lanes stacked, ids below a lane and tags above it. `TB` runs them down the page and `BT` up it, with the lanes side by side, ids to the left of a lane and tags to the right. The branch labels are where the commits start.
+- **Nothing overlaps.** Each commit has a stretch of the graph to itself, as long as its text needs, and each lane is as deep as the text of its commits. A line changes lanes inside the stretch of one of its two commits, past that commit's symbol and text. A line that would run along a lane through other commits runs along the clear strip between two lanes. The renderer exposes `diagnostics()`, and the overlap check (§6) passes for every example in Mermaid's documentation.
+- Text is drawn in the text tokens, and on a branch label in whichever of white or the text color reads on the branch's color. Entity codes in ids, tags, and names are drawn as their characters.
+
+#### Mermaid coverage
+
+| Feature | Status |
+|---------|--------|
+| `commit` with `id:`, `tag:` (several), `type:` | Drawn |
+| `msg:` and the bare message | Drawn as a tooltip; Mermaid reads it and draws nothing |
+| `branch`, with `order:` | Drawn |
+| `checkout` / `switch` | Supported |
+| `merge` with `id:`, `tag:`, `type:` | Drawn |
+| `cherry-pick` with `id:`, `tag:`, `parent:` | Drawn |
+| Quoted branch names, and the bare names Mermaid's lexer takes | Supported |
+| `LR:`, `TB:`, `BT:` | Drawn |
+| Mermaid's semantic errors | Errors at the statement's line and column |
+| A commit id used twice | Warning; the later commit replaces the earlier, as in Mermaid |
+| Title / accTitle / accDescr | Supported |
+| Ids of commits written without one | Seven hex digits from the commit's place in the sequence; Mermaid's are random |
+| `config` in front matter and `init` directives (`showBranches`, `showCommitLabel`, `rotateCommitLabel`, `mainBranchName`, `mainBranchOrder`, `parallelCommits`, themes, theme variables) | Ignored: the defaults apply |
+
+Of the 35 examples in Mermaid's `gitgraph.md`, 34 parse, draw, highlight, and write back to an equal AST. The one that does not sets `mainBranchName: 'MetroLine1'` and checks that branch out.
+
+#### Known issues
+
+- The default applies wherever Mermaid's documentation sets a `gitGraph` config value. The main branch is `main` and is the first lane; branch labels and commit ids are always shown; commits are spaced in sequence, one to a slot, where `parallelCommits` would line up commits the same distance from their parent.
+- Commit ids are drawn level, where Mermaid turns them 45° by default, so a graph with long ids is longer than Mermaid's.
+- A line to a commit that a later commit of the same id replaced is not drawn.
+- Text after `accTitle:` or `accDescr:` runs to the end of its line: a `%%` there is part of the text, where Mermaid ends the text at it.
+- `%%{…}%%` is blanked wherever it stands, inside a string too.
+
 ## 6. Examples viewer
 
 `examples/` contains a Vite-based live preview app:
@@ -1378,7 +1903,7 @@ vp run examples
 
 A split-pane editor that renders as you type, highlighted by `highlight()` through CSS Custom Highlights over a plain-text `contenteditable` (`examples/editorHighlight.ts`), with the example for each type in a dropdown, the selection tracked in the URL hash, zoom controls, and a draggable divider. A source with hard errors renders its partial AST at half opacity. The sources in `examples/diagrams/*.dgrm` double as the round-trip corpus and the snapshot fixtures (`src/__snapshots__/*.svg`, approved with `vp test -u src/snapshots.test.ts`). The viewer is single-document; `examples/diagrams/ui/` holds the Gigs app split by capability for the set tests and the `ui-app.svg` snapshot, and a test pins it to the monolithic `ui.dgrm`. Treat the viewer as a development tool, not a public API.
 
-A snapshot only freezes what someone approved. `src/diagnostics.test.ts` checks the geometry instead: a diagram type that implements `diagnostics(ast)` (§4.3) reports its boxes, edge segments, labels, and arrowheads, and `findProblems` in `src/diagnostics.ts` lists every line through a box it does not connect, every label on a box, another label, or another edge's line, every pair of arrowheads at one point, and every pair of overlapping boxes. The check runs over each type's example and over the awkward inputs under `src/diagrams/<type>/fixtures/`, which exist to be checked rather than looked at, and it also round-trips each of them through `toPlaintext`. Today the class diagram implements it.
+A snapshot only freezes what someone approved. `src/diagnostics.test.ts` checks the geometry instead: a diagram type that implements `diagnostics(ast)` (§4.3) reports its boxes, edge segments, labels, and arrowheads, and `findProblems` in `src/diagnostics.ts` lists every line through a box it does not connect, every label on a box, another label, or another edge's line, every pair of arrowheads at one point, and every pair of overlapping boxes. The check runs over each type's example and over the awkward inputs under `src/diagrams/<type>/fixtures/`, which exist to be checked rather than looked at, and it also round-trips each of them through `toPlaintext`. Today the class diagram, the Sankey diagram, and the git graph implement it.
 
 ## 7. Library adapters
 
@@ -1450,6 +1975,7 @@ Diagram, SourceParser, DiagramRenderer
 
 // The built-in diagrams
 FlowchartDiagram, SequenceDiagram, StateDiagram, ClassDiagram, UiDiagram
+JourneyDiagram, XyChartDiagram, SankeyDiagram, GitGraphDiagram
 
 // UI diagram
 renderUiStoryboard, renderUiFlow, renderUiAscii
@@ -1468,6 +1994,7 @@ UiLibraryAdapter, UiElementAdapter, UiRenderType, UiElementContract
 UiSvgRenderContext, UiAsciiRenderContext
 UiValue, UiCall, UiArgs, UiContent, UiData, UiHandleRef
 FlowchartAST, StateDiagramAST, SequenceDiagramAST, ClassDiagramAST
+JourneyDiagramAST, XyChartAST, SankeyAST, GitGraphAST
 ```
 
 The package has one entry point; there are no subpath exports.

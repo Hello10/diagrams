@@ -1,7 +1,7 @@
 {
 	"name": "@hello10/diagrams",
 	"version": "0.2.0",
-	"description": "Plaintext diagram grammar, parser, and SVG renderer — sequence, state, flowchart, class, ui",
+	"description": "Plaintext diagram grammar, parser, and SVG renderer — sequence, state, flowchart, class, user journey, XY chart, Sankey, git graph, ui",
 	"license": "MIT",
 	"type": "module",
 	"author": {
@@ -21,6 +21,10 @@
 		"state-diagram",
 		"flowchart",
 		"class-diagram",
+		"user-journey",
+		"xy-chart",
+		"sankey",
+		"git-graph",
 		"ui",
 		"storyboard",
 		"plaintext",
