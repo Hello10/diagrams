@@ -96,3 +96,21 @@ describe("toPlaintext()", () => {
 		);
 	});
 });
+
+describe("the package entry and ui adapters", () => {
+	test("exports what it takes to write and register an adapter", async () => {
+		const entry = await import("./index.ts");
+		const adapter: import("./index.ts").UiLibraryAdapter = {
+			module: "@test/widgets",
+			elements: { Fancy: { type: "button" } },
+		};
+		entry.registerUiLibraryAdapter(adapter);
+		try {
+			expect(entry.getUiLibraryAdapter("@test/widgets")).toBe(adapter);
+		} finally {
+			entry.clearUiLibraryAdapters();
+		}
+		expect(entry.getUiLibraryAdapter(entry.UI_STANDARD_MODULE)).toBeDefined();
+		expect(Object.keys(entry.UI_STANDARD_ELEMENTS)).toContain("Button");
+	});
+});

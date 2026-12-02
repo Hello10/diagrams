@@ -1,44 +1,73 @@
-import { DiagramRenderer } from "../../DiagramRenderer.ts";
+import type { RouteOptions } from "../../edgeRouter.ts";
+import type { Placement } from "../../layout.ts";
+import { clamp } from "../../numbers.ts";
 import {
-	type RoutedEdge,
-	type RouteEdge,
-	type RoutePlacement,
-	routeEdges,
-	translatePath,
-} from "../../edgeRouter.ts";
+	type Frame,
+	frameOf,
+	isHorizontal,
+	mapPath,
+} from "../../orientation.ts";
+import { buildContainmentMap, ROOT_SCOPE } from "../../scope.ts";
 import {
-	assignColumnPositions,
-	assignRanks,
-	barycenterLoneRanks,
-	buildSegmentEdges,
-	classifyBackEdges,
-	insertVirtualNodes,
-	reorderRanksByMedian,
-} from "../../layout.ts";
+	COMPOUND_HEADER,
+	type ScopeEdge,
+	type ScopeLayout,
+	type ScopeLink,
+	type ScopeNode,
+	ScopedRenderer,
+} from "../../ScopedRenderer.ts";
 import {
-	buildContainmentMap,
-	partitionEdgesByScope,
-	ROOT_SCOPE,
-	type ScopePhantom,
-} from "../../scope.ts";
-import {
+	COLOR_COMPOUND_HEADER_FILL,
 	COLOR_EDGE,
 	COLOR_EDGE_THICK,
+	COLOR_LABEL,
 	FONT_SIZE_LABEL,
 	PADDING_OUTER,
+	STROKE_EMPHASIZED,
 } from "../../style.ts";
 import {
-	arrowMarker,
+	lineLook,
+	safeUrl,
+	shapeLook,
+	stylesOf,
+	wrapClick,
+	joinStyles,
+} from "../../styling.ts";
+import {
 	edgeLabel,
+	endMarker,
 	estimateTextWidth,
+	markerHeads,
 	renderCompoundFrame,
 	renderTitle,
 	svgEsc,
+	type TextAnchor,
 } from "../../svg.ts";
+import {
+	LABEL_LINE_HEIGHT,
+	labelLines,
+	linesHeight,
+	linesWidth,
+	plainLabel,
+	renderLines,
+	titleFrontMatter,
+	type TextLine,
+	encodeText,
+	accessibilitySource,
+} from "../../text.ts";
+import { BRACKETS } from "./FlowchartParser.ts";
+import {
+	CYLINDER_CAP_RY,
+	renderShape,
+	shapeHidesLabel,
+	shapeLabelCenter,
+	shapeSize,
+} from "./flowchartShapes.ts";
 import type {
 	FlowchartAST,
+	FlowDirection,
 	FlowEdge,
-	FlowEdgeKind,
+	FlowMarker,
 	FlowNode,
 	FlowShape,
 	FlowSubgraph,
@@ -46,32 +75,25 @@ import type {
 
 // ─── Layout constants (diagram-specific) ────────────────────────────────────
 
-const NODE_HORIZONTAL_PAD = 18;
-const NODE_HEIGHT = 40;
-/** Diamonds (decision nodes) render closer to square so the rotated-rect
- * shape reads as a diamond rather than a flat rhombus. Height tracks width
- * but never drops below the floor or exceeds the cap. */
-const DIAMOND_HEIGHT_MIN = 64;
-const DIAMOND_HEIGHT_MAX = 120;
-const DIAMOND_HEIGHT_RATIO = 0.55;
-/** Cylinders (databases) get extra height so the top/bottom ellipses read
- * clearly. */
-const CYLINDER_HEIGHT = 64;
-/** Half-height of the top/bottom ellipses on cylinder shapes. Larger values
- * make the cylinder read more as a "database" shape rather than a rounded
- * rectangle. */
-const CYLINDER_ELLIPSE_RY = 10;
+/** Side of an image node with no size of its own, and of an icon node. */
+const IMAGE_SIZE = 60;
+const ICON_SIZE = 48;
+/** Gap between an icon or image and its label. */
+const MEDIA_LABEL_GAP = 4;
+/** Dash pattern of an animated edge, and the seconds one pattern takes to
+ * pass at each speed. */
+const ANIMATION_DASH = "9,5";
+const ANIMATION_SECONDS = { fast: 0.5, slow: 1.5 };
+/** Seconds each step of a step-by-step flow lasts. */
+const STEP_SECONDS = 1;
 
 const RANK_GAP_Y = 56;
+/** Room a sideways rank gap leaves around the longest label lying in it. */
+const RANK_LABEL_PAD = 28;
 const NODE_GAP_X = 32;
 
-/** Header strip height inside a compound subgraph (the title bar). */
-const COMPOUND_HEADER = 26;
-/** Padding between the header and the inner layout. */
+/** Padding between a compound subgraph's header and the inner layout. */
 const COMPOUND_TOP_INNER_PAD = 12;
-/** The same padding in a compound that a cross-scope edge enters from
- * above, so the edge's last stretch and arrowhead show below the header. */
-const COMPOUND_TOP_CROSSED_PAD = 36;
 /** Padding between the inner layout's bottom and the compound's bottom edge. */
 const COMPOUND_BOTTOM_PAD = 14;
 /** Left/right padding between the inner layout and the compound's side edges. */
@@ -101,119 +123,211 @@ const CROSS_LABEL_GAP = 12;
 
 // ─── Layout types ────────────────────────────────────────────────────────────
 
-interface LayoutNode {
-	id: string;
+interface LayoutNode extends ScopeNode<LayoutNode, FlowEdge> {
 	kind: "node" | "virtual" | "compound";
-	width: number;
-	height: number;
 	/** Set when `kind === "node"`. */
 	node?: FlowNode;
-	/** Set when `kind === "compound"`. Inner layout of the subgraph's children;
-	 * its `width`/`height` determine this compound's overall size. */
-	innerLayout?: LayoutResult;
 	/** Compound label (the subgraph's display name). */
 	label?: string;
 }
 
-interface Placement {
-	node: LayoutNode;
-	x: number;
-	y: number;
-	cx: number;
-	cy: number;
+/** A compound's header strip in flow space: [top, bottom, left, right]. */
+type HeaderBand = [number, number, number, number];
+
+/** How one edge is drawn. */
+interface EdgePen {
+	/** An invisible link: it shapes the layout and draws nothing. */
+	hidden: boolean;
+	stroke: string;
+	strokeWidth: number;
+	/** Dash and other line attributes, each with a leading space. */
+	dashAttr: string;
+	markerStart: string;
+	markerEnd: string;
+	/** The label's colour, when a style gives the edge one. */
+	labelFill: string | undefined;
 }
 
-interface InternalEdge {
-	from: string;
-	to: string;
-	label?: string;
-	kind: FlowEdgeKind;
-	isBack: boolean;
-	chain?: string[];
-	/** Reference back to the originating AST edge. */
-	original: FlowEdge;
-	/** Phantom edges represent cross-scope connections at their LCA scope so
-	 * the parent's rank/ordering pass treats compound containers as proper
-	 * upstream/downstream of their cross-scope partners. Phantoms are never
-	 * rendered — the real cross-scope path is drawn by `renderCrossScopeEdge`. */
-	phantom?: boolean;
+/** Where an edge runs and where its label sits, before any of it is
+ * written as SVG. */
+interface EdgeGeometry {
+	/** Path data for each stretch of the line, in order from the source.
+	 * An edge between scopes is broken where it passes behind a title. */
+	runs: string[];
+	label?: { x: number; y: number; text: string; anchor: TextAnchor };
 }
 
-interface LayoutResult {
-	placements: Map<string, Placement>;
-	edges: InternalEdge[];
-	/** In-scope edges routed, paired with the AST edge they draw. */
-	routed: { edge: FlowEdge; route: RoutedEdge }[];
-	width: number;
-	height: number;
+/** How each shape with a bracket form is written, from the table the
+ * parser reads them by. */
+const BRACKET_LITERALS = new Map<FlowShape, [string, string]>(
+	BRACKETS.flatMap(({ open, close }) =>
+		close.map(([closer, shape]): [FlowShape, [string, string]] => [
+			shape,
+			[open, closer],
+		]),
+	),
+);
+
+/** An edge worked out in a frame's flow space, as it lies on the screen:
+ * its line turned with the frame, and its label put beside the line where
+ * the line now runs. */
+function turnGeometry(geometry: EdgeGeometry, frame: Frame): EdgeGeometry {
+	if (frame.dir === "TB") return geometry;
+	const runs = geometry.runs.map((d) =>
+		mapPath(d, (x, y) => frame.toScreen(x, y)),
+	);
+	const label = geometry.label;
+	if (!label) return { runs };
+	const [x, y] = frame.toScreen(label.x, label.y);
+	if (frame.dir === "BT") {
+		// Still beside the line; the text hangs below its point now.
+		return { runs, label: { ...label, x, y: y + 9 } };
+	}
+	// The line is level: a label that was to its right goes below it, and
+	// it ends where the line reaches what it enters.
+	return {
+		runs,
+		label: {
+			...label,
+			x,
+			y: y + (label.anchor === "start" ? 9 : 0),
+			anchor: frame.dir === "LR" ? "end" : "start",
+		},
+	};
+}
+
+/** The diagram with each collapsed subgraph (`id@{ view: collapsed }`)
+ * drawn as one node: what it holds is hidden, an edge crossing its border
+ * ends on it, and an edge wholly inside it goes. A collapsed subgraph inside
+ * another folds into the outermost. */
+function collapseSubgraphs(ast: FlowchartAST): FlowchartAST {
+	if (!ast.subgraphs.some((sg) => sg.collapsed)) return ast;
+	const parent = new Map<string, string>();
+	for (const sg of ast.subgraphs) {
+		for (const child of sg.children) parent.set(child, sg.id);
+	}
+	const byId = new Map(ast.subgraphs.map((sg) => [sg.id, sg]));
+	/** The outermost collapsed subgraph at or above `id`. */
+	const fold = (id: string): string | undefined => {
+		let found: string | undefined;
+		for (let at: string | undefined = id; at; at = parent.get(at)) {
+			if (byId.get(at)?.collapsed) found = at;
+		}
+		return found;
+	};
+	const nodes: FlowNode[] = ast.nodes.filter((n) => !fold(n.id));
+	const subgraphs: FlowSubgraph[] = [];
+	for (const sg of ast.subgraphs) {
+		const into = fold(sg.id);
+		if (!into) {
+			subgraphs.push(sg);
+		} else if (into === sg.id) {
+			const node: FlowNode = { id: sg.id, shape: "rect" };
+			if (sg.label !== undefined) node.label = sg.label;
+			if (sg.labelType) node.labelType = sg.labelType;
+			if (sg.classes) node.classes = sg.classes;
+			if (sg.styles) node.styles = sg.styles;
+			nodes.push(node);
+		}
+	}
+	const edges: FlowEdge[] = [];
+	for (const edge of ast.edges) {
+		const from = fold(edge.from) ?? edge.from;
+		const to = fold(edge.to) ?? edge.to;
+		if (from === to && (fold(edge.from) || fold(edge.to))) continue;
+		edges.push(
+			from === edge.from && to === edge.to ? edge : { ...edge, from, to },
+		);
+	}
+	return {
+		...ast,
+		nodes,
+		edges,
+		subgraphs: subgraphs.map((sg) => ({
+			...sg,
+			children: sg.children.filter(
+				(child) => !fold(child) || fold(child) === child,
+			),
+		})),
+	};
+}
+
+/** Label text as source: bare when it is plain words, otherwise quoted,
+ * with markdown in backticks. */
+function labelSource(label: string, markdown: boolean): string {
+	if (markdown) return `"\`${label}\`"`;
+	if (/^[\w .,!?'-]+$/.test(label) && label.trim() === label) return label;
+	return `"${encodeText(label)}"`;
 }
 
 // ─── Edge rendering ──────────────────────────────────────────────────────────
 
 // ─── Class entry point ──────────────────────────────────────────────────────
 
-export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
+export class FlowchartRenderer extends ScopedRenderer<
+	FlowchartAST,
+	LayoutNode,
+	FlowEdge
+> {
 	/** Map from any node-or-subgraph id to its enclosing scope id (parent
-	 * subgraph id, or `ROOT_SCOPE`). Used both for scope-partitioning edges
-	 * and for `findPlacement` recursion. */
-	private readonly containing: Map<string, string>;
-	/** Edges with both endpoints in the same scope (where the endpoint is the
-	 * subgraph itself for any edge that targets a subgraph by id). */
-	private readonly edgesByScope: Map<string, FlowEdge[]>;
-	/** Edges whose endpoints live in different scopes — rendered separately
-	 * after the per-scope layouts are placed. */
-	private readonly crossScopeEdges: FlowEdge[];
+	 * subgraph id, or `ROOT_SCOPE`). */
+	protected readonly containing: Map<string, string>;
+	protected readonly padding = {
+		side: COMPOUND_SIDE_PAD,
+		top: COMPOUND_TOP_INNER_PAD,
+		bottom: COMPOUND_BOTTOM_PAD,
+	};
 	/** Channel x, in root coordinates, for each cross-scope edge that climbs. */
 	private readonly crossBackChannels = new Map<FlowEdge, number>();
 	/** Cross-scope edges drawn as half of a two-way pair, with the x the
 	 * pair shares. */
 	private readonly crossTwins = new Map<FlowEdge, number>();
-	/** Compounds that a cross-scope edge enters from above. */
-	private readonly crossedTops = new Set<string>();
-	/** Room above the layout for climbing edges that drop into a compound
-	 * at the very top. */
-	private crossTopRoom = 0;
+	/** Room around the layout for the cross-scope edges that leave it: the
+	 * channels climbing edges run in, and the turns they make past its
+	 * first and last ranks. */
+	private readonly margin = { top: 0, right: 0, bottom: 0, left: 0 };
+	/** The frame of the cross-scope edge being placed or drawn: the flow
+	 * direction of the scope that holds both its ends. Cross-scope geometry
+	 * is worked out in that frame's flow space. */
+	private crossFrame: Frame = frameOf("TB", 0, 0);
 	/** Climbing cross-scope edges that leave by their source's bottom, with
 	 * the y they run along beneath it. */
 	private readonly crossUnders = new Map<FlowEdge, number>();
-	/** Room below the layout for those runs. */
-	private crossBottomRoom = 0;
-	/** Per-LCA-scope projection of each cross-scope edge as a phantom between
-	 * the immediate-child ancestors. Phantoms feed ranking/ordering only. */
-	private readonly phantomsByScope: Map<string, ScopePhantom<FlowEdge>[]>;
-	private readonly layout: LayoutResult;
+	protected readonly layout: ScopeLayout<LayoutNode, FlowEdge>;
 	protected readonly width: number;
 	protected readonly height: number;
 
-	constructor(ast: FlowchartAST) {
-		super(ast);
+	/** The diagram as written. `this.ast` is what is drawn: the same, with
+	 * each collapsed subgraph folded into one node. */
+	private readonly source: FlowchartAST;
+	/** Marker definitions used so far, by id. Filled while the body is
+	 * rendered and written out by `renderDefs`, which runs after it. */
+	private readonly markers = new Map<string, string>();
+
+	constructor(source: FlowchartAST) {
+		super(collapseSubgraphs(source));
+		this.source = source;
+		const ast = this.ast;
 		this.containing = buildContainmentMap(ast.subgraphs);
-		const partitioned = partitionEdgesByScope(
-			ast.edges,
-			this.containing,
-			(e) => ({ from: e.from, to: e.to }),
+		this.partition(ast.edges);
+		// The later edge of a two-way pair climbs back: it enters nothing
+		// from above.
+		this.enterTops(
+			this.crossScopeEdges.filter(
+				(e, i) =>
+					!this.crossScopeEdges.some(
+						(o, j) => j < i && o.from === e.to && o.to === e.from,
+					),
+			),
 		);
-		this.edgesByScope = partitioned.byScope;
-		this.crossScopeEdges = partitioned.crossScope;
-		this.phantomsByScope = partitioned.phantomsByScope;
-		this.crossScopeEdges.forEach((e, i) => {
-			// The later edge of a two-way pair is the one climbing back.
-			const climbsBack = this.crossScopeEdges.some(
-				(o, j) => j < i && o.from === e.to && o.to === e.from,
-			);
-			if (climbsBack) return;
-			const outside = new Set(this.scopesOf(e.from));
-			for (const scope of this.scopesOf(e.to)) {
-				if (!outside.has(scope)) this.crossedTops.add(scope);
-			}
-		});
-		this.layout = this.layoutScope(ROOT_SCOPE, ast.nodes, ast.subgraphs);
-		// Cross-scope edges that climb get a channel each, right of the
-		// diagram, and the canvas widens to hold them and their labels.
-		let channelRoom = 0;
+		this.layout = this.layoutScope(ROOT_SCOPE);
+		// Cross-scope edges that climb get a channel each, beside the
+		// diagram, and the canvas grows to hold them and their labels.
 		for (const e of this.crossScopeEdges) {
-			const from = this.findPlacement(this.layout, e.from, 0, 0);
-			const to = this.findPlacement(this.layout, e.to, 0, 0);
+			const frame = this.frameFor(e);
+			this.crossFrame = frame;
+			const from = this.flowPlaced(e.from);
+			const to = this.flowPlaced(e.to);
 			if (!from || !to) continue;
 			const twinX = this.crossTwinX(e, from, to);
 			if (twinX !== undefined) {
@@ -222,39 +336,82 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 			}
 			if (to.y >= from.y + from.node.height) continue;
 			if (to.node.kind === "compound") {
-				this.crossTopRoom = Math.max(this.crossTopRoom, CROSS_TOP_RISE - to.y);
+				this.grow(frame, "before", CROSS_TOP_RISE - to.y);
 			}
 			const offset =
 				CROSS_BACK_OFFSET + this.crossBackChannels.size * CROSS_BACK_STEP;
-			const channelX = this.layout.width + offset;
+			const channelX = frame.across + offset;
 			this.crossBackChannels.set(e, channelX);
 			const underY = this.crossUnderY(e, from, channelX);
 			if (underY !== undefined) {
 				this.crossUnders.set(e, underY);
-				this.crossBottomRoom = Math.max(
-					this.crossBottomRoom,
-					underY - this.layout.height,
-				);
+				this.grow(frame, "after", underY - frame.along);
 			}
-			const labelRoom = e.label
-				? EDGE_LABEL_OFFSET + estimateTextWidth(e.label, FONT_SIZE_LABEL)
-				: 0;
-			channelRoom = Math.max(channelRoom, offset + labelRoom + 4);
+			const text = this.edgeText(e);
+			// Beside a vertical channel a label needs its width; along a
+			// horizontal one, only its height.
+			const labelRoom = !text
+				? 0
+				: isHorizontal(frame.dir)
+					? LABEL_LINE_HEIGHT
+					: EDGE_LABEL_OFFSET + estimateTextWidth(text, FONT_SIZE_LABEL);
+			this.grow(frame, "across", offset + labelRoom + 4);
 		}
-		this.width = this.layout.width + channelRoom + PADDING_OUTER * 2;
+		this.width =
+			this.layout.width +
+			this.margin.left +
+			this.margin.right +
+			PADDING_OUTER * 2;
 		this.height =
 			this.layout.height +
 			this.topOffset() +
-			this.crossBottomRoom +
+			this.margin.bottom +
 			PADDING_OUTER;
 	}
 
 	protected override topOffset(): number {
-		return super.topOffset() + this.crossTopRoom;
+		return super.topOffset() + this.margin.top;
+	}
+
+	/** Make room outside the layout on the side a frame's flow puts
+	 * `side`: before its first rank, after its last, or across from it. */
+	private grow(
+		frame: Frame,
+		side: "before" | "after" | "across",
+		amount: number,
+	): void {
+		const sides = {
+			TB: { before: "top", after: "bottom", across: "right" },
+			BT: { before: "bottom", after: "top", across: "right" },
+			LR: { before: "left", after: "right", across: "bottom" },
+			RL: { before: "right", after: "left", across: "bottom" },
+		} as const;
+		const key = sides[frame.dir][side];
+		this.margin[key] = Math.max(this.margin[key], amount);
+	}
+
+	protected ownDirection(scope: string): FlowDirection | undefined {
+		return scope === ROOT_SCOPE
+			? this.ast.direction
+			: this.ast.subgraphs.find((sg) => sg.id === scope)?.direction;
+	}
+
+	protected link(e: FlowEdge): ScopeLink {
+		return {
+			from: e.from,
+			to: e.to,
+			label: this.edgeText(e),
+			minLength: e.length,
+		};
+	}
+
+	/** A placement in the flow space of the cross-scope edge in hand. */
+	private flowPlaced(id: string): Placement<LayoutNode> | undefined {
+		return this.placedIn(this.crossFrame, id);
 	}
 
 	protected override renderDefs(): string {
-		return `${arrowMarker("flow-arr")}${arrowMarker("flow-arr-thick", COLOR_EDGE_THICK)}`;
+		return [...this.markers.values()].join("");
 	}
 
 	protected renderBody(): string {
@@ -270,73 +427,131 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		);
 
 		// Compound backgrounds (rendered before nodes/edges so they sit beneath).
-		this.renderCompoundBackgrounds(this.layout, 0, 0, inner);
-		// Edges in every scope, walked recursively.
-		this.renderEdgesRecursive(this.layout, 0, 0, inner);
+		this.renderCompoundBackgrounds(inner);
+		// Edges in every scope, the innermost scopes first.
+		this.renderScopeEdges(inner);
 		// Cross-scope edges (one scope's inside connecting to another scope).
 		this.renderCrossScopeEdges(inner);
 		// Foreground nodes (real shape rendering).
-		this.renderLayoutNodes(this.layout, 0, 0, inner);
+		this.renderLayoutNodes(inner);
 
 		return [
-			`<g transform="translate(${PADDING_OUTER}, ${topOffset})">`,
+			`<g transform="translate(${PADDING_OUTER + this.margin.left}, ${topOffset})">`,
 			...inner,
 			`</g>`,
 		].join("\n");
 	}
 
 	toPlaintext(): string {
-		const ast = this.ast;
-		const lines: string[] = [`flowchart ${ast.direction}`];
-		if (ast.title) lines.push(`  title ${ast.title}`);
-		if (ast.accTitle) lines.push(`  accTitle: ${ast.accTitle}`);
-		if (ast.accDescr) lines.push(`  accDescr: ${ast.accDescr}`);
+		const ast = this.source;
+		// A title is front matter, the only place a flowchart takes one from.
+		const lines: string[] = [
+			...(ast.title ? titleFrontMatter(ast.title) : []),
+			`flowchart ${ast.direction}`,
+		];
+		lines.push(...accessibilitySource(ast));
 
 		const memberOf = new Map<string, string>();
 		for (const sg of ast.subgraphs) {
 			for (const c of sg.children) memberOf.set(c, sg.id);
 		}
-
-		const emitted = new Set<string>();
+		const subgraphs = new Map(ast.subgraphs.map((sg) => [sg.id, sg]));
+		const nodes = new Map(ast.nodes.map((n) => [n.id, n]));
+		const emittedNodes = new Set<string>();
+		/** Edges in the order written, which is what `linkStyle` counts. */
+		const emittedEdges: FlowEdge[] = [];
 
 		const nodeDecl = (node: FlowNode): string => {
-			const label = node.label ?? node.id;
-			return `${node.id}${this.openerFor(node.shape)}${label}${this.closerFor(node.shape)}`;
+			const text = labelSource(
+				node.label ?? node.id,
+				node.labelType === "markdown",
+			);
+			if (node.icon || node.image) {
+				const props: string[] = [];
+				if (node.icon) {
+					props.push(`icon: "${node.icon.name}"`);
+					if (node.icon.form) props.push(`form: "${node.icon.form}"`);
+					if (node.icon.h !== undefined) props.push(`h: ${node.icon.h}`);
+				}
+				if (node.image) {
+					props.push(`img: "${node.image.src}"`);
+					if (node.image.w !== undefined) props.push(`w: ${node.image.w}`);
+					if (node.image.h !== undefined) props.push(`h: ${node.image.h}`);
+					if (node.image.constraint) {
+						props.push(`constraint: "${node.image.constraint}"`);
+					}
+				}
+				const pos = node.icon?.pos ?? node.image?.pos;
+				if (pos) props.push(`pos: "${pos}"`);
+				if (node.label) props.push(`label: ${quoted(node)}`);
+				return `${node.id}@{ ${props.join(", ")} }`;
+			}
+			const literal = BRACKET_LITERALS.get(node.shape);
+			if (literal) {
+				// A plain box with no text of its own is just its id.
+				if (node.shape === "rect" && node.label === undefined) return node.id;
+				return `${node.id}${literal[0]}${text}${literal[1]}`;
+			}
+			return `${node.id}@{ shape: ${node.shape}, label: ${quoted(node)} }`;
 		};
-		const emitNode = (id: string, indent: string): void => {
-			if (emitted.has(id)) return;
-			const node = ast.nodes.find((n) => n.id === id);
-			if (!node) return;
-			emitted.add(id);
-			lines.push(`${indent}${nodeDecl(node)}`);
+		const quoted = (node: FlowNode): string => {
+			const text = labelSource(
+				node.label ?? node.id,
+				node.labelType === "markdown",
+			);
+			return text.startsWith('"') ? text : `"${text}"`;
 		};
 		const emitEdge = (e: FlowEdge, indent: string): void => {
-			const labelPart = e.label ? `|${e.label}|` : "";
-			lines.push(
-				`${indent}${e.from} ${this.arrowFor(e.kind)}${labelPart} ${e.to}`,
+			if (emittedEdges.includes(e)) return;
+			const text = e.label
+				? `|${labelSource(e.label, e.labelType === "markdown")}|`
+				: "";
+			// A fork goes out as the one statement it came in as, so it is
+			// still a fork when read back. An edge id names its last edge.
+			const group =
+				e.fork === undefined
+					? [e]
+					: ast.edges.filter((o) => o.from === e.from && o.fork === e.fork);
+			const here = group.filter(
+				(o) => memberOf.get(o.to) === memberOf.get(e.to) || o === e,
 			);
+			const together = here.length === group.length ? group : [e];
+			const id = together.find((o) => o.id)?.id;
+			lines.push(
+				`${indent}${e.from} ${id ? `${id}@` : ""}${arrowLiteral(e)}${text} ${together.map((o) => o.to).join(" & ")}`,
+			);
+			emittedEdges.push(...together);
 		};
-
-		for (const sg of ast.subgraphs) {
-			const header = sg.label
-				? `subgraph ${sg.id}[${sg.label}]`
-				: `subgraph ${sg.id}`;
-			lines.push(`  ${header}`);
-			if (sg.direction) lines.push(`    direction ${sg.direction}`);
-			for (const childId of sg.children) emitNode(childId, "    ");
-			for (const e of ast.edges) {
-				if (memberOf.get(e.from) === sg.id && memberOf.get(e.to) === sg.id) {
-					emitEdge(e, "    ");
+		const emitScope = (scope: string | undefined, indent: string): void => {
+			for (const sg of ast.subgraphs) {
+				if (memberOf.get(sg.id) !== scope) continue;
+				const title = sg.label
+					? `[${labelSource(sg.label, sg.labelType === "markdown")}]`
+					: "";
+				lines.push(`${indent}subgraph ${sg.id}${title}`);
+				if (sg.direction) lines.push(`${indent}  direction ${sg.direction}`);
+				for (const childId of sg.children) {
+					const node = nodes.get(childId);
+					if (!node || emittedNodes.has(childId)) continue;
+					emittedNodes.add(childId);
+					lines.push(`${indent}  ${nodeDecl(node)}`);
 				}
+				emitScope(sg.id, `${indent}  `);
+				for (const e of ast.edges) {
+					if (memberOf.get(e.from) === sg.id && memberOf.get(e.to) === sg.id) {
+						emitEdge(e, `${indent}  `);
+					}
+				}
+				lines.push(`${indent}end`);
 			}
-			lines.push(`  end`);
-		}
+		};
+		emitScope(undefined, "  ");
 
 		for (const node of ast.nodes) {
 			if (memberOf.has(node.id)) continue;
-			emitNode(node.id, "  ");
+			emittedNodes.add(node.id);
+			lines.push(`  ${nodeDecl(node)}`);
 		}
-
 		for (const e of ast.edges) {
 			const fromSg = memberOf.get(e.from);
 			const toSg = memberOf.get(e.to);
@@ -344,191 +559,156 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 			emitEdge(e, "  ");
 		}
 
+		for (const e of ast.edges) {
+			if (!e.id) continue;
+			const props: string[] = [];
+			if (e.animation) props.push(`animation: ${e.animation}`);
+			if (e.curve) props.push(`curve: ${e.curve}`);
+			if (e.step !== undefined) props.push(`step: ${e.step}`);
+			if (props.length > 0) lines.push(`  ${e.id}@{ ${props.join(", ")} }`);
+		}
+		for (const sg of ast.subgraphs) {
+			if (sg.collapsed) lines.push(`  ${sg.id}@{ view: collapsed }`);
+		}
+		for (const [name, styles] of Object.entries(ast.classDefs ?? {})) {
+			lines.push(`  classDef ${name} ${joinStyles(styles)}`);
+		}
+		const styled = [
+			...ast.nodes,
+			...ast.subgraphs,
+			...ast.edges.filter((e) => e.id),
+		] as Array<{ id: string; classes?: string[]; styles?: string[] }>;
+		for (const target of styled) {
+			for (const name of target.classes ?? []) {
+				lines.push(`  class ${target.id} ${name}`);
+			}
+			if (target.styles?.length && subgraphs.has(target.id) === false) {
+				if (nodes.has(target.id)) {
+					lines.push(`  style ${target.id} ${joinStyles(target.styles)}`);
+				}
+			} else if (target.styles?.length) {
+				lines.push(`  style ${target.id} ${joinStyles(target.styles)}`);
+			}
+		}
+		if (ast.defaultLinkStyle || ast.defaultInterpolate) {
+			const curve = ast.defaultInterpolate
+				? ` interpolate ${ast.defaultInterpolate}`
+				: "";
+			const styles = ast.defaultLinkStyle
+				? ` ${joinStyles(ast.defaultLinkStyle)}`
+				: "";
+			lines.push(`  linkStyle default${curve}${styles}`);
+		}
+		emittedEdges.forEach((e, index) => {
+			if (e.styles?.length) {
+				lines.push(`  linkStyle ${index} ${joinStyles(e.styles)}`);
+			}
+		});
+		for (const node of ast.nodes) {
+			const click = node.click;
+			if (!click) continue;
+			const tooltip = click.tooltip ? ` "${click.tooltip}"` : "";
+			const target = click.target ? ` ${click.target}` : "";
+			if (click.href) {
+				lines.push(
+					`  click ${node.id} href "${click.href}"${tooltip}${target}`,
+				);
+			} else if (click.callback && click.callbackArgs !== undefined) {
+				lines.push(
+					`  click ${node.id} call ${click.callback}(${click.callbackArgs})${tooltip}`,
+				);
+			} else if (click.callback) {
+				lines.push(`  click ${node.id} ${click.callback}${tooltip}`);
+			}
+		}
+
 		return lines.join("\n");
 	}
 
-	// Containment + scope-partitioning lifted to `src/scope.ts` and shared
-	// with the class diagram. See `buildContainmentMap` /
-	// `partitionEdgesByScope` calls in the constructor above.
+	// ─── What the shared layout asks for ─────────────────────────────────────
 
-	// ─── Recursive scope layout ──────────────────────────────────────────────
-
-	/** Lay out a single scope. Real nodes in this scope become leaf layout
-	 * nodes; child subgraphs are laid out recursively and inserted as sized
-	 * compound nodes. The shared layout pipeline then ranks/orders/places
-	 * the whole thing in one pass — compounds participate as atomic boxes,
-	 * which is what makes the resulting subgraph rendering tight. */
-	private layoutScope(
-		scopeId: string,
-		allNodes: FlowNode[],
-		allSubgraphs: FlowSubgraph[],
-	): LayoutResult {
-		const layoutNodes: LayoutNode[] = [];
-
-		for (const n of allNodes) {
-			if ((this.containing.get(n.id) ?? ROOT_SCOPE) !== scopeId) continue;
-			layoutNodes.push({
+	/** A scope's nodes, then its subgraphs, each of those laid out first
+	 * and taking part as one sized box. */
+	protected scopeNodes(scope: string, horizontal: boolean): LayoutNode[] {
+		const nodes: LayoutNode[] = [];
+		for (const n of this.ast.nodes) {
+			if ((this.containing.get(n.id) ?? ROOT_SCOPE) !== scope) continue;
+			const size = this.nodeSize(n, horizontal);
+			nodes.push({
 				id: n.id,
 				kind: "node",
-				width: this.shapeWidth(n),
-				height: this.shapeHeight(n),
+				width: size.width,
+				height: size.height,
 				node: n,
 			});
 		}
-
-		for (const sg of allSubgraphs) {
-			if ((this.containing.get(sg.id) ?? ROOT_SCOPE) !== scopeId) continue;
-			const innerLayout = this.layoutScope(sg.id, allNodes, allSubgraphs);
-			const labelText = sg.label ?? sg.id;
-			const labelW =
-				Math.ceil(estimateTextWidth(labelText)) + COMPOUND_SIDE_PAD * 2;
-			const innerW = Math.max(innerLayout.width, labelW);
-			const compoundW = innerW + COMPOUND_SIDE_PAD * 2;
-			const compoundH =
-				innerLayout.height +
-				COMPOUND_HEADER +
-				this.topInnerPad(sg.id) +
-				COMPOUND_BOTTOM_PAD;
-			layoutNodes.push({
+		for (const sg of this.ast.subgraphs) {
+			if ((this.containing.get(sg.id) ?? ROOT_SCOPE) !== scope) continue;
+			const innerLayout = this.layoutScope(sg.id);
+			const label = plainLabel(sg.label ?? sg.id, sg.labelType);
+			const labelRoom =
+				Math.ceil(estimateTextWidth(label)) + COMPOUND_SIDE_PAD * 2;
+			const size = this.compoundSize(sg.id, innerLayout, labelRoom);
+			nodes.push({
 				id: sg.id,
 				kind: "compound",
-				width: compoundW,
-				height: compoundH,
+				width: size.width,
+				height: size.height,
 				innerLayout,
-				label: labelText,
+				label,
 			});
 		}
-
-		const scopeEdges = this.edgesByScope.get(scopeId) ?? [];
-		const internalEdges: InternalEdge[] = scopeEdges.map((e) => ({
-			from: e.from,
-			to: e.to,
-			label: e.label,
-			kind: e.kind,
-			isBack: false,
-			original: e,
-		}));
-		// Phantoms for cross-scope edges whose LCA is this scope. They feed
-		// the rank/ordering pass so compounds rank above their downstream
-		// out-of-scope targets and below their upstream out-of-scope sources.
-		for (const ph of this.phantomsByScope.get(scopeId) ?? []) {
-			internalEdges.push({
-				from: ph.from,
-				to: ph.to,
-				kind: "arrow",
-				isBack: false,
-				original: ph.original,
-				phantom: true,
-			});
-		}
-
-		const back = classifyBackEdges(layoutNodes, internalEdges);
-		for (const e of internalEdges) {
-			if (back.has(e) || e.from === e.to) e.isBack = true;
-		}
-
-		const forward = internalEdges.filter((e) => !e.isBack);
-		const ranks = assignRanks(layoutNodes, forward);
-
-		const virtualNodes = insertVirtualNodes<LayoutNode, InternalEdge>(
-			internalEdges,
-			ranks,
-			(id) => ({ id, kind: "virtual", width: 1, height: 1 }),
-		);
-
-		const allLayoutNodes = [...layoutNodes, ...virtualNodes];
-		const segmentEdges = buildSegmentEdges(internalEdges);
-
-		const groups = new Map<number, LayoutNode[]>();
-		for (const n of allLayoutNodes) {
-			const r = ranks.get(n.id) ?? 0;
-			const list = groups.get(r) ?? [];
-			list.push(n);
-			groups.set(r, list);
-		}
-		const sortedRanks = [...groups.keys()].sort((a, b) => a - b);
-
-		const lanes = this.computeLanes(allLayoutNodes, internalEdges, scopeEdges);
-		// Lane is the primary tiebreaker; for tied lanes, return 0 so the
-		// stable sort preserves the rank's current order across sweeps.
-		reorderRanksByMedian(groups, sortedRanks, segmentEdges, (a, b) => {
-			const la = lanes.get(a.id) ?? 0;
-			const lb = lanes.get(b.id) ?? 0;
-			return la - lb;
-		});
-
-		const { placements, width, height } = assignColumnPositions(
-			groups,
-			sortedRanks,
-			RANK_GAP_Y,
-			NODE_GAP_X,
-		);
-		barycenterLoneRanks(placements, segmentEdges, sortedRanks, groups);
-
-		const routes = this.routeScope(placements, internalEdges, width, height);
-		if (routes.shiftX > 0) {
-			for (const p of placements.values()) {
-				p.x += routes.shiftX;
-				p.cx += routes.shiftX;
-			}
-		}
-		return {
-			placements,
-			edges: internalEdges,
-			routed: routes.routed,
-			width: routes.width,
-			height: routes.height,
-		};
+		return nodes;
 	}
 
-	/** Route this scope's own edges (one per AST edge; phantoms only rank)
-	 * through the shared router, with sources and targets projected onto
-	 * diamond and cylinder outlines. Channels may spill past the nodes; the
-	 * scope grows to hold them, shifting right for a spill on the left. */
-	private routeScope(
-		placements: Map<string, Placement>,
-		internalEdges: InternalEdge[],
-		width: number,
-		height: number,
-	): {
-		routed: { edge: FlowEdge; route: RoutedEdge }[];
-		shiftX: number;
-		width: number;
-		height: number;
-	} {
-		const nodes = new Map<string, RoutePlacement>();
-		for (const p of placements.values()) {
-			nodes.set(p.node.id, {
-				id: p.node.id,
-				x: p.x,
-				y: p.y,
-				width: p.node.width,
-				height: p.node.height,
-				cx: p.cx,
-				cy: p.cy,
-				virtual: p.node.kind === "virtual",
-			});
+	protected gaps(): { rank: number; node: number; label: number } {
+		return { rank: RANK_GAP_Y, node: NODE_GAP_X, label: RANK_LABEL_PAD };
+	}
+
+	/** Lane is the tiebreaker; for tied lanes the stable sort preserves the
+	 * rank's current order across sweeps. */
+	protected override rankOrder(
+		scope: string,
+		nodes: LayoutNode[],
+		edges: ScopeEdge<FlowEdge>[],
+	): (a: LayoutNode, b: LayoutNode) => number {
+		const lanes = this.computeLanes(
+			nodes,
+			edges,
+			this.edgesByScope.get(scope) ?? [],
+		);
+		return (a, b) => (lanes.get(a.id) ?? 0) - (lanes.get(b.id) ?? 0);
+	}
+
+	/** A fork is one arrow that branches: its edges share a fork key, and
+	 * it carries its label once, on its first edge. An edge that runs back
+	 * up is no part of its fork. */
+	protected override routeScope(
+		scope: string,
+		layout: ScopeLayout<LayoutNode, FlowEdge>,
+		horizontal: boolean,
+	): void {
+		const labelled = new Set<string>();
+		for (const e of layout.edges) {
+			if (e.phantom || e.original.fork === undefined || e.isBack) continue;
+			e.fork = String(e.original.fork);
+			const key = `${e.from}\n${e.fork}`;
+			if (labelled.has(key)) e.label = undefined;
+			labelled.add(key);
 		}
-		const originals: FlowEdge[] = [];
-		const seen = new Set<FlowEdge>();
-		const edges: RouteEdge[] = [];
-		for (const e of internalEdges) {
-			if (e.phantom || seen.has(e.original)) continue;
-			seen.add(e.original);
-			originals.push(e.original);
-			edges.push({
-				key: String(originals.length - 1),
-				from: e.from,
-				to: e.to,
-				label: e.label,
-				isBack: e.isBack,
-				chain: e.chain,
-			});
-		}
-		const result = routeEdges(nodes, edges, {
+		super.routeScope(scope, layout, horizontal);
+	}
+
+	/** Sources and targets are projected onto diamond and cylinder
+	 * outlines. */
+	protected override routeOptions(
+		placements: Map<string, Placement<LayoutNode>>,
+		horizontal: boolean,
+	): RouteOptions {
+		return {
 			anchor: (node, role, aimX) => {
 				const shape = placements.get(node.id)?.node.node?.shape;
-				if (shape === "diamond") {
+				if (shape === "diam") {
 					return this.diamondEdgePoint(
 						node.cx,
 						node.y,
@@ -538,7 +718,9 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 						role === "source" ? "bottom" : "top",
 					);
 				}
-				if (shape === "cylinder") {
+				// A cylinder's caps are at its top and bottom, which a
+				// sideways flow does not meet.
+				if (shape === "cyl" && !horizontal) {
 					return this.cylinderEdgePoint(
 						node.cx,
 						node.y,
@@ -552,175 +734,49 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 					? { x: aimX, y: node.y + node.height }
 					: { x: aimX, y: node.y };
 			},
-		});
-		const shiftX = Math.max(0, -result.bounds.x1);
-		const routed = result.edges.map((route) => ({
-			edge: originals[Number(route.key)] as FlowEdge,
-			route: shiftX
-				? {
-						...route,
-						d: translatePath(route.d, shiftX, 0),
-						label: route.label
-							? { ...route.label, x: route.label.x + shiftX }
-							: undefined,
-					}
-				: route,
-		}));
-		return {
-			routed,
-			shiftX,
-			width: Math.max(width, result.bounds.x2) + shiftX,
-			height: Math.max(height, result.bounds.y2),
 		};
 	}
 
-	// ─── Recursive placement lookup ──────────────────────────────────────────
+	// ─── Rendering ───────────────────────────────────────────────────────────
 
-	/** Look up a placement by id anywhere in the nested layout, returning its
-	 * geometry in root coordinates. */
-	private findPlacement(
-		layout: LayoutResult,
-		id: string,
-		offsetX: number,
-		offsetY: number,
-	):
-		| { node: LayoutNode; x: number; y: number; cx: number; cy: number }
-		| undefined {
-		const direct = layout.placements.get(id);
-		if (direct) {
-			return {
-				node: direct.node,
-				x: direct.x + offsetX,
-				y: direct.y + offsetY,
-				cx: direct.cx + offsetX,
-				cy: direct.cy + offsetY,
-			};
-		}
-		for (const p of layout.placements.values()) {
-			if (p.node.kind === "compound" && p.node.innerLayout) {
-				const childOX = p.x + offsetX + COMPOUND_SIDE_PAD;
-				const childOY =
-					p.y + offsetY + COMPOUND_HEADER + this.topInnerPad(p.node.id);
-				const hit = this.findPlacement(
-					p.node.innerLayout,
-					id,
-					childOX,
-					childOY,
-				);
-				if (hit) return hit;
-			}
-		}
-		return undefined;
+	/** A subgraph's rectangle and header. */
+	protected renderCompound(p: Placement<LayoutNode>): string[] {
+		const subgraph = this.ast.subgraphs.find((sg) => sg.id === p.node.id);
+		// The `default` class is for nodes; a subgraph takes only the
+		// classes and styles it is given.
+		const styles = subgraph
+			? stylesOf(this.ast.classDefs, subgraph, false)
+			: [];
+		const look =
+			styles.length > 0
+				? shapeLook(styles, {
+						fill: "white",
+						stroke: COLOR_COMPOUND_HEADER_FILL,
+						strokeWidth: STROKE_EMPHASIZED,
+					})
+				: undefined;
+		return [
+			renderCompoundFrame({
+				x: p.x,
+				y: p.y,
+				width: p.node.width,
+				height: p.node.height,
+				headerHeight: COMPOUND_HEADER,
+				label: p.node.label ?? p.node.id,
+				fill: look?.fill,
+				stroke: look?.stroke,
+				strokeWidth: look?.strokeWidth,
+				extra: look?.extra,
+				labelAttrs: look?.text,
+			}),
+		];
 	}
 
-	// ─── Rendering: walk layouts recursively ─────────────────────────────────
-
-	/** Background pass: draw each compound's rectangle + header. Recurses so
-	 * nested compounds get their own boxes. Runs before edges and leaf nodes
-	 * so cluster fills sit beneath everything. */
-	private renderCompoundBackgrounds(
-		layout: LayoutResult,
-		offsetX: number,
-		offsetY: number,
-		out: string[],
-	): void {
-		for (const p of layout.placements.values()) {
-			if (p.node.kind !== "compound") continue;
-			const x = p.x + offsetX;
-			const y = p.y + offsetY;
-			out.push(
-				renderCompoundFrame({
-					x,
-					y,
-					width: p.node.width,
-					height: p.node.height,
-					headerHeight: COMPOUND_HEADER,
-					label: p.node.label ?? p.node.id,
-				}),
-			);
-			if (p.node.innerLayout) {
-				this.renderCompoundBackgrounds(
-					p.node.innerLayout,
-					x + COMPOUND_SIDE_PAD,
-					y + COMPOUND_HEADER + this.topInnerPad(p.node.id),
-					out,
-				);
-			}
-		}
-	}
-
-	/** Render leaf nodes (the actual shape SVG) by walking the nested
-	 * layouts. Compound nodes themselves are drawn by
-	 * `renderCompoundBackgrounds`; here we only emit shapes for `kind: "node"`. */
-	private renderLayoutNodes(
-		layout: LayoutResult,
-		offsetX: number,
-		offsetY: number,
-		out: string[],
-	): void {
-		for (const p of layout.placements.values()) {
-			if (p.node.kind === "node" && p.node.node) {
-				this.renderNode(
-					{
-						node: p.node,
-						x: p.x + offsetX,
-						y: p.y + offsetY,
-						cx: p.cx + offsetX,
-						cy: p.cy + offsetY,
-					},
-					out,
-				);
-			} else if (p.node.kind === "compound" && p.node.innerLayout) {
-				this.renderLayoutNodes(
-					p.node.innerLayout,
-					p.x + offsetX + COMPOUND_SIDE_PAD,
-					p.y + offsetY + COMPOUND_HEADER + this.topInnerPad(p.node.id),
-					out,
-				);
-			}
-		}
-	}
-
-	/** Render edges in every scope, recursively. Each scope's edges use that
-	 * scope's placements (compounds appear as ordinary placements there). */
-	private renderEdgesRecursive(
-		layout: LayoutResult,
-		offsetX: number,
-		offsetY: number,
-		out: string[],
-	): void {
-		// Recurse into compound children first.
-		for (const p of layout.placements.values()) {
-			if (p.node.kind === "compound" && p.node.innerLayout) {
-				this.renderEdgesRecursive(
-					p.node.innerLayout,
-					p.x + offsetX + COMPOUND_SIDE_PAD,
-					p.y + offsetY + COMPOUND_HEADER + this.topInnerPad(p.node.id),
-					out,
-				);
-			}
-		}
-		for (const { edge, route } of layout.routed) {
-			const stroke = edge.kind === "thick" ? COLOR_EDGE_THICK : COLOR_EDGE;
-			const strokeWidth = edge.kind === "thick" ? 2 : 1;
-			const dashAttr = edge.kind === "dotted" ? ' stroke-dasharray="2,3"' : "";
-			const marker =
-				edge.kind === "line"
-					? ""
-					: ` marker-end="url(#flow-arr${edge.kind === "thick" ? "-thick" : ""})"`;
-			out.push(
-				`<path d="${translatePath(route.d, offsetX, offsetY)}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}${marker}/>`,
-			);
-			if (route.label) {
-				out.push(
-					edgeLabel(
-						route.label.x + offsetX,
-						route.label.y + offsetY,
-						route.label.text,
-						route.label.anchor,
-					),
-				);
-			}
+	/** The edges of every scope, each scope's after those of the scopes
+	 * inside it. */
+	private renderScopeEdges(out: string[]): void {
+		for (const { edge, d, label } of this.routes("innerFirst")) {
+			out.push(...this.drawEdge(edge.original, { runs: [d], label }));
 		}
 	}
 
@@ -729,8 +785,38 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 	 * positions and draw a single path that crosses any compound boundaries. */
 	private renderCrossScopeEdges(out: string[]): void {
 		for (const e of this.crossScopeEdges) {
-			this.renderCrossScopeEdge(e, out);
+			if (e.stroke === "invisible") continue;
+			this.crossFrame = this.frameFor(e);
+			const geometry = this.crossScopeGeometry(e);
+			if (!geometry) continue;
+			out.push(...this.drawEdge(e, turnGeometry(geometry, this.crossFrame)));
 		}
+	}
+
+	/** An edge as SVG: each stretch of its line, a marker at either end,
+	 * its label, and whatever moves along it. */
+	private drawEdge(edge: FlowEdge, geometry: EdgeGeometry): string[] {
+		const pen = this.edgePen(edge);
+		if (pen.hidden) return [];
+		const marching = edge.animation
+			? `<animate attributeName="stroke-dashoffset" from="${edge.stroke === "dotted" ? 5 : 14}" to="0" dur="${ANIMATION_SECONDS[edge.animation]}s" repeatCount="indefinite"/>`
+			: "";
+		const last = geometry.runs.length - 1;
+		const out = geometry.runs.map((d, i) => {
+			const attrs = `d="${d}" fill="none" stroke="${pen.stroke}" stroke-width="${pen.strokeWidth}"${pen.dashAttr}${i === 0 ? pen.markerStart : ""}${i === last ? pen.markerEnd : ""}`;
+			return marching
+				? `<path ${attrs}>${marching}</path>`
+				: `<path ${attrs}/>`;
+		});
+		const dot = this.stepDot(edge, pen, geometry.runs);
+		if (dot) out.push(dot);
+		const label = geometry.label;
+		if (label) {
+			out.push(
+				edgeLabel(label.x, label.y, label.text, label.anchor, pen.labelFill),
+			);
+		}
+		return out;
 	}
 
 	/** Route a single edge whose endpoints live in different scopes. Going
@@ -743,18 +829,19 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 	 * leaves the source's bottom and runs beneath it, or leaves its right
 	 * side where that way is blocked, climbs a channel to the right of the
 	 * diagram, and enters the target's right side or a compound's top. */
-	private renderCrossScopeEdge(orig: FlowEdge, out: string[]): void {
-		const fromP = this.findPlacement(this.layout, orig.from, 0, 0);
-		const toP = this.findPlacement(this.layout, orig.to, 0, 0);
-		if (!fromP || !toP) return;
-
-		const stroke = orig.kind === "thick" ? COLOR_EDGE_THICK : COLOR_EDGE;
-		const strokeWidth = orig.kind === "thick" ? 2 : 1;
-		const dashAttr = orig.kind === "dotted" ? ' stroke-dasharray="2,3"' : "";
-		const marker =
-			orig.kind === "line"
-				? ""
-				: ` marker-end="url(#flow-arr${orig.kind === "thick" ? "-thick" : ""})"`;
+	private crossScopeGeometry(orig: FlowEdge): EdgeGeometry | undefined {
+		const fromP = this.flowPlaced(orig.from);
+		const toP = this.flowPlaced(orig.to);
+		if (!fromP || !toP) return undefined;
+		const text = this.edgeText(orig);
+		/** The edge's geometry, with its label at a point if it has one. */
+		const edge = (
+			runs: string[],
+			x: number,
+			y: number,
+			anchor: TextAnchor = "start",
+		): EdgeGeometry =>
+			text ? { runs, label: { x, y, text, anchor } } : { runs };
 
 		const twinX = this.crossTwins.get(orig);
 		if (twinX !== undefined) {
@@ -763,26 +850,17 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 			const x = twinX + (goingDown ? CROSS_TWIN_OFFSET : -CROSS_TWIN_OFFSET);
 			const y1 = goingDown ? fromP.y + fromP.node.height : fromP.y;
 			const y2 = goingDown ? toP.y : toP.y + toP.node.height;
-			out.push(
-				...this.verticalRun(
-					x,
-					y1,
-					y2,
-					this.headerBands(orig.from, orig.to),
-					`stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}`,
-					marker,
-				),
+			const runs = this.verticalRun(
+				x,
+				y1,
+				y2,
+				this.headerBands(orig.from, orig.to),
 			);
-			if (orig.label) {
-				const lower = goingDown ? orig.to : orig.from;
-				const labelY = this.enclosingTop(lower) - CROSS_LABEL_GAP;
-				out.push(
-					goingDown
-						? edgeLabel(x + EDGE_LABEL_OFFSET, labelY, orig.label)
-						: edgeLabel(x - EDGE_LABEL_OFFSET, labelY, orig.label, "end"),
-				);
-			}
-			return;
+			const lower = goingDown ? orig.to : orig.from;
+			const labelY = this.enclosingTop(lower) - CROSS_LABEL_GAP;
+			return goingDown
+				? edge(runs, x + EDGE_LABEL_OFFSET, labelY)
+				: edge(runs, x - EDGE_LABEL_OFFSET, labelY, "end");
 		}
 
 		const channelX = this.crossBackChannels.get(orig);
@@ -818,19 +896,11 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 					`Q ${toP.cx} ${overY} ${toP.cx} ${overY + r}`,
 					`L ${toP.cx} ${toP.y}`,
 				].join(" ");
-				out.push(
-					`<path d="${overPath}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}${marker}/>`,
+				return edge(
+					[overPath],
+					channelX + EDGE_LABEL_OFFSET,
+					(startY + overY) / 2 + 4,
 				);
-				if (orig.label) {
-					out.push(
-						edgeLabel(
-							channelX + EDGE_LABEL_OFFSET,
-							(startY + overY) / 2 + 4,
-							orig.label,
-						),
-					);
-				}
-				return;
 			}
 			const path = [
 				...start,
@@ -839,19 +909,11 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 				`Q ${channelX} ${endY} ${channelX - r} ${endY}`,
 				`L ${endX} ${endY}`,
 			].join(" ");
-			out.push(
-				`<path d="${path}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}${marker}/>`,
+			return edge(
+				[path],
+				channelX + EDGE_LABEL_OFFSET,
+				(startY + endY) / 2 + 4,
 			);
-			if (orig.label) {
-				out.push(
-					edgeLabel(
-						channelX + EDGE_LABEL_OFFSET,
-						(startY + endY) / 2 + 4,
-						orig.label,
-					),
-				);
-			}
-			return;
 		}
 
 		// Straight where it fits: when one end's x lies inside the other
@@ -874,7 +936,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		let minJogY = sy + 16;
 		const sourceScope = this.containing.get(orig.from);
 		if (sourceScope && sourceScope !== ROOT_SCOPE) {
-			const compoundP = this.findPlacement(this.layout, sourceScope, 0, 0);
+			const compoundP = this.flowPlaced(sourceScope);
 			if (compoundP) {
 				minJogY = Math.max(
 					minJogY,
@@ -885,7 +947,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		let maxJogY = ey - 16;
 		const targetScope = this.containing.get(orig.to);
 		if (targetScope && targetScope !== ROOT_SCOPE) {
-			const compoundP = this.findPlacement(this.layout, targetScope, 0, 0);
+			const compoundP = this.flowPlaced(targetScope);
 			if (compoundP) {
 				maxJogY = Math.min(compoundP.y - CLEARANCE, maxJogY);
 			}
@@ -895,48 +957,35 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		// enclosing compound — rather than at the target's X, which may pass
 		// through nodes that sit above the target.
 		const preferredJogY = ey - 28;
-		const jogY = Math.max(minJogY, Math.min(maxJogY, preferredJogY));
+		const jogY = clamp(preferredJogY, minJogY, maxJogY);
 
+		let runs: string[];
 		if (Math.abs(sx - ex) < 1) {
-			out.push(
-				...this.verticalRun(
-					sx,
-					sy,
-					ey,
-					this.headerBands(orig.from, orig.to),
-					`stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}`,
-					marker,
-				),
-			);
+			runs = this.verticalRun(sx, sy, ey, this.headerBands(orig.from, orig.to));
 		} else {
 			const r = 6;
 			const dir = ex > sx ? 1 : -1;
-			const path = [
-				`M ${sx} ${sy}`,
-				`L ${sx} ${jogY - r}`,
-				`Q ${sx} ${jogY} ${sx + dir * r} ${jogY}`,
-				`L ${ex - dir * r} ${jogY}`,
-				`Q ${ex} ${jogY} ${ex} ${jogY + r}`,
-				`L ${ex} ${ey}`,
-			].join(" ");
-			out.push(
-				`<path d="${path}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}${marker}/>`,
-			);
+			runs = [
+				[
+					`M ${sx} ${sy}`,
+					`L ${sx} ${jogY - r}`,
+					`Q ${sx} ${jogY} ${sx + dir * r} ${jogY}`,
+					`L ${ex - dir * r} ${jogY}`,
+					`Q ${ex} ${jogY} ${ex} ${jogY + r}`,
+					`L ${ex} ${ey}`,
+				].join(" "),
+			];
 		}
 
-		if (orig.label) {
-			// Same source-side descent positioning as in-scope L-shape edges,
-			// kept above the box the edge enters.
-			const labelY = Math.min(
-				jogY + 16,
-				this.enclosingTop(orig.to) - CROSS_LABEL_GAP,
-			);
-			if (ex >= sx) {
-				out.push(edgeLabel(ex - EDGE_LABEL_OFFSET, labelY, orig.label, "end"));
-			} else {
-				out.push(edgeLabel(ex + EDGE_LABEL_OFFSET, labelY, orig.label));
-			}
-		}
+		// Same source-side descent positioning as in-scope L-shape edges,
+		// kept above the box the edge enters.
+		const labelY = Math.min(
+			jogY + 16,
+			this.enclosingTop(orig.to) - CROSS_LABEL_GAP,
+		);
+		return ex >= sx
+			? edge(runs, ex - EDGE_LABEL_OFFSET, labelY, "end")
+			: edge(runs, ex + EDGE_LABEL_OFFSET, labelY);
 	}
 
 	/** The y a climbing edge runs along beneath its source on the way to its
@@ -951,22 +1000,29 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		const around = new Set([e.from, ...this.scopesOf(e.from)]);
 		const boxes: Array<{ x: number; y: number; w: number; h: number }> = [];
 		let outerBottom = from.y + from.node.height;
-		const walk = (layout: LayoutResult, ox: number, oy: number) => {
+		const walk = (
+			layout: ScopeLayout<LayoutNode, FlowEdge>,
+			ox: number,
+			oy: number,
+		) => {
 			for (const p of layout.placements.values()) {
 				if (p.node.kind === "virtual") continue;
 				const x = p.x + ox;
 				const y = p.y + oy;
+				const flow = this.crossFrame.toFlow({
+					x,
+					y,
+					width: p.node.width,
+					height: p.node.height,
+				});
 				if (!around.has(p.node.id)) {
-					boxes.push({ x, y, w: p.node.width, h: p.node.height });
+					boxes.push({ x: flow.x, y: flow.y, w: flow.width, h: flow.height });
 					continue;
 				}
-				outerBottom = Math.max(outerBottom, y + p.node.height);
+				outerBottom = Math.max(outerBottom, flow.y + flow.height);
 				if (p.node.innerLayout) {
-					walk(
-						p.node.innerLayout,
-						x + COMPOUND_SIDE_PAD,
-						y + COMPOUND_HEADER + this.topInnerPad(p.node.id),
-					);
+					const inner = this.innerOrigin(p.node, x, y);
+					walk(p.node.innerLayout, inner.x, inner.y);
 				}
 			}
 		};
@@ -1002,84 +1058,64 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		return right - left >= room ? (left + right) / 2 : undefined;
 	}
 
-	/** The header strips, as [top, bottom], of every compound that holds one
-	 * of `a` and `b` but not the other: the ones an edge between them crosses. */
-	private headerBands(a: string, b: string): Array<[number, number]> {
-		const scopesA = this.scopesOf(a);
-		const scopesB = this.scopesOf(b);
-		const crossed = [
-			...scopesA.filter((s) => !scopesB.includes(s)),
-			...scopesB.filter((s) => !scopesA.includes(s)),
-		];
-		const bands: Array<[number, number]> = [];
+	/** The header strips of every compound that holds one of `a` and `b`
+	 * but not the other, the ones an edge between them may cross: each as
+	 * [top, bottom, left, right] in the edge's flow space. */
+	private headerBands(a: string, b: string): HeaderBand[] {
+		const crossed = [...this.scopesApart(a, b), ...this.scopesApart(b, a)];
+		const bands: HeaderBand[] = [];
 		for (const scope of crossed) {
-			const placed = this.findPlacement(this.layout, scope, 0, 0);
-			if (placed) bands.push([placed.y, placed.y + COMPOUND_HEADER]);
+			const placed = this.findPlacement(scope);
+			if (!placed) continue;
+			const strip = this.crossFrame.toFlow({
+				x: placed.x,
+				y: placed.y,
+				width: placed.node.width,
+				height: COMPOUND_HEADER,
+			});
+			bands.push([
+				strip.y,
+				strip.y + strip.height,
+				strip.x,
+				strip.x + strip.width,
+			]);
 		}
 		return bands;
 	}
 
 	/** A vertical line from `y1` to `y2` that passes behind each band, so it
-	 * never runs through a compound's title. The arrowhead goes on the last
-	 * stretch. */
+	 * never runs through a compound's title: the path data of each stretch
+	 * that shows, in the order the line is drawn. */
 	private verticalRun(
 		x: number,
 		y1: number,
 		y2: number,
-		bands: Array<[number, number]>,
-		style: string,
-		marker: string,
+		bands: HeaderBand[],
 	): string[] {
 		const lo = Math.min(y1, y2);
 		const hi = Math.max(y1, y2);
 		const shown: Array<[number, number]> = [];
 		let from = lo;
-		for (const [top, bottom] of [...bands].sort((p, q) => p[0] - q[0])) {
-			if (bottom <= from || top >= hi) continue;
+		for (const [top, bottom, left, right] of [...bands].sort(
+			(p, q) => p[0] - q[0],
+		)) {
+			if (bottom <= from || top >= hi || x < left || x > right) continue;
 			if (top > from) shown.push([from, top]);
 			from = Math.max(from, bottom);
 		}
 		if (from < hi) shown.push([from, hi]);
 		if (y2 < y1) shown.reverse();
-		return shown.map(([top, bottom], i) => {
+		return shown.map(([top, bottom]) => {
 			const [start, end] = y2 < y1 ? [bottom, top] : [top, bottom];
-			const head = i === shown.length - 1 ? marker : "";
-			return `<line x1="${x}" y1="${start}" x2="${x}" y2="${end}" ${style}${head}/>`;
+			return `M ${x} ${start} L ${x} ${end}`;
 		});
-	}
-
-	/** Padding between a compound's header and its inner layout. */
-	private topInnerPad(id: string): number {
-		return this.crossedTops.has(id)
-			? COMPOUND_TOP_CROSSED_PAD
-			: COMPOUND_TOP_INNER_PAD;
-	}
-
-	/** Every compound that holds `id`, innermost first. */
-	private scopesOf(id: string): string[] {
-		const scopes: string[] = [];
-		for (
-			let scope = this.containing.get(id);
-			scope && scope !== ROOT_SCOPE;
-			scope = this.containing.get(scope)
-		) {
-			scopes.push(scope);
-		}
-		return scopes;
 	}
 
 	/** Top of the outermost box that holds `id`, or of `id` itself when it
 	 * sits at the root. */
 	private enclosingTop(id: string): number {
-		let outer = id;
-		for (
-			let scope = this.containing.get(outer);
-			scope && scope !== ROOT_SCOPE;
-			scope = this.containing.get(outer)
-		) {
-			outer = scope;
-		}
-		return this.findPlacement(this.layout, outer, 0, 0)?.y ?? 0;
+		const outer = this.scopesOf(id).pop() ?? id;
+		return this.flowPlaced(outer)?.y ?? 0;
 	}
 
 	// ─── Lane assignment ─────────────────────────────────────────────────────
@@ -1092,7 +1128,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 	 * within-rank ordering so parallel branches occupy distinct columns. */
 	private computeLanes(
 		allNodes: LayoutNode[],
-		internalEdges: InternalEdge[],
+		internalEdges: ScopeEdge<FlowEdge>[],
 		astEdges: FlowEdge[],
 	): Map<string, number> {
 		// Index of each AST edge among its source's outgoing edges, in
@@ -1172,9 +1208,9 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 		desiredX: number,
 		side: "top" | "bottom",
 	): { x: number; y: number } {
-		const ry = CYLINDER_ELLIPSE_RY;
+		const ry = CYLINDER_CAP_RY;
 		const halfW = w / 2;
-		const dx = Math.max(-halfW, Math.min(halfW, desiredX - cx));
+		const dx = clamp(desiredX - cx, -halfW, halfW);
 		const t = Math.abs(dx) / halfW;
 		// Bezier control points at ±ry*0.55 produce a peak 0.1625*ry past the
 		// bbox edge — total ellipse depth from the shoulder is therefore
@@ -1200,7 +1236,7 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 	): { x: number; y: number } {
 		const halfW = w / 2;
 		const halfH = h / 2;
-		const dx = Math.max(-halfW, Math.min(halfW, desiredX - cx));
+		const dx = clamp(desiredX - cx, -halfW, halfW);
 		const t = Math.abs(dx) / halfW; // 0 at center point, 1 at side point
 		const cy = topY + halfH;
 		const peakY = side === "top" ? topY : topY + h;
@@ -1211,305 +1247,244 @@ export class FlowchartRenderer extends DiagramRenderer<FlowchartAST> {
 
 	// ─── Node rendering ──────────────────────────────────────────────────────────
 
-	private shapeWidth(node: FlowNode): number {
-		const label = node.label ?? node.id;
-		const min = node.shape === "circle" ? NODE_HEIGHT + 8 : 60;
-		return Math.max(
-			min,
-			Math.ceil(estimateTextWidth(label)) + NODE_HORIZONTAL_PAD * 2,
+	/** A node's label as lines of runs. */
+	private linesOf(node: FlowNode): TextLine[] {
+		return labelLines(node.label ?? node.id, node.labelType);
+	}
+
+	/** The box a node takes in the layout. */
+	private nodeSize(
+		node: FlowNode,
+		horizontal = false,
+	): { width: number; height: number } {
+		// A fork or join bar lies across the flow.
+		if (node.shape === "fork" && horizontal) {
+			const bar = shapeSize("fork", 0, 0);
+			return { width: bar.height, height: bar.width };
+		}
+		const lines = this.linesOf(node);
+		const labelled = Boolean(node.label);
+		const labelW = labelled ? Math.ceil(linesWidth(lines)) : 0;
+		const labelH = labelled ? linesHeight(lines) + MEDIA_LABEL_GAP : 0;
+		if (node.image) {
+			const side = node.image.h ?? node.image.w ?? IMAGE_SIZE;
+			const width = node.image.w ?? side;
+			return {
+				width: Math.max(width, labelW),
+				height: (node.image.h ?? side) + labelH,
+			};
+		}
+		if (node.icon) {
+			const side = Math.max(ICON_SIZE, node.icon.h ?? ICON_SIZE);
+			return { width: Math.max(side, labelW), height: side + labelH };
+		}
+		return shapeSize(
+			node.shape,
+			Math.ceil(linesWidth(lines)),
+			linesHeight(lines),
 		);
 	}
 
-	/** Per-shape height. Diamonds taper to roughly square so the rotated-rect
-	 * outline reads as a diamond; cylinders get extra height for the top/bottom
-	 * ellipses; circles match the shape width. Everything else uses the
-	 * default. */
-	private shapeHeight(node: FlowNode): number {
-		switch (node.shape) {
-			case "diamond":
-				return Math.max(
-					DIAMOND_HEIGHT_MIN,
-					Math.min(
-						DIAMOND_HEIGHT_MAX,
-						this.shapeWidth(node) * DIAMOND_HEIGHT_RATIO,
-					),
-				);
-			case "cylinder":
-				return CYLINDER_HEIGHT;
-			case "circle":
-			case "double-circle":
-				return this.shapeWidth(node);
-			default:
-				return NODE_HEIGHT;
-		}
+	/** An edge's label as the one line of plain text the router places. An
+	 * invisible edge has none. */
+	private edgeText(edge: FlowEdge): string | undefined {
+		if (!edge.label || edge.stroke === "invisible") return undefined;
+		return plainLabel(edge.label, edge.labelType) || undefined;
 	}
 
-	private renderNode(p: Placement, out: string[]): void {
+	/** How an edge is drawn: its stroke, dashes, and the markers at its
+	 * ends, after `linkStyle`, classes, and `style`. */
+	private edgePen(edge: FlowEdge): EdgePen {
+		const thick = edge.stroke === "thick";
+		const look = lineLook(
+			[
+				...(this.ast.defaultLinkStyle ?? []),
+				...stylesOf(this.ast.classDefs, edge, false),
+			],
+			{
+				stroke: thick ? COLOR_EDGE_THICK : COLOR_EDGE,
+				strokeWidth: thick ? 2 : 1,
+			},
+		);
+		const dash = look.dashed
+			? ""
+			: edge.stroke === "dotted"
+				? ' stroke-dasharray="2,3"'
+				: edge.animation
+					? ` stroke-dasharray="${ANIMATION_DASH}"`
+					: "";
+		const labelFill = look.labelFill;
+		return {
+			hidden: edge.stroke === "invisible",
+			stroke: look.stroke,
+			strokeWidth: look.strokeWidth,
+			dashAttr: `${dash}${look.extra}`,
+			markerStart:
+				edge.start === "none"
+					? ""
+					: ` marker-start="url(#${this.marker(edge.start, "start", look.stroke)})"`,
+			markerEnd:
+				edge.end === "none"
+					? ""
+					: ` marker-end="url(#${this.marker(edge.end, "end", look.stroke)})"`,
+			labelFill,
+		};
+	}
+
+	/** The id of the marker for one end of an edge, defining it on first
+	 * use. */
+	private marker(
+		kind: Exclude<FlowMarker, "none">,
+		end: "start" | "end",
+		color: string,
+	): string {
+		const id = `flow-${kind}-${end}-${color.replace(/[^a-zA-Z0-9]/g, "")}`;
+		if (!this.markers.has(id)) {
+			const head =
+				kind === "arrow"
+					? markerHeads.arrow(color)
+					: kind === "circle"
+						? markerHeads.dot(color)
+						: markerHeads.heavyCross(color);
+			this.markers.set(id, endMarker(id, head, end));
+		}
+		return id;
+	}
+
+	/** The dot that travels an edge on its `step` of a step-by-step flow,
+	 * shown only during that step of the cycle. */
+	private stepDot(
+		edge: FlowEdge,
+		pen: EdgePen,
+		runs: string[],
+	): string | undefined {
+		if (edge.step === undefined || runs.length === 0) return undefined;
+		const total = Math.max(
+			...this.ast.edges.map((e) => e.step ?? 0),
+			edge.step,
+		);
+		const from = (edge.step - 1) / total;
+		const to = edge.step / total;
+		const dur = `${total * STEP_SECONDS}s`;
+		const shown =
+			total === 1
+				? ""
+				: from === 0
+					? `<animate attributeName="opacity" values="1;0" keyTimes="0;${to}" calcMode="discrete" dur="${dur}" repeatCount="indefinite"/>`
+					: to === 1
+						? `<animate attributeName="opacity" values="0;1" keyTimes="0;${from}" calcMode="discrete" dur="${dur}" repeatCount="indefinite"/>`
+						: `<animate attributeName="opacity" values="0;1;0" keyTimes="0;${from};${to}" calcMode="discrete" dur="${dur}" repeatCount="indefinite"/>`;
+		return `<circle r="3.5" fill="${pen.stroke}"><animateMotion path="${runs.join(" ")}" dur="${dur}" keyPoints="0;0;1;1" keyTimes="0;${from};${to};1" calcMode="linear" repeatCount="indefinite"/>${shown}</circle>`;
+	}
+
+	/** Draw a node, inside its link when a `click` gives it one. */
+	protected renderNode(p: Placement<LayoutNode>): string[] {
 		const node = p.node.node;
-		if (!node) return;
+		if (!node) return [];
+		const parts: string[] = [];
+		this.drawNode(p, node, parts);
+		return node.click ? [wrapClick(node.click, parts)] : parts;
+	}
+
+	private drawNode(
+		p: Placement<LayoutNode>,
+		node: FlowNode,
+		out: string[],
+	): void {
 		const x = p.x;
 		const y = p.y;
 		const w = p.node.width;
 		const h = p.node.height;
-		const cx = p.cx;
-		const cy = p.cy;
-		const label = node.label ?? node.id;
-		const stroke = "#1f2937";
-		const fill = "#ffffff";
+		const look = shapeLook(stylesOf(this.ast.classDefs, node));
+		const stroke = look.stroke;
+		const fill = look.fill;
+		const sw = look.strokeWidth;
+		const extra = look.extra;
+		const lines = this.linesOf(node);
 
-		switch (node.shape) {
-			case "rect":
-				out.push(
-					`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
-				);
-				break;
-			case "round":
-				out.push(
-					`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8" ry="8" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
-				);
-				break;
-			case "stadium":
-				out.push(
-					`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${h / 2}" ry="${h / 2}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
-				);
-				break;
-			case "subroutine":
-				out.push(
-					`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
-					`<line x1="${x + 6}" y1="${y}" x2="${x + 6}" y2="${y + h}" stroke="${stroke}" stroke-width="1.2"/>`,
-					`<line x1="${x + w - 6}" y1="${y}" x2="${x + w - 6}" y2="${y + h}" stroke="${stroke}" stroke-width="1.2"/>`,
-				);
-				break;
-			case "cylinder": {
-				const ry = CYLINDER_ELLIPSE_RY;
-				// Outer outline: top ellipse → right side → bottom ellipse → left side.
-				// `C` cubic curves give a fuller, more elliptical top/bottom than
-				// the previous `Q` quadratics, so the cylinder reads clearly as a
-				// database shape rather than a rounded rect.
-				const path = [
-					`M ${x} ${y + ry}`,
-					`C ${x} ${y - ry * 0.55}, ${x + w} ${y - ry * 0.55}, ${x + w} ${y + ry}`,
-					`L ${x + w} ${y + h - ry}`,
-					`C ${x + w} ${y + h + ry * 0.55}, ${x} ${y + h + ry * 0.55}, ${x} ${y + h - ry}`,
-					`Z`,
-				].join(" ");
-				// Horizon line: front face of the top ellipse, mirrors the top
-				// outline so the cylinder has a clear cap.
-				const horizon = [
-					`M ${x} ${y + ry}`,
-					`C ${x} ${y + ry * 2.55}, ${x + w} ${y + ry * 2.55}, ${x + w} ${y + ry}`,
-				].join(" ");
-				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
-					`<path d="${horizon}" fill="none" stroke="${stroke}" stroke-width="1.2"/>`,
-				);
-				break;
-			}
-			case "circle": {
-				const r = Math.max(w, h) / 2;
-				out.push(
-					`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
-				);
-				break;
-			}
-			case "double-circle": {
-				const r = Math.max(w, h) / 2;
-				out.push(
-					`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
-					`<circle cx="${cx}" cy="${cy}" r="${r - 5}" fill="none" stroke="${stroke}" stroke-width="1.2"/>`,
-				);
-				break;
-			}
-			case "asymmetric": {
-				// Flag-shape rectangle with a chevron pointing into the left edge.
-				const chevron = 12;
-				const path = [
-					`M ${x + chevron} ${y}`,
-					`L ${x + w} ${y}`,
-					`L ${x + w} ${y + h}`,
-					`L ${x + chevron} ${y + h}`,
-					`L ${x} ${cy}`,
-					`Z`,
-				].join(" ");
-				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
-				);
-				break;
-			}
-			case "diamond": {
-				const path = [
-					`M ${cx} ${y}`,
-					`L ${x + w} ${cy}`,
-					`L ${cx} ${y + h}`,
-					`L ${x} ${cy}`,
-					`Z`,
-				].join(" ");
-				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
-				);
-				break;
-			}
-			case "hexagon": {
-				const ix = 10;
-				const path = [
-					`M ${x + ix} ${y}`,
-					`L ${x + w - ix} ${y}`,
-					`L ${x + w} ${cy}`,
-					`L ${x + w - ix} ${y + h}`,
-					`L ${x + ix} ${y + h}`,
-					`L ${x} ${cy}`,
-					`Z`,
-				].join(" ");
-				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
-				);
-				break;
-			}
-			case "parallelogram": {
-				const skew = 12;
-				const path = [
-					`M ${x + skew} ${y}`,
-					`L ${x + w} ${y}`,
-					`L ${x + w - skew} ${y + h}`,
-					`L ${x} ${y + h}`,
-					`Z`,
-				].join(" ");
-				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
-				);
-				break;
-			}
-			case "parallelogram-alt": {
-				const skew = 12;
-				const path = [
-					`M ${x} ${y}`,
-					`L ${x + w - skew} ${y}`,
-					`L ${x + w} ${y + h}`,
-					`L ${x + skew} ${y + h}`,
-					`Z`,
-				].join(" ");
-				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
-				);
-				break;
-			}
-			case "trapezoid": {
-				const skew = 12;
-				const path = [
-					`M ${x + skew} ${y}`,
-					`L ${x + w - skew} ${y}`,
-					`L ${x + w} ${y + h}`,
-					`L ${x} ${y + h}`,
-					`Z`,
-				].join(" ");
-				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
-				);
-				break;
-			}
-			case "trapezoid-alt": {
-				const skew = 12;
-				const path = [
-					`M ${x} ${y}`,
-					`L ${x + w} ${y}`,
-					`L ${x + w - skew} ${y + h}`,
-					`L ${x + skew} ${y + h}`,
-					`Z`,
-				].join(" ");
-				out.push(
-					`<path d="${path}" fill="${fill}" stroke="${stroke}" stroke-width="1.2"/>`,
-				);
-				break;
-			}
+		if (node.image || node.icon) {
+			this.renderMedia(node, p, look.text, out);
+			return;
 		}
-		// Cylinder text sits between the horizon line and the bottom ellipse,
-		// not at the bounding-rect center — otherwise it appears too close to
-		// the top cap.
-		const textYOffset =
-			node.shape === "cylinder" ? CYLINDER_ELLIPSE_RY * 0.6 : 0;
+
+		const box = { x, y, width: w, height: h };
 		out.push(
-			`<text x="${cx}" y="${cy + 4 + textYOffset}" text-anchor="middle">${svgEsc(label)}</text>`,
+			...renderShape(node.shape, box, { fill, stroke, strokeWidth: sw, extra }),
 		);
+		if (shapeHidesLabel(node.shape)) return;
+		const at = shapeLabelCenter(node.shape, box);
+		out.push(renderLines(lines, at.cx, at.cy, look.text));
 	}
 
-	// ─── toPlaintext helpers ─────────────────────────────────────────────────────
-
-	private openerFor(shape: FlowShape): string {
-		switch (shape) {
-			case "rect":
-				return "[";
-			case "round":
-				return "(";
-			case "stadium":
-				return "([";
-			case "subroutine":
-				return "[[";
-			case "cylinder":
-				return "[(";
-			case "circle":
-				return "((";
-			case "double-circle":
-				return "(((";
-			case "diamond":
-				return "{";
-			case "hexagon":
-				return "{{";
-			case "parallelogram":
-				return "[/";
-			case "parallelogram-alt":
-				return "[\\";
-			case "trapezoid":
-				return "[/";
-			case "trapezoid-alt":
-				return "[\\";
-			case "asymmetric":
-				return ">";
+	/** An image or icon node: the picture, with its label above or below.
+	 * There is no icon font to draw an icon from, so an icon is its frame
+	 * with the icon's name inside. */
+	private renderMedia(
+		node: FlowNode,
+		p: Placement<LayoutNode>,
+		textAttrs: string,
+		out: string[],
+	): void {
+		const lines = this.linesOf(node);
+		const labelled = Boolean(node.label);
+		const labelH = labelled ? linesHeight(lines) + MEDIA_LABEL_GAP : 0;
+		const above = (node.image?.pos ?? node.icon?.pos) === "t";
+		const top = above ? p.y + labelH : p.y;
+		const side = p.node.height - labelH;
+		if (node.image) {
+			const width = node.image.w ?? side;
+			const fit = node.image.constraint === "on" ? "xMidYMid meet" : "none";
+			out.push(
+				`<image href="${svgEsc(safeUrl(node.image.src))}" x="${p.cx - width / 2}" y="${top}" width="${width}" height="${side}" preserveAspectRatio="${fit}"/>`,
+			);
+		} else if (node.icon) {
+			const left = p.cx - side / 2;
+			const form = node.icon.form;
+			const frame = `fill="none" stroke="${COLOR_EDGE}" stroke-width="1"`;
+			if (form === "circle") {
+				out.push(
+					`<circle cx="${p.cx}" cy="${top + side / 2}" r="${side / 2}" ${frame}/>`,
+				);
+			} else if (form) {
+				const r = form === "rounded" ? 8 : 0;
+				out.push(
+					`<rect x="${left}" y="${top}" width="${side}" height="${side}" rx="${r}" ry="${r}" ${frame}/>`,
+				);
+			}
+			const name = node.icon.name.replace(/^[a-z]+:(fa-)?/, "");
+			out.push(
+				`<text x="${p.cx}" y="${top + side / 2 + 4}" text-anchor="middle" font-size="${FONT_SIZE_LABEL}" fill="${COLOR_LABEL}">${svgEsc(name)}</text>`,
+			);
 		}
+		if (!labelled) return;
+		const labelCy = above
+			? p.y + (labelH - MEDIA_LABEL_GAP) / 2
+			: p.y + p.node.height - (labelH - MEDIA_LABEL_GAP) / 2;
+		out.push(renderLines(lines, p.cx, labelCy, textAttrs));
 	}
+}
 
-	private closerFor(shape: FlowShape): string {
-		switch (shape) {
-			case "rect":
-				return "]";
-			case "round":
-				return ")";
-			case "stadium":
-				return "])";
-			case "subroutine":
-				return "]]";
-			case "cylinder":
-				return ")]";
-			case "circle":
-				return "))";
-			case "double-circle":
-				return ")))";
-			case "diamond":
-				return "}";
-			case "hexagon":
-				return "}}";
-			case "parallelogram":
-				return "/]";
-			case "parallelogram-alt":
-				return "\\]";
-			case "trapezoid":
-				return "\\]";
-			case "trapezoid-alt":
-				return "/]";
-			case "asymmetric":
-				return "]";
-		}
-	}
-
-	private arrowFor(kind: FlowEdgeKind): string {
-		switch (kind) {
-			case "arrow":
-				return "-->";
-			case "line":
-				return "---";
-			case "thick":
-				return "==>";
-			case "dotted":
-				return "-.->";
-		}
+/** The link literal for an edge: its stroke, its length, and the markers
+ * at its ends. */
+function arrowLiteral(edge: FlowEdge): string {
+	const sign = (marker: FlowMarker, arrow: string): string =>
+		marker === "arrow"
+			? arrow
+			: marker === "circle"
+				? "o"
+				: marker === "cross"
+					? "x"
+					: "";
+	const head = sign(edge.end, ">");
+	const tail = sign(edge.start, "<");
+	switch (edge.stroke) {
+		case "invisible":
+			return "~".repeat(edge.length + 2);
+		case "dotted":
+			return `${tail}-${".".repeat(edge.length)}-${head}`;
+		case "thick":
+			return `${tail}${"=".repeat(edge.length + 1)}${head || "="}`;
+		case "normal":
+			return `${tail}${"-".repeat(edge.length + 1)}${head || "-"}`;
 	}
 }

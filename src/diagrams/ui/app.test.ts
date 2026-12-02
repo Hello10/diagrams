@@ -254,9 +254,13 @@ end`;
 			parseUiApp({
 				documents: {
 					"shell::ui": shell,
+					// `thing` is supplied the way a document supplies data: by an in.
 					"home::ui": home
 						.replace("go Shell.Home", "go Home")
-						.replace("item=thing", 'item="x"'),
+						.replace(
+							"  screen Home route=/ layout=Shell.Shell\n",
+							'  api "@t/api" thing\n  screen Home route=/ layout=Shell.Shell\n    in ~thing\n',
+						),
 				},
 			}),
 		);
@@ -353,5 +357,65 @@ describe("a document on its own", () => {
 		const svg = render(ast);
 		expect(svg).toContain(">tickets::ui TicketRow</text>");
 		expect(svg).toContain(">discovery::ui BandResult</text>");
+	});
+});
+
+describe("a parameter read into, across documents", () => {
+	const shell = `ui
+  ${STD} Stack, Text, Outlet
+  layout Shell
+    Stack
+      Outlet
+    end
+  end
+  component Card(item)
+    Text "{item.name}"
+  end
+  component Label(text)
+    Text "{text}"
+  end
+end`;
+	const home = (use: string, extra = "") => `ui
+  ${STD} Stack, Text
+  use "shell::ui" as Shell
+  api "@t/api" things
+${extra}  screen Home route=/ layout=Shell.Shell
+    in ~things
+    Stack
+      ${use}
+    end
+  end
+end`;
+	const check = (source: string) =>
+		messages(
+			parseUiApp({ documents: { "shell::ui": shell, "home::ui": source } }),
+		);
+
+	test("a use is checked against what the other document's component reads", () => {
+		expect(check(home("Shell.Card(item=things)"))).toEqual([]);
+		expect(check(home('Shell.Card(item="x")'))).toEqual([
+			'error home::ui: Shell.Card reads item.name, but item is "x" here: text has no "name"',
+		]);
+		// Used whole there, so text is fine here.
+		expect(check(home('Shell.Label(text="x")'))).toEqual([]);
+	});
+
+	test("a parameter passed on to another document's component is followed", () => {
+		const wrap = "  component Wrap(thing)\n    Shell.Card(item=thing)\n  end\n";
+		expect(check(home("Wrap(thing=things)", wrap))).toEqual([]);
+		expect(check(home("Wrap(thing=3)", wrap))).toEqual([
+			'error home::ui: Wrap reads thing.name, but thing is 3 here: a number has no "name"',
+		]);
+	});
+
+	test("a document parsed alone cannot see into another's component, and says nothing", () => {
+		const alone = parse(home('Shell.Card(item="x")'));
+		expect(alone.ok).toBe(true);
+	});
+
+	test("the Gigs app and the worked example pass every use", () => {
+		expect(messages(parseUiApp({ documents: gigs() }))).toEqual([]);
+		const single = parse(readFileSync(resolve(fixturesDir, "ui.dgrm"), "utf8"));
+		expect(single.ok).toBe(true);
 	});
 });

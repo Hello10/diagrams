@@ -1,7 +1,6 @@
-import { Diagram } from "../../Diagram.ts";
+import { Diagram, opensWith } from "../../Diagram.ts";
 import type { HighlightRange } from "../../highlight.ts";
-import type { ParseResult, Token } from "../../types.ts";
-import { flowchartHighlight } from "./flowchartHighlight.ts";
+import type { ParseResult } from "../../types.ts";
 import { FlowchartParser } from "./FlowchartParser.ts";
 import { FlowchartRenderer } from "./FlowchartRenderer.ts";
 import type { FlowchartAST } from "./flowchartTypes.ts";
@@ -11,14 +10,15 @@ export class FlowchartDiagram extends Diagram<FlowchartAST> {
 	readonly name = "Flowchart";
 
 	detect(firstLine: string): boolean {
-		const head = firstLine.trim().split(/\s+/)[0]?.toLowerCase();
-		return head === "flowchart" || head === "graph";
+		return opensWith(firstLine, "flowchart", "graph", "flowchart-elk");
 	}
 
-	parse(tokens: Token[], source?: string): ParseResult<FlowchartAST> {
-		const parser = new FlowchartParser(tokens);
-		if (source) parser.setSource(source.split("\n"));
-		return parser.parse();
+	parse(source: string): ParseResult<FlowchartAST> {
+		return new FlowchartParser(source).parse();
+	}
+
+	highlight(source: string): HighlightRange[] {
+		return new FlowchartParser(source).highlight();
 	}
 
 	render(ast: FlowchartAST): string {
@@ -27,9 +27,5 @@ export class FlowchartDiagram extends Diagram<FlowchartAST> {
 
 	toPlaintext(ast: FlowchartAST): string {
 		return new FlowchartRenderer(ast).toPlaintext();
-	}
-
-	override highlight(tokens: Token[], lines: string[]): HighlightRange[] {
-		return flowchartHighlight(tokens, lines);
 	}
 }

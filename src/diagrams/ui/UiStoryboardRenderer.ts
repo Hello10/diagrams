@@ -1,6 +1,6 @@
 import { DiagramRenderer } from "../../DiagramRenderer.ts";
 import { FONT_MONO } from "../../style.ts";
-import { svgEsc } from "../../svg.ts";
+import { estimateTextWidth, svgEsc } from "../../svg.ts";
 import { renderUiAsciiText } from "./uiAscii.ts";
 import { walkTree } from "./uiCallouts.ts";
 import { UiFlowRenderer } from "./UiFlowRenderer.ts";
@@ -49,6 +49,9 @@ export const TIER_RULE_END = "__TIER_RULE_END__";
  * where it is first embedded. Composes the frame engine, the statechart,
  * and the flow renderer; owns none of their logic.
  */
+/** Height the diagram's title takes at the top of the storyboard. */
+const TITLE_H = 56;
+
 export class UiStoryboardRenderer extends DiagramRenderer<UiAST> {
 	readonly engine: UiFrameEngine;
 	private readonly scope: UiScope;
@@ -114,6 +117,14 @@ export class UiStoryboardRenderer extends DiagramRenderer<UiAST> {
 		const parts: string[] = [];
 		let cy = CANVAS_PAD;
 		let right = 0;
+		const title = this.ast.title;
+		if (title) {
+			parts.push(
+				`<text x="${CANVAS_PAD}" y="${cy + 24}" font-size="${FONT.xxl}" font-weight="700" fill="${INK}">${svgEsc(title)}</text>`,
+			);
+			cy += TITLE_H;
+			right = CANVAS_PAD + estimateTextWidth(title, FONT.xxl);
+		}
 		const flow = new UiFlowRenderer({ ast: this.ast }).inline();
 		if (flow.svg) {
 			parts.push(this.tierHeading("Flow", CANVAS_PAD, cy));

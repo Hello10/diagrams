@@ -140,7 +140,9 @@ end`;
 		expect(r.ok).toBe(true);
 		if (!r.ok) return;
 		const ast = r.ast as UiAST;
-		expect(ast.components.About?.layoutArgs).toEqual({ current: "About" });
+		expect(ast.components.About?.layout?.args).toEqual({
+			current: { kind: "name", name: "About" },
+		});
 		expect(ast.components.About?.usesLayout).toBe("Shell");
 		const svg = render(ast);
 		const between = (from: string, to: string) =>

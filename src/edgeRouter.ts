@@ -1,4 +1,6 @@
 import { computeFanLanes } from "./edges.ts";
+// `n` keeps the path templates below readable.
+import { clamp, tenths as n } from "./numbers.ts";
 import { FONT_SIZE_LABEL } from "./style.ts";
 import { estimateTextWidth } from "./svg.ts";
 
@@ -43,6 +45,9 @@ export interface RouteEdge {
 	isBack: boolean;
 	/** `[from, …virtual ids…, to]` for edges spanning several ranks. */
 	chain?: string[];
+	/** Edges from one node that share a fork key are one arrow that
+	 * branches: they leave the node at one point and part further on. */
+	fork?: string;
 }
 
 export type RouteKind = "straight" | "jog" | "chain" | "twin" | "back" | "self";
@@ -102,10 +107,6 @@ const STRAIGHT_GAP = 12;
 
 type Pt = { x: number; y: number };
 
-/** One decimal, no float noise in path data. */
-function n(v: number): string {
-	return String(Math.round(v * 10) / 10);
-}
 type Box = { x1: number; y1: number; x2: number; y2: number };
 
 export function routeEdges(
@@ -168,8 +169,18 @@ export function routeEdges(
 		const to = placements.get(e.to);
 		return !!from && !!to && from.cy < to.cy;
 	});
+	// A fork leaves its node as one line: its first edge takes the lane and
+	// the others follow it.
+	const forkLeads = new Map<string, RouteEdge>();
+	const leadOf = (e: RouteEdge): RouteEdge => {
+		if (e.fork === undefined) return e;
+		const key = `${e.from}\n${e.fork}`;
+		const lead = forkLeads.get(key) ?? e;
+		forkLeads.set(key, lead);
+		return lead;
+	};
 	const exitLanes = computeFanLanes<RouteEdge>({
-		edges: [...forward, ...twinsDown],
+		edges: [...forward, ...twinsDown].filter((e) => leadOf(e) === e),
 		groupBy: (e) => e.from,
 		anchor: laneAnchor,
 		aimAt: (e) => placements.get(e.chain?.[1] ?? e.to)?.cx,
@@ -187,6 +198,11 @@ export function routeEdges(
 		},
 		minGap: 24,
 	});
+
+	for (const e of forward) {
+		const lane = exitLanes.get(leadOf(e));
+		if (lane !== undefined) exitLanes.set(e, lane);
+	}
 
 	// Straight where it fits. A forward edge whose two boxes overlap
 	// horizontally, with nothing between them at that x, drops in one line
@@ -208,7 +224,8 @@ export function routeEdges(
 		const to = placements.get(e.to);
 		if (!from || !to || from.virtual || to.virtual) continue;
 		if (Math.abs(exitAt(e) - entryAt(e)) < 1) continue;
-		const exitPinned = sharing("from", e.from) && !exitLanes.has(e);
+		const exitPinned =
+			e.fork !== undefined || (sharing("from", e.from) && !exitLanes.has(e));
 		const entryPinned = sharing("to", e.to) && !entryLanes.has(e);
 		if (exitPinned && entryPinned) continue;
 		const inset = (p: RoutePlacement) => Math.min(STRAIGHT_INSET, p.width / 4);
@@ -244,10 +261,8 @@ export function routeEdges(
 		const wanted = entryPinned
 			? [to.cx]
 			: exitPinned
-				? [from.cx]
-				: [entryAt(e), exitAt(e), (lo + hi) / 2].map((c) =>
-						Math.max(lo, Math.min(hi, c)),
-					);
+				? [exitAt(e)]
+				: [entryAt(e), exitAt(e), (lo + hi) / 2].map((c) => clamp(c, lo, hi));
 		const x = wanted.find(
 			(c) => c >= lo && c <= hi && !blocked(c) && !crowded(c),
 		);
@@ -397,14 +412,39 @@ export function routeEdges(
 				node: RoutePlacement,
 				r: number,
 				side: "left" | "right",
-			) =>
-				(rows[r]?.ids ?? []).some((id) => {
-					const p = placements.get(id);
-					if (!p || p.virtual || p.id === node.id) return false;
-					return side === "right"
+			) => {
+				const onSide = (p: RoutePlacement) =>
+					side === "right"
 						? p.x >= node.x + node.width
 						: p.x + p.width <= node.x;
-				});
+				// Another node of its rank, or any box a level line from its
+				// middle would run into: boxes of one rank differ in height,
+				// so a tall neighbour need not share its centre line.
+				return (
+					(rows[r]?.ids ?? []).some((id) => {
+						const p = placements.get(id);
+						return !!p && !p.virtual && p.id !== node.id && onSide(p);
+					}) ||
+					boxes.some(
+						(p) =>
+							p.id !== node.id &&
+							onSide(p) &&
+							p.y < node.cy &&
+							p.y + p.height > node.cy,
+					)
+				);
+			};
+			// The bottom of everything standing beside a node: its rank's
+			// row, and any taller box that reaches further down.
+			const rankBottom = (node: RoutePlacement, r: number) =>
+				Math.max(
+					rows[r]?.bottom ?? node.y + node.height,
+					...boxes
+						.filter(
+							(p) => p.y < node.y + node.height && p.y + p.height > node.y,
+						)
+						.map((p) => p.y + p.height),
+				);
 			const side: "left" | "right" = !beside(to, rank, "right")
 				? "right"
 				: !beside(to, rank, "left")
@@ -424,8 +464,7 @@ export function routeEdges(
 					y: from.cy,
 				});
 			} else {
-				const below = rows[srcRank]?.bottom ?? from.y + from.height;
-				const gapY = below + 14 + channels[side] * 8;
+				const gapY = rankBottom(from, srcRank) + 14 + channels[side] * 8;
 				pts.push(
 					{ x: from.cx, y: from.y + from.height },
 					{ x: from.cx, y: gapY },
@@ -438,8 +477,7 @@ export function routeEdges(
 					{ x: side === "right" ? to.x + to.width : to.x, y: to.cy },
 				);
 			} else {
-				const gapY =
-					(rows[rank]?.bottom ?? to.y + to.height) + 14 + channels[side] * 8;
+				const gapY = rankBottom(to, rank) + 14 + channels[side] * 8;
 				const ex = to.x + to.width * 0.75;
 				pts.push(
 					{ x: apex, y: gapY },

@@ -6,7 +6,7 @@ import {
 	getRegisteredDiagrams,
 	registerDiagram,
 } from "./registry.ts";
-import type { DiagramAST, ParseResult, Token } from "./types.ts";
+import type { DiagramAST, ParseResult } from "./types.ts";
 
 class MockDiagram extends Diagram {
 	readonly type: string;
@@ -21,8 +21,11 @@ class MockDiagram extends Diagram {
 	detect(line: string): boolean {
 		return line === this.type;
 	}
-	parse(_tokens: Token[]): ParseResult<DiagramAST> {
+	parse(): ParseResult<DiagramAST> {
 		return { ok: true, ast: { type: this.type } };
+	}
+	highlight() {
+		return [];
 	}
 	render(): string {
 		return "<svg/>";

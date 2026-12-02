@@ -1,16 +1,15 @@
 export { FlowchartDiagram } from "./FlowchartDiagram.ts";
-export {
-	decodeArrow,
-	decodeShape,
-	FlowchartParser,
-} from "./FlowchartParser.ts";
+export { FlowchartParser } from "./FlowchartParser.ts";
 export { FlowchartRenderer } from "./FlowchartRenderer.ts";
 export type {
 	FlowchartAST,
 	FlowDirection,
 	FlowEdge,
-	FlowEdgeKind,
+	FlowIcon,
+	FlowImage,
+	FlowMarker,
 	FlowNode,
 	FlowShape,
+	FlowStroke,
 	FlowSubgraph,
 } from "./flowchartTypes.ts";

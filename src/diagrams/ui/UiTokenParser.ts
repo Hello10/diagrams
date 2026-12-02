@@ -1,29 +1,31 @@
-import type {
-	DiagramAST,
-	ParseError,
-	ParseResult,
-	Token,
-	TokenType,
-} from "./types.ts";
+import type { DiagramAST, ParseError, ParseResult } from "../../types.ts";
+import type { Token, TokenType } from "./uiTokens.ts";
+
+/** What to say of a paren that is part of no list. */
+const STRAY: Record<string, string> = {
+	"(": ": a list follows its name directly, as in `Nav(current)`",
+	")": ': no "(" is open',
+};
 
 /**
- * Base class for all diagram parsers.
- * Subclasses implement a recursive descent parser over the token stream.
+ * Base for the ui diagram's parser: a recursive descent over the token
+ * stream of `uiTokenizer.ts`. A character the tokenizer had no use for is
+ * an error here, once per run, and is not part of the stream the parser
+ * reads.
  */
-export abstract class DiagramParser<AST extends DiagramAST> {
+export abstract class UiTokenParser<AST extends DiagramAST> {
 	protected tokens: Token[];
 	protected pos: number;
 	protected errors: ParseError[];
 
-	/** `;` is a statement terminator in Mermaid-style grammars and is
-	 * dropped, so `A --> B;` has no node named `;`. A grammar that gives it
-	 * meaning (ui separates overrides with it) keeps it. */
-	constructor(tokens: Token[], options: { semicolons?: boolean } = {}) {
-		this.tokens = options.semicolons
-			? tokens
-			: tokens.filter((t) => !(t.type === "identifier" && t.value === ";"));
+	constructor(tokens: Token[]) {
+		this.tokens = tokens.filter((t) => t.type !== "unknown");
 		this.pos = 0;
 		this.errors = [];
+		for (const t of tokens) {
+			if (t.type === "unknown")
+				this.error(`Unexpected "${t.value}"${STRAY[t.value] ?? ""}`, t);
+		}
 	}
 
 	abstract parse(): ParseResult<AST>;

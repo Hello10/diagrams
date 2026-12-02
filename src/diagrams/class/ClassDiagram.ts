@@ -1,8 +1,7 @@
 import type { RenderDiagnostics } from "../../diagnostics.ts";
-import { Diagram } from "../../Diagram.ts";
+import { Diagram, opensWith } from "../../Diagram.ts";
 import type { HighlightRange } from "../../highlight.ts";
-import type { ParseResult, Token } from "../../types.ts";
-import { classHighlight } from "./classHighlight.ts";
+import type { ParseResult } from "../../types.ts";
 import { ClassParser } from "./ClassParser.ts";
 import { ClassRenderer } from "./ClassRenderer.ts";
 import type { ClassDiagramAST } from "./classTypes.ts";
@@ -11,15 +10,17 @@ export class ClassDiagram extends Diagram<ClassDiagramAST> {
 	readonly type = "classDiagram";
 	readonly name = "Class Diagram";
 
+	/** `classDiagram` or `classDiagram-v2`, as Mermaid has them. */
 	detect(firstLine: string): boolean {
-		const l = firstLine.trim().toLowerCase();
-		return l === "classdiagram" || l === "class";
+		return opensWith(firstLine, "classDiagram", "classDiagram-v2");
 	}
 
-	parse(tokens: Token[], source?: string): ParseResult<ClassDiagramAST> {
-		const parser = new ClassParser(tokens);
-		if (source) parser.setSource(source.split("\n"));
-		return parser.parse();
+	parse(source: string): ParseResult<ClassDiagramAST> {
+		return new ClassParser(source).parse();
+	}
+
+	highlight(source: string): HighlightRange[] {
+		return new ClassParser(source).highlight();
 	}
 
 	render(ast: ClassDiagramAST): string {
@@ -32,9 +33,5 @@ export class ClassDiagram extends Diagram<ClassDiagramAST> {
 
 	override diagnostics(ast: ClassDiagramAST): RenderDiagnostics {
 		return new ClassRenderer(ast).diagnostics();
-	}
-
-	override highlight(tokens: Token[], lines: string[]): HighlightRange[] {
-		return classHighlight(tokens, lines);
 	}
 }

@@ -40,6 +40,8 @@ export function statechartAst(
 ): StateDiagramAST {
 	return {
 		type: "stateDiagram",
+		direction: "TB",
+		classDefs: {},
 		states: component.modes.map((m) => ({ id: m.name, kind: "state" })),
 		// Transitions between the same pair, in the same direction, draw as
 		// one edge with the labels joined.
@@ -64,13 +66,15 @@ class InlineStateRenderer extends StateRenderer {
 }
 
 function mergeParallel(transitions: ModeTransition[]): ModeTransition[] {
-	const out: ModeTransition[] = [];
+	const merged: { from: string; to: string; labels: string[] }[] = [];
 	for (const t of transitions) {
-		const same = out.find((o) => o.from === t.from && o.to === t.to);
-		if (same) {
-			if (!same.label.split(", ").includes(t.label))
-				same.label = `${same.label}, ${t.label}`;
-		} else out.push({ ...t });
+		const same = merged.find((o) => o.from === t.from && o.to === t.to);
+		if (!same) merged.push({ from: t.from, to: t.to, labels: [t.label] });
+		else if (!same.labels.includes(t.label)) same.labels.push(t.label);
 	}
-	return out;
+	return merged.map(({ from, to, labels }) => ({
+		from,
+		to,
+		label: labels.join(", "),
+	}));
 }

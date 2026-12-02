@@ -1,7 +1,6 @@
-import { Diagram } from "../../Diagram.ts";
+import { Diagram, opensWith } from "../../Diagram.ts";
 import type { HighlightRange } from "../../highlight.ts";
-import type { ParseResult, Token } from "../../types.ts";
-import { sequenceHighlight } from "./sequenceHighlight.ts";
+import type { ParseResult } from "../../types.ts";
 import { SequenceParser } from "./SequenceParser.ts";
 import { SequenceRenderer } from "./SequenceRenderer.ts";
 import type { SequenceDiagramAST } from "./sequenceTypes.ts";
@@ -10,15 +9,18 @@ export class SequenceDiagram extends Diagram<SequenceDiagramAST> {
 	readonly type = "sequenceDiagram";
 	readonly name = "Sequence Diagram";
 
+	/** `sequenceDiagram`, as Mermaid's own detector reads it. The header may
+	 * share its line with statements: `sequenceDiagram;A->>B: hi`. */
 	detect(firstLine: string): boolean {
-		const l = firstLine.trim().toLowerCase();
-		return l === "sequencediagram" || l === "sequence";
+		return opensWith(firstLine, "sequenceDiagram");
 	}
 
-	parse(tokens: Token[], source?: string): ParseResult<SequenceDiagramAST> {
-		const parser = new SequenceParser(tokens);
-		if (source) parser.setSource(source.split("\n"));
-		return parser.parse();
+	parse(source: string): ParseResult<SequenceDiagramAST> {
+		return new SequenceParser(source).parse();
+	}
+
+	highlight(source: string): HighlightRange[] {
+		return new SequenceParser(source).highlight();
 	}
 
 	render(ast: SequenceDiagramAST): string {
@@ -27,9 +29,5 @@ export class SequenceDiagram extends Diagram<SequenceDiagramAST> {
 
 	toPlaintext(ast: SequenceDiagramAST): string {
 		return new SequenceRenderer(ast).toPlaintext();
-	}
-
-	override highlight(tokens: Token[], lines: string[]): HighlightRange[] {
-		return sequenceHighlight(tokens, lines);
 	}
 }

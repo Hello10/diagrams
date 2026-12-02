@@ -117,3 +117,26 @@ end`;
 		]);
 	});
 });
+
+describe("title", () => {
+	const titled = SRC.replace("ui\n", "ui\n  title Listening room\n");
+
+	test("is drawn at the top of the storyboard, above everything else", () => {
+		const svg = render(assertOk<UiAST>(parse(titled)));
+		const title =
+			/<text x="[^"]*" y="([^"]*)"[^>]*>Listening room<\/text>/.exec(svg);
+		expect(title).not.toBeNull();
+		const firstHeading = /<text x="[^"]*" y="([^"]*)"[^>]*>Flow<\/text>/.exec(
+			svg,
+		);
+		expect(Number(title?.[1])).toBeLessThan(Number(firstHeading?.[1]));
+	});
+
+	test("makes the storyboard taller by its own height and moves nothing else", () => {
+		const height = (source: string) =>
+			Number(
+				/ height="([^"]*)"/.exec(render(assertOk<UiAST>(parse(source))))?.[1],
+			);
+		expect(height(titled) - height(SRC)).toBe(56);
+	});
+});

@@ -1,7 +1,6 @@
-import { Diagram } from "../../Diagram.ts";
+import { Diagram, opensWith } from "../../Diagram.ts";
 import type { HighlightRange } from "../../highlight.ts";
-import type { ParseResult, Token } from "../../types.ts";
-import { stateHighlight } from "./stateHighlight.ts";
+import type { ParseResult } from "../../types.ts";
 import { StateParser } from "./StateParser.ts";
 import { StateRenderer } from "./StateRenderer.ts";
 import type { StateDiagramAST } from "./stateTypes.ts";
@@ -11,14 +10,15 @@ export class StateDiagram extends Diagram<StateDiagramAST> {
 	readonly name = "State Diagram";
 
 	detect(firstLine: string): boolean {
-		const l = firstLine.trim().toLowerCase();
-		return l === "statediagram-v2" || l === "statediagram" || l === "state";
+		return opensWith(firstLine, "stateDiagram-v2", "stateDiagram");
 	}
 
-	parse(tokens: Token[], source?: string): ParseResult<StateDiagramAST> {
-		const parser = new StateParser(tokens);
-		if (source) parser.setSource(source.split("\n"));
-		return parser.parse();
+	parse(source: string): ParseResult<StateDiagramAST> {
+		return new StateParser(source).parse();
+	}
+
+	highlight(source: string): HighlightRange[] {
+		return new StateParser(source).highlight();
 	}
 
 	render(ast: StateDiagramAST): string {
@@ -27,9 +27,5 @@ export class StateDiagram extends Diagram<StateDiagramAST> {
 
 	toPlaintext(ast: StateDiagramAST): string {
 		return new StateRenderer(ast).toPlaintext();
-	}
-
-	override highlight(tokens: Token[], lines: string[]): HighlightRange[] {
-		return stateHighlight(tokens, lines);
 	}
 }

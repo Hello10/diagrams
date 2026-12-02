@@ -189,12 +189,12 @@ describe("sequence.dgrm structural assertions", () => {
 		expect(ast.title).toBe("User sign-in flow");
 	});
 
-	test("captures all four participants with aliases", () => {
+	test("captures all four participants with their labels", () => {
 		expect(ast.participants).toEqual([
-			{ actor: "U", alias: "User", kind: "participant" },
-			{ actor: "B", alias: "Browser", kind: "actor" },
-			{ actor: "A", alias: "Auth Service", kind: "participant" },
-			{ actor: "DB", alias: "Database", kind: "participant" },
+			{ id: "U", label: "User", kind: "participant" },
+			{ id: "B", label: "Browser", kind: "actor" },
+			{ id: "A", label: "Auth Service", kind: "participant" },
+			{ id: "DB", label: "Database", kind: "participant" },
 		]);
 	});
 
@@ -203,11 +203,11 @@ describe("sequence.dgrm structural assertions", () => {
 		expect(autonumber).toBeDefined();
 	});
 
-	test("captures alt with both branches and their conditions", () => {
+	test("captures alt with both branches and their labels", () => {
 		const alt = ast.statements.find((s) => s.kind === "alt");
 		expect(alt?.branches).toHaveLength(2);
-		expect(alt?.branches[0]?.condition).toBe("Credentials valid");
-		expect(alt?.branches[1]?.condition).toBe("Credentials invalid");
+		expect(alt?.branches[0]?.label).toBe("Credentials valid");
+		expect(alt?.branches[1]?.label).toBe("Credentials invalid");
 	});
 
 	test("captures loop, par, rect, and break groups", () => {
@@ -331,8 +331,16 @@ describe("ui.dgrm structural assertions", () => {
 			expect(ast.components[name]?.usesLayout).toBe("AppShell");
 		}
 		expect(ast.components.Login?.usesLayout).toBe("Bare");
-		expect(ast.components.Search?.layoutArgs).toEqual({ current: "Search" });
-		expect(ast.components.Band?.layoutArgs).toEqual({});
+		expect(ast.components.Search?.layout).toEqual({
+			kind: "call",
+			name: "AppShell",
+			args: { current: { kind: "name", name: "Search" } },
+		});
+		expect(ast.components.Band?.layout).toEqual({
+			kind: "call",
+			name: "AppShell",
+			args: {},
+		});
 		const svg = render(ast);
 		const library = svg.slice(
 			svg.indexOf('data-frame="Library" data-view="@bands">'),
@@ -518,7 +526,7 @@ describe("flowchart.dgrm structural assertions", () => {
 
 	test("captures the auth decision diamond with its label", () => {
 		const auth = ast.nodes.find((n) => n.id === "Auth");
-		expect(auth?.shape).toBe("diamond");
+		expect(auth?.shape).toBe("diam");
 		expect(auth?.label).toBe("Has auth header?");
 	});
 
@@ -537,7 +545,7 @@ describe("flowchart.dgrm structural assertions", () => {
 	});
 
 	test("captures the database cylinder shapes", () => {
-		const cylinders = ast.nodes.filter((n) => n.shape === "cylinder");
+		const cylinders = ast.nodes.filter((n) => n.shape === "cyl");
 		const cylinderIds = cylinders.map((n) => n.id);
 		expect(cylinderIds).toEqual(
 			expect.arrayContaining(["Cache", "DB", "Store"]),

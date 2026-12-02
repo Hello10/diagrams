@@ -1,4 +1,4 @@
-import { parse, render, toPlaintext } from "../../api.ts";
+import { highlight, parse, render, toPlaintext } from "../../api.ts";
 import { assertOk } from "../../testUtils.ts";
 import {
 	clearUiLibraryAdapters,
@@ -131,7 +131,9 @@ describe("ui language", () => {
 			"in ~band",
 			"in ~albums",
 		]);
-		expect(band?.io[0]?.args).toEqual({ id: "id" });
+		expect(band?.io[0]?.args).toEqual({
+			id: { kind: "data", path: ["id"] },
+		});
 	});
 
 	test("a component's parameters, emits, and scope are computed", () => {
@@ -149,15 +151,23 @@ describe("ui language", () => {
 		const input = search?.children[0];
 		expect(input?.name).toBe("Input");
 		expect(input?.id).toBe("query");
-		expect(input?.attributes).toEqual({ placeholder: "Search bands" });
+		expect(input?.attributes).toEqual({
+			placeholder: { kind: "text", text: "Search bands" },
+		});
 		const audio = ast.components.Player?.tree[0]?.children[2];
 		expect(audio?.flags).toEqual(["controls"]);
-		expect(audio?.attributes).toEqual({ src: "album.audio" });
+		expect(audio?.attributes).toEqual({
+			src: { kind: "data", path: ["album", "audio"] },
+		});
 		const view = ast.components.BandResult?.tree[0]?.children[2];
 		expect(view?.handlers).toEqual([
 			{
 				event: "click",
-				action: { kind: "emit", event: "open", value: "band" },
+				action: {
+					kind: "emit",
+					event: "open",
+					value: { kind: "data", path: ["band"] },
+				},
 			},
 		]);
 	});
@@ -166,17 +176,23 @@ describe("ui language", () => {
 		const ast = assertOk<UiAST>(parse(BASIC));
 		const list = ast.components.Search?.tree[0]?.children[1];
 		expect(list?.kind).toBe("list");
-		expect(list?.data).toBe("results");
+		expect(list?.data).toEqual({ kind: "data", path: ["results"] });
 		expect(list?.item).toBe("band");
 		const use = list?.children[0];
-		expect(use?.args).toEqual({ band: "band" });
+		expect(use?.args).toEqual({ band: { kind: "data", path: ["band"] } });
 		expect(use?.handlers[0]).toEqual({
 			event: "open",
 			param: "picked",
-			action: { kind: "go", screen: "Band", args: { id: "picked.id" } },
+			action: {
+				kind: "go",
+				screen: "Band",
+				args: { id: { kind: "data", path: ["picked", "id"] } },
+			},
 		});
 		const albums = ast.components.Band?.tree[0]?.children[2];
-		expect(albums?.attributes).toEqual({ direction: "row" });
+		expect(albums?.attributes).toEqual({
+			direction: { kind: "text", text: "row" },
+		});
 	});
 
 	test("when in the tree yields lines; at component level it yields overrides", () => {
@@ -245,11 +261,18 @@ describe("ui language", () => {
 				),
 			),
 		);
-		expect(ast.components.Home?.layoutArgs).toEqual({ current: "Home" });
-		expect(ast.components.Nav?.whens[0]?.subject).toBe("current");
+		expect(ast.components.Home?.layout).toEqual({
+			kind: "call",
+			name: "Shell",
+			args: { current: { kind: "name", name: "Home" } },
+		});
+		expect(ast.components.Nav?.whens[0]?.subject).toEqual({
+			kind: "data",
+			path: ["current"],
+		});
 		expect(ast.components.Nav?.whens[0]?.cases?.[0]?.condition).toEqual({
 			kind: "value",
-			value: "Home",
+			value: { kind: "name", name: "Home" },
 		});
 	});
 
@@ -298,7 +321,9 @@ describe("ui language", () => {
 		);
 		const when = ast.components.Home?.tree[0];
 		expect(when?.cases?.[0]?.nodes[0]?.children).toHaveLength(2);
-		expect(when?.cases?.[1]?.nodes[0]?.content).toBe("z");
+		expect(when?.cases?.[1]?.nodes[0]?.content).toEqual([
+			{ kind: "text", text: "z" },
+		]);
 		expectError(
 			doc(
 				`  screen Home route=/ @a
@@ -909,7 +934,7 @@ end`;
 			parse(src.replace("      Card(title=greeting)\n", "")),
 		);
 		expect(ok.components.Home?.tree[0]?.children[0]?.args).toEqual({
-			title: '"Hello there"',
+			title: { kind: "text", text: "Hello there" },
 		});
 		expect(toPlaintext(ok)).toContain('Card(title="Hello there")');
 		const svg = render(ok);
@@ -1100,5 +1125,817 @@ end`;
 			"when",
 			"Button",
 		]);
+	});
+});
+
+describe("title and accessibility text", () => {
+	const titled = (line: string) =>
+		`ui\n  ${line}\n  ${STD} Text\n  screen Home route=/\n    Text "x"\n  end\nend`;
+	const TEXTS = [
+		"Orders (beta)",
+		"Sign-in flow",
+		"Hello {{name}}",
+		"Hello Foo{bar}",
+		"Search & browse",
+		"Orders [beta]",
+		"Home > Bands [live]",
+		"Loading ..",
+		"a ((b))",
+		"a ([b])",
+		"A -.-> B",
+		"A -->|x| B",
+		"Ok :-)",
+		"Tickets: buy, sell; 50% off",
+		"What's on",
+		'"Quoted" key=value #tag ~op @mode $event',
+		"%% not a comment",
+		"end",
+	];
+
+	test("the text is the rest of the line, exactly as written", () => {
+		for (const text of TEXTS) {
+			expect(assertOk<UiAST>(parse(titled(`title ${text}`))).title).toBe(text);
+			expect(assertOk<UiAST>(parse(titled(`accTitle ${text}`))).accTitle).toBe(
+				text,
+			);
+			expect(assertOk<UiAST>(parse(titled(`accDescr ${text}`))).accDescr).toBe(
+				text,
+			);
+		}
+	});
+
+	test("the text is trimmed, and an optional colon after the keyword is not part of it", () => {
+		for (const line of [
+			"title Sign-in flow",
+			"title: Sign-in flow",
+			"title:Sign-in flow",
+			"title   :   Sign-in flow   ",
+			"title\tSign-in flow\t",
+		]) {
+			expect(assertOk<UiAST>(parse(titled(line))).title).toBe("Sign-in flow");
+		}
+		expect(assertOk<UiAST>(parse(titled("title: :-)"))).title).toBe(":-)");
+		expect(assertOk<UiAST>(parse(titled("title :-)"))).title).toBe("-)");
+	});
+
+	test("a keyword with no text sets nothing", () => {
+		for (const line of ["title", "title:", "accTitle   ", "accDescr :"]) {
+			const ast = assertOk<UiAST>(parse(titled(line)));
+			expect(ast.title).toBeUndefined();
+			expect(ast.accTitle).toBeUndefined();
+			expect(ast.accDescr).toBeUndefined();
+		}
+	});
+
+	test("toPlaintext writes a title that reads back the same", () => {
+		for (const text of [...TEXTS, ":-)", ": two colons"]) {
+			const ast = assertOk<UiAST>(
+				parse(
+					titled(`title: ${text}\n  accTitle: ${text}\n  accDescr: ${text}`),
+				),
+			);
+			const written = toPlaintext(ast);
+			const back = assertOk<UiAST>(parse(written));
+			expect(back.title).toBe(text);
+			expect(back.accTitle).toBe(text);
+			expect(back.accDescr).toBe(text);
+			expect(toPlaintext(back)).toBe(written);
+		}
+		expect(
+			toPlaintext(assertOk<UiAST>(parse(titled("title: Sign-in flow")))),
+		).toContain("\n  title Sign-in flow\n");
+	});
+
+	test("the keyword starts its line", () => {
+		const r = parse(titled('use "@m" A; title Gigs'));
+		expect(r.ok).toBe(false);
+		if (r.ok) return;
+		expect(
+			r.errors
+				.filter((e) => e.severity === "error")
+				.map((e) => `L${e.line}:${e.col} ${e.message}`),
+		).toEqual(["L2:21 title is a line of its own: `title Text`"]);
+	});
+
+	test("a title line highlights as a keyword and a label", () => {
+		const src = titled("title: Orders (beta) --> [x]");
+		const line = highlight(src)
+			.filter((s) => s.line === 2)
+			.map((s) => `${s.kind}:${src.slice(s.from, s.to)}`);
+		expect(line).toEqual(["keyword:title", "label:Orders (beta) --> [x]"]);
+	});
+});
+
+describe("characters outside the language", () => {
+	const HEAD = `ui\n  ${STD} Stack, Text, Button\n  screen Home route=/ @a @b\n`;
+	const line = (text: string) => `${HEAD}    ${text}\n  end\nend`;
+	const errors = (src: string) => {
+		const r = parse(src);
+		return r.ok ? [] : r.errors.map((e) => `L${e.line}:${e.col} ${e.message}`);
+	};
+
+	test("each is an error at its line and column, and the document does not parse", () => {
+		expect(errors(line('Button "Go" [disabled]'))).toEqual([
+			'L4:17 Unexpected "["',
+			'L4:26 Unexpected "]"',
+		]);
+		expect(errors(line('Button "Go" (disabled)'))).toEqual([
+			'L4:17 Unexpected "(": a list follows its name directly, as in `Nav(current)`',
+			'L4:26 Unexpected ")": no "(" is open',
+		]);
+		expect(errors(line('Button "Go" & disabled'))).toEqual([
+			'L4:17 Unexpected "&"',
+		]);
+		expect(errors(line('Button "Go" $click => go Home(id'))).toContain(
+			'L4:34 "(" is never closed; a list ends with ")"',
+		);
+		expect(errors(line('Text "x" …'))).toEqual(['L4:14 Unexpected "…"']);
+		expect(errors(`ui !\n  ${STD} Text\nend`)).toEqual(['L1:4 Unexpected "!"']);
+	});
+
+	test("a run of them is one error", () => {
+		expect(errors(line('Text "x" !?!'))).toEqual(['L4:14 Unexpected "!?!"']);
+		expect(errors(line('Text "x" [[ ]]'))).toEqual([
+			'L4:14 Unexpected "[["',
+			'L4:17 Unexpected "]]"',
+		]);
+	});
+
+	test("a comment is a line of its own; one trailing a statement is not read", () => {
+		expect(errors(line('Text "x" %% primary'))).toContain(
+			'L4:14 Unexpected "%%"',
+		);
+		expect(parse(line('%% a note\n    Text "x"')).ok).toBe(true);
+	});
+
+	test("a comma separates the names of a use or an api, and nothing else", () => {
+		expect(errors(line('Button "Go" primary, disabled'))).toEqual([
+			'L4:24 Unexpected "," on Button line',
+		]);
+		expect(
+			errors(HEAD.replace("@a @b", "@a, @b") + '    Text "x"\n  end\nend'),
+		).toEqual(['L3:25 Unexpected "," on screen line']);
+	});
+
+	test("what the parser reads is the document without them", () => {
+		const r = parse(line('Button "Go" [disabled]'));
+		expect(r.ok).toBe(false);
+		if (r.ok) return;
+		const button = (r.partialAst as UiAST).components.Home?.tree[0];
+		expect(button?.flags).toEqual(["disabled"]);
+	});
+
+	test("a document with \\r\\n line ends parses to the same AST", () => {
+		const src = `${BASIC}\n`;
+		expect(parse(src.replaceAll("\n", "\r\n"))).toEqual(parse(src));
+	});
+});
+
+describe("lists", () => {
+	const HEAD = `ui
+  ${STD} Stack, Text, Button, Link, Input
+  ${API} items, save
+  component Card(title, size)
+    Text "{title}"
+  end
+  screen Detail route=/d/:id
+    Text "d"
+  end
+  screen Two route=/t/:id/:tab
+    Text "t"
+  end
+  screen Home route=/ @a @b(x)
+`;
+	const home = (body: string) => `${HEAD}    ${body}\n  end\nend`;
+	const first = (body: string) =>
+		assertOk<UiAST>(parse(home(body))).components.Home?.tree[0];
+	const errors = (src: string) => {
+		const r = parse(src);
+		return r.ok
+			? []
+			: r.errors
+					.filter((e) => e.severity === "error")
+					.map((e) => `L${e.line}:${e.col} ${e.message}`);
+	};
+	const COMMAS = "Items are separated by one comma each, as in";
+
+	test("quoted text in an argument may hold parens, commas, and =", () => {
+		expect(first('Card(title="Hello (there)")')?.args).toEqual({
+			title: { kind: "text", text: "Hello (there)" },
+		});
+		expect(first('Card(title="a, b", size=2)')?.args).toEqual({
+			title: { kind: "text", text: "a, b" },
+			size: { kind: "number", value: 2, text: "2" },
+		});
+		expect(first('Card(title="x=y)")')?.args).toEqual({
+			title: { kind: "text", text: "x=y)" },
+		});
+	});
+
+	test("spaces in a list do not matter, and an empty list is no arguments", () => {
+		expect(first('Card( title = "x" ,size=1.5 )')?.args).toEqual({
+			title: { kind: "text", text: "x" },
+			size: { kind: "number", value: 1.5, text: "1.5" },
+		});
+		expect(first("Card()")?.args).toEqual({});
+		// `name` is short for `name=name`.
+		const wrap = assertOk<UiAST>(
+			parse(
+				home('Text "x"').replace(
+					"  screen Home",
+					"  component Wrap(title)\n    Card(title)\n  end\n  screen Home",
+				),
+			),
+		).components.Wrap;
+		expect(wrap?.tree[0]?.args).toEqual({
+			title: { kind: "data", path: ["title"] },
+		});
+	});
+
+	test("a link's to= is a call: its list is read like any other", () => {
+		const one = { kind: "number", value: 1, text: "1" };
+		expect(first('Link "x" to=Detail(id=1)')?.attributes.to).toEqual({
+			kind: "call",
+			name: "Detail",
+			args: { id: one },
+		});
+		expect(first('Link "x" to=Detail(id="a (b), c")')?.attributes.to).toEqual({
+			kind: "call",
+			name: "Detail",
+			args: { id: { kind: "text", text: "a (b), c" } },
+		});
+		expect(first('Link "x" to=Two( id = 1 ,tab=2 )')?.attributes.to).toEqual({
+			kind: "call",
+			name: "Two",
+			args: { id: one, tab: { kind: "number", value: 2, text: "2" } },
+		});
+		expect(first('Link "x" to=Home')?.attributes.to).toEqual({
+			kind: "call",
+			name: "Home",
+			args: {},
+		});
+		expect(errors(home('Link "x" to=Two(id=1)'))).toEqual([
+			"L14:5 Two needs tab: `Two(tab=…)`",
+		]);
+		expect(errors(home('Link "x" to=Detail(1)'))).toEqual([
+			'L14:24 Arguments are named: (name=value), with name short for name=name; got "1"',
+			"L14:5 Detail needs id: `Detail(id=…)`",
+		]);
+	});
+
+	test("a call is not text: quoted, it names no screen or layout", () => {
+		expect(errors(home('Link "x" to="Detail(id=1)"'))).toEqual([
+			'L14:5 to= names a screen: to=Band(id=…); got "Detail(id=1)"',
+		]);
+	});
+
+	test("only to= and layout= are calls", () => {
+		expect(errors(home("Input placeholder=Search(beta)"))).toEqual([
+			'L14:29 placeholder= takes a value, not a call; text with parens in it is quoted: placeholder="…"',
+		]);
+		expect(parse(home('Input placeholder="Search (beta)"')).ok).toBe(true);
+	});
+
+	test("toPlaintext writes lists that read back to the same AST", () => {
+		const src = home(
+			[
+				'Card(title="Hello (there), you", size=2)',
+				'    Button "Mode" $click => @b("a, b")',
+				'    Link "x" to=Two(id="a b", tab=2)',
+				'    Link "y" to=Detail(id=1)',
+				'    Button "Go" $click => go Two(id=1, tab=2)',
+			].join("\n"),
+		);
+		const ast = assertOk<UiAST>(parse(src));
+		const text = toPlaintext(ast);
+		expect(text).toContain('    Card(title="Hello (there), you", size=2)');
+		expect(text).toContain('    Button "Mode" $click => @b("a, b")');
+		expect(text).toContain('    Link "x" to=Two(id="a b", tab=2)');
+		const back = assertOk<UiAST>(parse(text));
+		expect(back.components).toEqual(ast.components);
+		expect(toPlaintext(back)).toBe(text);
+	});
+
+	test("a character outside the language is an error inside a list too", () => {
+		expect(errors(home("Card(title=title!)"))[0]).toBe('L14:21 Unexpected "!"');
+		expect(errors(home('Card(title="x", size=[2])'))).toEqual([
+			'L14:26 Unexpected "["',
+			'L14:28 Unexpected "]"',
+		]);
+	});
+
+	test("an unclosed ( and a ) with no list open each say so", () => {
+		expect(errors(home('Card(title="x"'))).toEqual([
+			'L14:9 "(" is never closed; a list ends with ")"',
+		]);
+		expect(errors(home('Link "x" to=Detail(id=1'))).toEqual([
+			'L14:23 "(" is never closed; a list ends with ")"',
+		]);
+		expect(errors(home('Card(title="x"))'))).toEqual([
+			'L14:20 Unexpected ")": no "(" is open',
+		]);
+		expect(errors(home('Card (title="x")'))[0]).toBe(
+			'L14:10 Unexpected "(": a list follows its name directly, as in `Nav(current)`',
+		);
+	});
+
+	test("what is not an item is one error, and the list is given up", () => {
+		expect(errors(home("Card(title=)"))).toEqual([
+			"L14:10 Expected a value after title=",
+		]);
+		expect(errors(home("Card(title=-)"))).toEqual([
+			'L14:16 Expected a value after title=, got "-"',
+		]);
+		expect(errors(home('Card(title="x", =y)'))).toEqual([
+			'L14:21 Unexpected "=" in a list; an item is a value or name=value',
+		]);
+		expect(errors(home('Card(title => "x")'))[0]).toBe(
+			'L14:16 Unexpected "=>" in a list; an item is a value or name=value',
+		);
+		expect(errors(home('Button "Go" $click => go Detail(id=f(1))'))[0]).toBe(
+			'L14:41 Unexpected "(" in a list; an item is a value or name=value',
+		);
+	});
+
+	test("items are separated by exactly one comma, in every list", () => {
+		const one = (src: string, at: string, form: string) =>
+			expect(errors(src)).toEqual([`${at} ${COMMAS} ${form}`]);
+		const list = "`(a, b=c)`";
+		// arguments
+		one(home('Card(title="x" size=2)'), "L14:20", list);
+		one(home('Card(title="x",, size=2)'), "L14:20", list);
+		one(home('Card(, title="x")'), "L14:10", list);
+		one(home('Card(title="x",)'), "L14:19", list);
+		one(home('Button "Go" $click => go Two(id=1 tab=2)'), "L14:39", list);
+		one(home('Link "x" to=Two(id=1,, tab=2)'), "L14:26", list);
+		// parameters
+		for (const [params, col] of [
+			["(a b)", 17],
+			["(a,, b)", 17],
+			["(,a)", 15],
+			["(a,)", 16],
+		] as const)
+			one(
+				`ui\n  ${STD} Text\n  component C${params}\n    Text "x"\n  end\nend`,
+				`L3:${col}`,
+				list,
+			);
+		// a layout's arguments, an operation's
+		one(
+			`ui\n  ${STD} Text, Outlet\n  layout L(a, b)\n    Outlet\n  end\n  screen S route=/s layout=L(a=1,)\n    Text "x"\n  end\nend`,
+			"L6:33",
+			list,
+		);
+		expect(
+			errors(
+				`ui\n  ${STD} Text\n  ${API} items\n  screen S route=/s\n    in ~items(a=1 b=2)\n    Text "x"\n  end\nend`,
+			),
+		).toEqual([`L5:19 ${COMMAS} ${list}`]);
+		// use and api
+		const use = '`use "@mod" A, B`';
+		const api = '`api "@mod" a, b`';
+		const document = (useLine: string, apiLine = `${API} items, save`) =>
+			`ui\n  ${useLine}\n  ${apiLine}\n  screen S route=/s\n    Text "x"\n  end\nend`;
+		one(document(`${STD} Stack Text`), "L2:36", use);
+		one(document(`${STD} Stack,, Text`), "L2:36", use);
+		one(document(`${STD} , Stack, Text`), "L2:30", use);
+		one(document(`${STD} Stack, Text,`), "L2:41", use);
+		one(document(`${STD} Text`, `${API} items save`), "L3:25", api);
+		one(document(`${STD} Text`, `${API} items,, save`), "L3:25", api);
+		one(document(`${STD} Text`, `${API} , items`), "L3:19", api);
+		one(document(`${STD} Text`, `${API} items,`), "L3:24", api);
+		expect(parse(document(`${STD} Stack , Text`)).ok).toBe(true);
+		expect(parse(document(`${STD} Stack,Text`, `${API}`)).ok).toBe(true);
+	});
+
+	test("a list of one: a mode's value, an event's, a handler's name", () => {
+		expect(
+			first('Button "Go" $click => @b("lit")')?.handlers[0]?.action,
+		).toEqual({
+			kind: "mode",
+			mode: "b",
+			value: { kind: "text", text: "lit" },
+		});
+		expect(errors(home('Button "Go" $click => @b(1, 2)'))[0]).toBe(
+			"L14:29 A mode takes one value: @b(value)",
+		);
+		expect(errors(home('Button "Go" $click => @b()'))[0]).toBe(
+			"L14:29 A mode takes one value: @b(value)",
+		);
+		expect(errors(home('Button "Go" $click => $done(a=b)'))[0]).toBe(
+			"L14:32 An event carries one value: $done(value)",
+		);
+		expect(errors(home('Button "Go" $click(a, b) => @a'))[0]).toBe(
+			"L14:23 A handler binds the event's one value to a name: $click(name)",
+		);
+	});
+
+	test("a list is highlighted as data, whatever is in it", () => {
+		const src = home('Card(title="Hello (there)", size=2) $click => @b(title)');
+		const spans = highlight(src)
+			.filter((s) => s.line === 14)
+			.map((s) => `${s.kind}:${src.slice(s.from, s.to)}`);
+		expect(spans).toEqual([
+			"type:Card",
+			'data:(title="Hello (there)", size=2)',
+			"event:$click",
+			"operator:=>",
+			"mode:@b",
+			"data:(title)",
+		]);
+		const link = home('Link "x" to=Detail(id=1) selected');
+		expect(
+			highlight(link)
+				.filter((s) => s.line === 14)
+				.map((s) => `${s.kind}:${link.slice(s.from, s.to)}`),
+		).toEqual([
+			"type:Link",
+			'string:"x"',
+			"property:to",
+			"data:Detail(id=1)",
+			"property:selected",
+		]);
+	});
+});
+
+describe("the AST says what each thing is", () => {
+	const SRC = `ui
+  ${STD} Stack, Text, Button, Link, Input, Select, Image, Table, Heading
+  ${API} items, save
+  component Card(title, size)
+    Text "{title}"
+  end
+  screen Detail route=/d/:id/:tab
+    Text "d"
+  end
+  screen Home route=/ @a @b(x)
+    in ~items(page=2)
+    Stack direction=row
+      Input #q placeholder="Your name" value=items.first label=Name
+      Text "Hi {items.first}, {#q.value}! {} {Not} { items.last }"
+      Card(title="Hello", size=2)
+      Card(title=items.first, size=#q.value)
+      Card(title=Big, size=-1.5)
+      Card(title="t", size=16/9)
+      Input value=7
+      Input value=hello
+      Input value="items.first"
+      Select options=items placeholder=Any
+      Image src=items.cover aspect=16/9 alt="A cover"
+      Table columns="Name, Venue , Date" rows=4
+      Heading "x" level=1
+      Link "d" to=Detail(id=items.first, tab=2)
+      Link "h" to=Home
+      Button "Go" $click => @b(items.first)
+      when items.first
+        "a" => Text "one"
+        2 => Text "two"
+        Home => Text "three"
+      end
+      when
+        items.last => Text "four"
+        ~items.loading => Text "five"
+        @b => Text "six"
+      end
+    end
+  end
+end`;
+	const ast = assertOk<UiAST>(parse(SRC));
+	const row = (n: number) => ast.components.Home?.tree[0]?.children[n];
+	const data = (...path: string[]) => ({ kind: "data", path });
+	const text = (value: string) => ({ kind: "text", text: value });
+	const number = (value: string) => ({
+		kind: "number",
+		value: Number(value),
+		text: value,
+	});
+
+	test("content is its runs of text and the data between them", () => {
+		expect(row(1)?.content).toEqual([
+			text("Hi "),
+			data("items", "first"),
+			text(", "),
+			{ kind: "handle", id: "q", path: ["value"] },
+			// Braces that hold no path are text like the rest.
+			text("! {} {Not} "),
+			data("items", "last"),
+		]);
+		expect(row(12)?.content).toEqual([text("x")]);
+	});
+
+	test("an argument is text, a number, a ratio, data, what is read of a handle, or a Name", () => {
+		expect(row(2)?.args).toEqual({ title: text("Hello"), size: number("2") });
+		expect(row(3)?.args).toEqual({
+			title: data("items", "first"),
+			size: { kind: "handle", id: "q", path: ["value"] },
+		});
+		expect(row(4)?.args).toEqual({
+			title: { kind: "name", name: "Big" },
+			size: number("-1.5"),
+		});
+		expect(row(5)?.args.size).toEqual({ kind: "ratio", width: 16, height: 9 });
+		expect(ast.components.Home?.io[0]?.args).toEqual({ page: number("2") });
+	});
+
+	test("an attribute is read as its key says, and quoted text is text", () => {
+		expect(ast.components.Home?.tree[0]?.attributes).toEqual({
+			direction: text("row"),
+		});
+		expect(row(0)?.attributes).toEqual({
+			placeholder: text("Your name"),
+			value: data("items", "first"),
+			label: text("Name"),
+		});
+		// `value=` is data when it is a dotted path, and what it says otherwise.
+		expect(row(6)?.attributes.value).toEqual(number("7"));
+		expect(row(7)?.attributes.value).toEqual(text("hello"));
+		expect(row(8)?.attributes.value).toEqual(text("items.first"));
+		// `options=` and `src=` are data, bare or dotted.
+		expect(row(9)?.attributes).toEqual({
+			options: data("items"),
+			placeholder: text("Any"),
+		});
+		expect(row(10)?.attributes).toEqual({
+			src: data("items", "cover"),
+			aspect: { kind: "ratio", width: 16, height: 9 },
+			alt: text("A cover"),
+		});
+		expect(row(11)?.attributes).toEqual({
+			columns: { kind: "list", items: ["Name", "Venue", "Date"] },
+			rows: number("4"),
+		});
+		expect(row(12)?.attributes).toEqual({ level: number("1") });
+	});
+
+	test("a link's to= is a screen by name with its arguments", () => {
+		expect(row(13)?.attributes.to).toEqual({
+			kind: "call",
+			name: "Detail",
+			args: { id: data("items", "first"), tab: number("2") },
+		});
+		expect(row(14)?.attributes.to).toEqual({
+			kind: "call",
+			name: "Home",
+			args: {},
+		});
+	});
+
+	test("a route has its parameters", () => {
+		expect(ast.components.Detail?.route).toBe("/d/:id/:tab");
+		expect(ast.components.Detail?.routeParams).toEqual(["id", "tab"]);
+		expect(ast.components.Home?.routeParams).toEqual([]);
+	});
+
+	test("an action's value, a when's subject, and its cases are values and paths", () => {
+		expect(row(15)?.handlers[0]?.action).toEqual({
+			kind: "mode",
+			mode: "b",
+			value: data("items", "first"),
+		});
+		expect(row(16)?.subject).toEqual(data("items", "first"));
+		expect(row(16)?.cases?.map((c) => c.condition)).toEqual([
+			{ kind: "value", value: text("a") },
+			{ kind: "value", value: number("2") },
+			{ kind: "value", value: { kind: "name", name: "Home" } },
+		]);
+		expect(row(17)?.cases?.map((c) => c.condition)).toEqual([
+			data("items", "last"),
+			{ kind: "io", name: "items", mode: "loading" },
+			{ kind: "mode", mode: "b" },
+		]);
+	});
+
+	test("toPlaintext writes each value back as source, and it reads back the same", () => {
+		const written = toPlaintext(ast);
+		for (const line of [
+			"  screen Detail route=/d/:id/:tab",
+			"    in ~items(page=2)",
+			"    Stack direction=row",
+			'      Input #q placeholder="Your name" value=items.first label=Name',
+			'      Text "Hi {items.first}, {#q.value}! {} {Not} {items.last}"',
+			'      Card(title="Hello", size=2)',
+			"      Card(title=items.first, size=#q.value)",
+			"      Card(title=Big, size=-1.5)",
+			'      Card(title="t", size=16/9)',
+			"      Input value=7",
+			"      Input value=hello",
+			'      Input value="items.first"',
+			"      Select options=items placeholder=Any",
+			'      Image src=items.cover aspect=16/9 alt="A cover"',
+			'      Table columns="Name, Venue, Date" rows=4',
+			'      Heading "x" level=1',
+			'      Link "d" to=Detail(id=items.first, tab=2)',
+			'      Link "h" to=Home',
+			'      Button "Go" $click => @b(items.first)',
+			"      when items.first",
+			'        "a" => Text "one"',
+			'        2 => Text "two"',
+			'        Home => Text "three"',
+			'        items.last => Text "four"',
+		])
+			expect(written.split("\n")).toContain(line);
+		const back = assertOk<UiAST>(parse(written));
+		expect(back.components).toEqual(ast.components);
+		expect(toPlaintext(back)).toBe(written);
+	});
+
+	test("quoted text is shown as it stands; a path is shown as the data it names", () => {
+		const svg = render(
+			assertOk<UiAST>(
+				parse(
+					`ui\n  ${STD} Stack, Input\n  ${API} items\n  screen Home route=/\n    in ~items\n    Stack\n      Input value="items.first"\n      Input value=items.last\n    end\n  end\nend`,
+				),
+			),
+		);
+		expect(svg).toContain(">items.first</text>");
+		expect(svg).not.toContain("{items.first}");
+		expect(svg).toContain(">{items.last}</text>");
+	});
+
+	test("an operation, a mode, and an event are not values", () => {
+		const errors = (line: string) => {
+			const r = parse(SRC.replace('Card(title="t", size=16/9)', line));
+			return r.ok
+				? []
+				: r.errors.map((e) => `L${e.line}:${e.col} ${e.message}`);
+		};
+		expect(errors("Card(title=~items)")).toEqual([
+			"L18:18 An operation's data is its bare name: items; ~items is the request",
+		]);
+		expect(errors("Card(title=@a)")).toEqual(['L18:18 "@a" is not data']);
+		expect(errors('Button "Go" $click => @b($x)')).toEqual([
+			'L18:32 "$x" is not data',
+			"L18:29 @b takes a value: @b(x)",
+		]);
+	});
+
+	test("an attached name resolves through its namespace without being split again", () => {
+		const r = parse(
+			`ui\n  use "@hello10/diagrams/ui" as UI\n  screen Home route=/\n    UI.Stack\n      UI.Text "x"\n    end\n  end\nend`,
+		);
+		const home = assertOk<UiAST>(r).components.Home;
+		expect(home?.tree[0]?.name).toBe("UI.Stack");
+		expect(home?.tree[0]?.ref).toEqual({
+			kind: "element",
+			module: "@hello10/diagrams/ui",
+			name: "Stack",
+		});
+	});
+});
+
+describe("a parameter that is read into", () => {
+	const document = (card: string, use: string) => `ui
+  ${STD} Stack, Text, Button, Input, Image
+  ${API} items, save
+  component Card(item)
+${card
+	.split("\n")
+	.map((line) => `    ${line}`)
+	.join("\n")}
+  end
+  screen Home route=/
+    in ~items
+    Stack
+      Input #q
+      ${use}
+    end
+  end
+end`;
+	const errors = (src: string) => {
+		const r = parse(src);
+		return r.ok
+			? []
+			: r.errors
+					.filter((e) => e.severity === "error")
+					.map((e) => `L${e.line}:${e.col} ${e.message}`);
+	};
+	const READS = 'Text "{item.name}"';
+
+	test("is given data, or what is read of an instance", () => {
+		expect(errors(document(READS, "Card(item=items)"))).toEqual([]);
+		expect(errors(document(READS, "Card(item=items.first)"))).toEqual([]);
+		expect(errors(document(READS, "Card(item=#q.value)"))).toEqual([]);
+	});
+
+	test("text, a number, a ratio, and a name have nothing to read, and the use says so", () => {
+		expect(errors(document(READS, 'Card(item="x")'))).toEqual([
+			'L11:12 Card reads item.name, but item is "x" here: text has no "name"',
+		]);
+		expect(errors(document(READS, "Card(item=2)"))).toEqual([
+			'L11:12 Card reads item.name, but item is 2 here: a number has no "name"',
+		]);
+		expect(errors(document(READS, "Card(item=16/9)"))).toEqual([
+			'L11:12 Card reads item.name, but item is 16/9 here: a ratio has no "name"',
+		]);
+		expect(errors(document(READS, "Card(item=Home)"))).toEqual([
+			'L11:12 Card reads item.name, but item is Home here: a name has no "name"',
+		]);
+	});
+
+	test("wherever the body reads it: content, attributes, conditions, lists, actions, io, arguments", () => {
+		const reads = (card: string) =>
+			errors(document(card, 'Card(item="x")')).map((e) =>
+				e.replace(/^L\d+:\d+ /, ""),
+			);
+		const message = (path: string, field: string) =>
+			`Card reads ${path}, but item is "x" here: text has no "${field}"`;
+		expect(reads('Input value=item.draft placeholder="p"')).toEqual([
+			message("item.draft", "draft"),
+		]);
+		expect(reads("Image src=item.cover")).toEqual([
+			message("item.cover", "cover"),
+		]);
+		expect(
+			reads('Stack\n  when\n    item.sold => Text "s"\n  end\nend'),
+		).toEqual([message("item.sold", "sold")]);
+		expect(
+			reads(
+				'Stack\n  when item.kind\n    "a" => Text "s"\n    else => Text "t"\n  end\nend',
+			),
+		).toEqual([message("item.kind", "kind")]);
+		expect(
+			reads(
+				'Stack\n  list item.tracks as track\n    Text "{track}"\n  end\nend',
+			),
+		).toEqual([message("item.tracks", "tracks")]);
+		expect(reads('Button "Go" $click => go Home(id=item.id)')).toContain(
+			message("item.id", "id"),
+		);
+		expect(reads('Button "Go" $click => $pick(item.id)')).toContain(
+			message("item.id", "id"),
+		);
+		expect(reads('out ~save(id=item.id)\nText "t"')).toEqual([
+			message("item.id", "id"),
+		]);
+	});
+
+	test("a parameter used whole takes any value", () => {
+		expect(errors(document('Text "{item}"', 'Card(item="x")'))).toEqual([]);
+		expect(errors(document('Text "{item}"', "Card(item=2)"))).toEqual([]);
+		expect(
+			errors(
+				document(
+					'Button "Go" $click => $pick(item)',
+					'Card(item="x") $pick(got) => ~save',
+				).replace("    in ~items\n", "    in ~items\n    out ~save\n"),
+			),
+		).toEqual([]);
+	});
+
+	test("a parameter passed whole to another component is read where that one reads it", () => {
+		const nested = (innerBody: string, use: string) =>
+			document("Inner(x=item)", use).replace(
+				"  screen Home",
+				`  component Inner(x)\n    ${innerBody}\n  end\n  screen Home`,
+			);
+		expect(errors(nested('Text "{x.name}"', 'Card(item="x")'))).toEqual([
+			'L14:12 Card reads item.name, but item is "x" here: text has no "name"',
+		]);
+		expect(errors(nested('Text "{x.name}"', "Card(item=items)"))).toEqual([]);
+		// Passed on and used whole all the way: any value.
+		expect(errors(nested('Text "{x}"', 'Card(item="x")'))).toEqual([]);
+		// The inner use is given text itself.
+		expect(
+			errors(
+				nested('Text "{x.name}"', "Card(item=items)").replace(
+					"Inner(x=item)",
+					"Inner(x=7)",
+				),
+			),
+		).toEqual([
+			'L5:11 Inner reads x.name, but x is 7 here: a number has no "name"',
+		]);
+	});
+
+	test("a layout's parameter is checked where a screen names the layout", () => {
+		const src = (arg: string) => `ui
+  ${STD} Stack, Text, Outlet
+  ${API} items
+  layout Shell(crumb)
+    Stack
+      Text "{crumb.title}"
+      Outlet
+    end
+  end
+  screen Home route=/ layout=Shell(crumb=${arg})
+    in ~items
+    Text "x"
+  end
+end`;
+		expect(errors(src("items"))).toEqual([]);
+		expect(errors(src('"Home"'))).toEqual([
+			'L10:36 Shell reads crumb.title, but crumb is "Home" here: text has no "title"',
+		]);
+	});
+
+	test("a component nothing uses reports nothing, and one use is one error", () => {
+		const unused = document(READS, 'Text "x"');
+		expect(errors(unused)).toEqual([]);
+		const twice = document(READS, 'Card(item="x")\n      Card(item=items)');
+		expect(errors(twice)).toHaveLength(1);
+	});
+
+	test("the documents that parsed before still do", () => {
+		expect(parse(BASIC).ok).toBe(true);
 	});
 });
