@@ -331,8 +331,16 @@ describe("ui.dgrm structural assertions", () => {
 			expect(ast.components[name]?.usesLayout).toBe("AppShell");
 		}
 		expect(ast.components.Login?.usesLayout).toBe("Bare");
-		expect(ast.components.Search?.layoutArgs).toEqual({ current: "Search" });
-		expect(ast.components.Band?.layoutArgs).toEqual({});
+		expect(ast.components.Search?.layout).toEqual({
+			kind: "call",
+			name: "AppShell",
+			args: { current: { kind: "name", name: "Search" } },
+		});
+		expect(ast.components.Band?.layout).toEqual({
+			kind: "call",
+			name: "AppShell",
+			args: {},
+		});
 		const svg = render(ast);
 		const library = svg.slice(
 			svg.indexOf('data-frame="Library" data-view="@bands">'),

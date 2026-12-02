@@ -1,6 +1,8 @@
-import { parseCall } from "./UiParser.ts";
 import {
+	attributeText,
 	renderArgs,
+	renderContent,
+	type UiArgs,
 	type UiComponent,
 	type UiHandler,
 	type UiNode,
@@ -82,10 +84,10 @@ export function handlerLabel(node: UiNode | undefined, event: string): string {
 /** The name a person would use for an element: its text, its placeholder,
  * or its type. */
 export function nodeName(node: UiNode): string {
+	if (node.content) return renderContent(node.content);
 	return (
-		node.content ??
-		node.attributes.placeholder ??
-		node.attributes.label ??
+		attributeText(node.attributes.placeholder) ??
+		attributeText(node.attributes.label) ??
 		node.name ??
 		node.kind
 	);
@@ -95,7 +97,7 @@ export function nodeName(node: UiNode): string {
  * a handler or an io outcome, or a link's `to=`. */
 export type Navigation = {
 	screen: string;
-	args: Record<string, string>;
+	args: UiArgs;
 	/** How the flow labels the edge: `click View`, `~signIn.ready`. */
 	label: string;
 };
@@ -122,11 +124,9 @@ export function navigations(component: UiComponent): Navigation[] {
 	}
 	for (const node of allNodes(component)) {
 		const to = node.attributes.to;
-		if (to === undefined) continue;
-		const call = parseCall(to);
-		if (!call) continue;
+		if (to?.kind !== "call") continue;
 		out.push({
-			screen: call.name,
+			screen: to.name,
 			args: {},
 			label: `click ${nodeName(node)}`,
 		});
