@@ -6,6 +6,7 @@ import { SankeyDiagram } from "./diagrams/sankey/index.ts";
 import { SequenceDiagram } from "./diagrams/sequence/index.ts";
 import { StateDiagram } from "./diagrams/state/index.ts";
 import { UiDiagram } from "./diagrams/ui/index.ts";
+import { XyChartDiagram } from "./diagrams/xychart/index.ts";
 import { type HighlightSpan, highlightSpans } from "./highlight.ts";
 import { detectDiagram, getDiagram, registerDiagram } from "./registry.ts";
 import type { DiagramAST, ParseResult } from "./types.ts";
@@ -15,6 +16,7 @@ registerDiagram(new SequenceDiagram());
 registerDiagram(new StateDiagram());
 registerDiagram(new ClassDiagram());
 registerDiagram(new UiDiagram());
+registerDiagram(new XyChartDiagram());
 registerDiagram(new SankeyDiagram());
 registerDiagram(new JourneyDiagram());
 

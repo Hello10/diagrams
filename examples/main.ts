@@ -6,6 +6,7 @@ import sankeySource from "./diagrams/sankey.dgrm?raw";
 import sequenceSource from "./diagrams/sequence.dgrm?raw";
 import stateSource from "./diagrams/state.dgrm?raw";
 import uiSource from "./diagrams/ui.dgrm?raw";
+import xychartSource from "./diagrams/xychart.dgrm?raw";
 import { editorText, paintHighlights } from "./editorHighlight.ts";
 
 const EXAMPLES: Record<string, string> = {
@@ -14,6 +15,7 @@ const EXAMPLES: Record<string, string> = {
 	sequence: sequenceSource,
 	state: stateSource,
 	class: classSource,
+	xychart: xychartSource,
 	sankey: sankeySource,
 	journey: journeySource,
 };
