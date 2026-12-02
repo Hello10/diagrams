@@ -66,6 +66,27 @@ export const COLOR_ACTIVATION_FILL = "#dde9f5";
 /** Sequence-diagram activation bar border. */
 export const COLOR_ACTIVATION_STROKE = "#3a78b5";
 
+/** What tells series, branches, actors and flows apart, in a fixed order:
+ * neighbours in it stay distinct to color-blind readers. Four of these are
+ * too light to read as text on white, so a name is written beside its
+ * color, never in it. */
+export const COLOR_SERIES = [
+	"#257de0",
+	"#f47230",
+	"#00b894",
+	"#f2a600",
+	"#ee7fac",
+	"#008a17",
+	"#6a4ce2",
+	"#ec4647",
+] as const;
+
+/** The color of the series at `index`, counting from 0. Past the last
+ * color the order starts again, as Mermaid's does. */
+export function seriesColor(index: number): string {
+	return COLOR_SERIES[index % COLOR_SERIES.length] as string;
+}
+
 // ─── Stroke widths ───────────────────────────────────────────────────────────
 
 export const STROKE_DEFAULT = 1;
