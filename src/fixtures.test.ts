@@ -131,6 +131,10 @@ describe("canonical example fixtures", () => {
 				}
 				expect(result.ast.type).toBe(expectedType);
 			});
+
+			test("reads Windows line endings the same", () => {
+				expect(parse(src.replaceAll("\n", "\r\n"))).toEqual(parse(src));
+			});
 		});
 	}
 });
