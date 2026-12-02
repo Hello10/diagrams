@@ -1,5 +1,6 @@
 import { DiagramRenderer } from "../../DiagramRenderer.ts";
 import { inflate, labelRect, type Rect, rectsOverlap } from "../../geometry.ts";
+import { legendRows } from "../../legend.ts";
 import { clamp, tenths } from "../../numbers.ts";
 import {
 	COLOR_CHROME_LIGHT,
@@ -679,18 +680,7 @@ export class XyChartRenderer extends DiagramRenderer<XyChartAST> {
 			const width = LEGEND_SWATCH + LEGEND_SWATCH_GAP + labelWidth(name);
 			return { kind: each.kind, color: seriesColor(s), name, width };
 		});
-		const rows: Array<typeof entries> = [[]];
-		let used = 0;
-		for (const entry of entries) {
-			const row = rows.at(-1) ?? [];
-			if (row.length > 0 && used + entry.width > this.w) {
-				rows.push([entry]);
-				used = 0;
-			} else {
-				row.push(entry);
-			}
-			used += entry.width + LEGEND_ENTRY_GAP;
-		}
+		const rows = legendRows(entries, this.w, LEGEND_ENTRY_GAP);
 
 		const bottom = this.bounds.y - TITLE_GAP;
 		const out: string[] = [];

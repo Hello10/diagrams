@@ -1,4 +1,5 @@
 import { DiagramRenderer } from "../../DiagramRenderer.ts";
+import { legendRowWidth, legendRows } from "../../legend.ts";
 import { tenths } from "../../numbers.ts";
 import {
 	COLOR_CHROME_LIGHT,
@@ -163,11 +164,19 @@ export class JourneyRenderer extends DiagramRenderer<JourneyDiagramAST> {
 
 		const titleWidth = estimateTextWidth(ast.title ?? "", FONT_SIZE_TITLE);
 		this.legend = legendRows(
-			this.actors,
+			this.actors.map((actor) => ({
+				actor,
+				width: 2 * DOT_R + LEGEND_NAME_GAP + estimateTextWidth(actor),
+			})),
 			Math.max(bandsWidth, titleWidth, LEGEND_MIN_WIDTH),
+			LEGEND_GAP,
 		);
 		const content = Math.ceil(
-			Math.max(bandsWidth, titleWidth, ...this.legend.map(rowWidth)),
+			Math.max(
+				bandsWidth,
+				titleWidth,
+				...this.legend.map((row) => legendRowWidth(row, LEGEND_GAP)),
+			),
 		);
 		this.width = content + 2 * PADDING_OUTER;
 
@@ -231,7 +240,7 @@ export class JourneyRenderer extends DiagramRenderer<JourneyDiagramAST> {
 	private renderLegend(): string[] {
 		return this.legend.flatMap((row, i) => {
 			const cy = this.topOffset() + i * LEGEND_ROW + LEGEND_ROW / 2;
-			let x = (this.width - rowWidth(row)) / 2;
+			let x = (this.width - legendRowWidth(row, LEGEND_GAP)) / 2;
 			return row.map((entry) => {
 				const dot = this.renderDot(entry.actor, x + DOT_R, cy);
 				const name = `<text x="${tenths(x + 2 * DOT_R + LEGEND_NAME_GAP)}" y="${cy + 4}" fill="${COLOR_TEXT}">${svgEsc(entry.actor)}</text>`;
@@ -376,34 +385,6 @@ export class JourneyRenderer extends DiagramRenderer<JourneyDiagramAST> {
 		}
 		return lines.join("\n");
 	}
-}
-
-// ─── Legend ──────────────────────────────────────────────────────────────────
-
-/** The legend's entries in rows no wider than `width`, an entry wider than
- * that on a row of its own. */
-function legendRows(actors: string[], width: number): LegendEntry[][] {
-	const rows: LegendEntry[][] = [];
-	for (const actor of actors) {
-		const entry = {
-			actor,
-			width: 2 * DOT_R + LEGEND_NAME_GAP + estimateTextWidth(actor),
-		};
-		const row = rows.at(-1);
-		if (row && rowWidth(row) + LEGEND_GAP + entry.width <= width) {
-			row.push(entry);
-		} else {
-			rows.push([entry]);
-		}
-	}
-	return rows;
-}
-
-function rowWidth(row: LegendEntry[]): number {
-	return (
-		row.reduce((sum, entry) => sum + entry.width, 0) +
-		(row.length - 1) * LEGEND_GAP
-	);
 }
 
 // ─── Source ──────────────────────────────────────────────────────────────────
