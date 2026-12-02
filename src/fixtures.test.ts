@@ -71,6 +71,7 @@ describe("canonical example fixtures", () => {
 		["state", "stateDiagram"],
 		["class", "classDiagram"],
 		["journey", "journey"],
+		["sankey", "sankey"],
 	];
 
 	for (const [fixtureName, expectedType] of cases) {

@@ -15,6 +15,8 @@ export type { FlowchartAST } from "./diagrams/flowchart/flowchartTypes.ts";
 export { FlowchartDiagram } from "./diagrams/flowchart/index.ts";
 export { JourneyDiagram } from "./diagrams/journey/index.ts";
 export type { JourneyDiagramAST } from "./diagrams/journey/journeyTypes.ts";
+export { SankeyDiagram } from "./diagrams/sankey/index.ts";
+export type { SankeyAST } from "./diagrams/sankey/sankeyTypes.ts";
 export { SequenceDiagram } from "./diagrams/sequence/index.ts";
 export type { SequenceDiagramAST } from "./diagrams/sequence/sequenceTypes.ts";
 export { StateDiagram } from "./diagrams/state/index.ts";

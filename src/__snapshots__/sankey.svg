@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="603" height="446" viewBox="0 0 603 446">
+<style>text { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 12px; }</style>
+
+<g transform="translate(40, 70)">
+<text x="261.5" y="-42" text-anchor="middle" font-weight="bold" font-size="14" fill="#333">Where a month's pay goes</text>
+<path d="M 12 4.8 C 90 4.8, 90 9.6, 168 9.6 L 168 191.4 C 90 191.4, 90 186.7, 12 186.7 Z" fill="#257de0" fill-opacity="0.38"/>
+<path d="M 180 55 C 235 55, 235 42.3, 290 42.3 L 290 102.9 C 235 102.9, 235 115.6, 180 115.6 Z" fill="#f47230" fill-opacity="0.38"/>
+<path d="M 302 42.3 C 406.5 42.3, 406.5 63.5, 511 63.5 L 511 117.6 C 406.5 117.6, 406.5 96.4, 302 96.4 Z" fill="#ee7fac" fill-opacity="0.38"/>
+<path d="M 180 115.6 C 235 115.6, 235 120.9, 290 120.9 L 290 172.9 C 235 172.9, 235 167.6, 180 167.6 Z" fill="#f47230" fill-opacity="0.38"/>
+<path d="M 180 167.6 C 235 167.6, 235 190.9, 290 190.9 L 290 242.8 C 235 242.8, 235 219.6, 180 219.6 Z" fill="#f47230" fill-opacity="0.38"/>
+<path d="M 180 9.6 C 345.5 9.6, 345.5 0, 511 0 L 511 45.5 C 345.5 45.5, 345.5 55, 180 55 Z" fill="#f47230" fill-opacity="0.38"/>
+<path d="M 302 190.9 C 406.5 190.9, 406.5 266, 511 266 L 511 296.4 C 406.5 296.4, 406.5 221.2, 302 221.2 Z" fill="#6a4ce2" fill-opacity="0.38"/>
+<path d="M 12 204.7 C 90 204.7, 90 191.4, 168 191.4 L 168 219.6 C 90 219.6, 90 232.8, 12 232.8 Z" fill="#00b894" fill-opacity="0.38"/>
+<path d="M 302 120.9 C 406.5 120.9, 406.5 160.1, 511 160.1 L 511 182.6 C 406.5 182.6, 406.5 143.4, 302 143.4 Z" fill="#008a17" fill-opacity="0.38"/>
+<path d="M 302 221.2 C 406.5 221.2, 406.5 314.4, 511 314.4 L 511 336 C 406.5 336, 406.5 242.8, 302 242.8 Z" fill="#6a4ce2" fill-opacity="0.38"/>
+<path d="M 302 153.4 C 406.5 153.4, 406.5 228.6, 511 228.6 L 511 248 C 406.5 248, 406.5 172.9, 302 172.9 Z" fill="#008a17" fill-opacity="0.38"/>
+<path d="M 302 143.4 C 406.5 143.4, 406.5 200.6, 511 200.6 L 511 210.6 C 406.5 210.6, 406.5 153.4, 302 153.4 Z" fill="#008a17" fill-opacity="0.38"/>
+<path d="M 302 96.4 C 406.5 96.4, 406.5 135.6, 511 135.6 L 511 142.1 C 406.5 142.1, 406.5 102.9, 302 102.9 Z" fill="#ee7fac" fill-opacity="0.38"/>
+<rect x="0" y="4.8" width="12" height="181.8" fill="#257de0"/>
+<rect x="168" y="9.6" width="12" height="210" fill="#f47230"/>
+<rect x="0" y="204.7" width="12" height="28.2" fill="#00b894"/>
+<rect x="511" y="0" width="12" height="45.5" fill="#f2a600"/>
+<rect x="290" y="42.3" width="12" height="60.6" fill="#ee7fac"/>
+<rect x="290" y="120.9" width="12" height="52" fill="#008a17"/>
+<rect x="290" y="190.9" width="12" height="52" fill="#6a4ce2"/>
+<rect x="511" y="63.5" width="12" height="54.1" fill="#ec4647"/>
+<rect x="511" y="135.6" width="12" height="6.5" fill="#257de0"/>
+<rect x="511" y="160.1" width="12" height="22.5" fill="#f47230"/>
+<rect x="511" y="200.6" width="12" height="10" fill="#00b894"/>
+<rect x="511" y="228.6" width="12" height="19.5" fill="#f2a600"/>
+<rect x="511" y="266" width="12" height="30.3" fill="#ee7fac"/>
+<rect x="511" y="314.4" width="12" height="21.6" fill="#008a17"/>
+<text x="18" y="99.8" fill="#333" stroke="white" stroke-width="3" stroke-linejoin="round" paint-order="stroke">Salary<tspan dx="6" font-size="11" fill="#777">4200</tspan></text>
+<text x="186" y="118.6" fill="#333" stroke="white" stroke-width="3" stroke-linejoin="round" paint-order="stroke">Income<tspan dx="6" font-size="11" fill="#777">4850.5</tspan></text>
+<text x="18" y="222.8" fill="#333" stroke="white" stroke-width="3" stroke-linejoin="round" paint-order="stroke">Freelance work<tspan dx="6" font-size="11" fill="#777">650.5</tspan></text>
+<text x="505" y="26.7" text-anchor="end" fill="#333" stroke="white" stroke-width="3" stroke-linejoin="round" paint-order="stroke">Taxes<tspan dx="6" font-size="11" fill="#777">1050</tspan></text>
+<text x="308" y="76.6" fill="#333" stroke="white" stroke-width="3" stroke-linejoin="round" paint-order="stroke">Housing<tspan dx="6" font-size="11" fill="#777">1400</tspan></text>
+<text x="308" y="150.9" fill="#333" stroke="white" stroke-width="3" stroke-linejoin="round" paint-order="stroke">Living<tspan dx="6" font-size="11" fill="#777">1200.5</tspan></text>
+<text x="308" y="220.8" fill="#333" stroke="white" stroke-width="3" stroke-linejoin="round" paint-order="stroke">Savings<tspan dx="6" font-size="11" fill="#777">1200</tspan></text>
+<text x="505" y="94.5" text-anchor="end" fill="#333" stroke="white" stroke-width="3" stroke-linejoin="round" paint-order="stroke">Rent, utilities<tspan dx="6" font-size="11" fill="#777">1250</tspan></text>
+<text x="505" y="142.8" text-anchor="end" fill="#333" stroke="white" stroke-width="3" stroke-linejoin="round" paint-order="stroke">Insurance<tspan dx="6" font-size="11" fill="#777">150</tspan></text>
+<text x="505" y="175.3" text-anchor="end" fill="#333" stroke="white" stroke-width="3" stroke-linejoin="round" paint-order="stroke">Groceries<tspan dx="6" font-size="11" fill="#777">520</tspan></text>
+<text x="505" y="209.6" text-anchor="end" fill="#333" stroke="white" stroke-width="3" stroke-linejoin="round" paint-order="stroke">Transport<tspan dx="6" font-size="11" fill="#777">230.5</tspan></text>
+<text x="505" y="242.3" text-anchor="end" fill="#333" stroke="white" stroke-width="3" stroke-linejoin="round" paint-order="stroke">&quot;Fun&quot; money<tspan dx="6" font-size="11" fill="#777">450</tspan></text>
+<text x="505" y="285.2" text-anchor="end" fill="#333" stroke="white" stroke-width="3" stroke-linejoin="round" paint-order="stroke">Pension<tspan dx="6" font-size="11" fill="#777">700</tspan></text>
+<text x="505" y="329.2" text-anchor="end" fill="#333" stroke="white" stroke-width="3" stroke-linejoin="round" paint-order="stroke">Emergency fund<tspan dx="6" font-size="11" fill="#777">500</tspan></text>
+</g>
+</svg>

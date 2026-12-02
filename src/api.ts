@@ -2,6 +2,7 @@
 import { ClassDiagram } from "./diagrams/class/index.ts";
 import { FlowchartDiagram } from "./diagrams/flowchart/index.ts";
 import { JourneyDiagram } from "./diagrams/journey/index.ts";
+import { SankeyDiagram } from "./diagrams/sankey/index.ts";
 import { SequenceDiagram } from "./diagrams/sequence/index.ts";
 import { StateDiagram } from "./diagrams/state/index.ts";
 import { UiDiagram } from "./diagrams/ui/index.ts";
@@ -14,6 +15,7 @@ registerDiagram(new SequenceDiagram());
 registerDiagram(new StateDiagram());
 registerDiagram(new ClassDiagram());
 registerDiagram(new UiDiagram());
+registerDiagram(new SankeyDiagram());
 registerDiagram(new JourneyDiagram());
 
 /**
@@ -140,7 +142,10 @@ function splitFrontMatter(source: string): {
 	/** Where the block ends in the source, when there is one. */
 	block?: number;
 } {
-	const m = /^(\s*)---[ \t]*\n([\s\S]*?)\n[ \t]*---[ \t]*(?=\n|$)/.exec(source);
+	const m =
+		/^(\s*)---[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*---[ \t]*(?=\r?\n|$)/.exec(
+			source,
+		);
 	if (!m) return { body: source };
 	const titleLine = /^[ \t]*title[ \t]*:[ \t]*(.*)$/m.exec(m[2] ?? "");
 	const raw = titleLine?.[1]?.trim();

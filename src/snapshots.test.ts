@@ -24,6 +24,7 @@ for (const name of [
 	"sequence",
 	"ui",
 	"journey",
+	"sankey",
 ]) {
 	test(`${name}.dgrm renders the approved SVG`, async () => {
 		const src = readFileSync(resolve(fixturesDir, `${name}.dgrm`), "utf8");
