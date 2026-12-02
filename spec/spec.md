@@ -234,12 +234,13 @@ Token types:
 
 | Type | Examples |
 |------|----------|
-| `identifier` | `Stack`, `screen`, `band.name`, `$click`, `2`, `1.5`, `{`, `}`, `;`, `,`, `-`, and in a list `(`, `)`, `=` (single-char punctuation and numbers are emitted as identifiers for parser convenience; `;` separates overrides, `,` separates the items of a list) |
-| `hash` | `#query` (a handle: an element id) |
-| `hook` | `@shows` (an `@`-prefixed identifier; the `@` must be followed by an identifier-start char per §2.2; identifiers containing `/` are emitted as `identifier`, not `hook`; the parser reads a hook as a mode) |
-| `tilde` | `~signIn`, `~band.loading` (an operation, with an optional mode path) |
-| `string` | `"double-quoted text"` (unclosed strings consume to end of line) |
-| `attribute` | `key=value` or `key="value with spaces"`. An unquoted value ends at whitespace, `;`, `}`, or `(`: in `to=Band(id=show.band.id)` the attribute is `to=Band`, and the list after it is the call's |
+| `identifier` | `Stack`, `screen`, `band.name`, `2`, `1.5`, `-1`, `16/9`, `{`, `}`, `;`, `,`, `-`, `=`, and in a list `(`, `)` (words, numbers, ratios, and single-char punctuation are one type for parser convenience; `;` separates overrides, `,` separates the items of a list, `=` joins a name to its value). A word carries its dotted segments as `path`; a number carries its value, and a ratio its two, as `numbers` |
+| `hash` | `#query`, `#qty.value` (a handle, with what is read of it; `path` has the segments) |
+| `hook` | `@shows` (a mode; the `@` must be followed by an identifier-start char per §2.2; a bare module path, `@scope/pkg`, is an `identifier`) |
+| `dollar` | `$click` (an event) |
+| `tilde` | `~signIn`, `~band.loading` (an operation, with an optional mode; `path` has the segments) |
+| `string` | `"double-quoted text"` (unclosed strings consume to end of line). `parts` holds its runs of text and each `{path}` in it, with the columns of the braces; braces that hold anything but a path are text |
+| `route` | `/bands/:id` directly after an `=`: a screen's path, with its `:name` parameters as `params` |
 | `arrow` | `=>`, the ui arrow. Any other run of `-` or `=` that ends in `>`, and two or more `-`, is an arrow token too (`-->`, `->`, `==>`, `--`), which the parser rejects with "The ui arrow is =>" |
 | `text` | The rest of a line that starts with `title`, `accTitle`, or `accDescr`: what follows the keyword and an optional `:`, trimmed and otherwise as written. The keyword before it is an `identifier` |
 | `unknown` | A run of characters no other token takes: `[`, `&`, `%%` after a statement. A `(` that does not follow a name and a `)` with no list open are each one of their own. The parser reports each as `Unexpected "["` at its line and column, and the document does not parse |
@@ -248,11 +249,11 @@ Token types:
 | `indent`, `dedent` | Synthetic tokens emitted when indent level changes |
 | `newline` | Line boundary |
 
-A list (§5.4.1) has no token of its own. It opens at a `(` directly after a name and closes at its `)`, or with its line; what is between is tokenized like the rest of the line, except that `=` is a token there, so `name=value` is three tokens and quoted text is one `string` whatever it holds.
+A list (§5.4.1) has no token of its own. It opens at a `(` directly after a name and closes at its `)`, or with its line; what is between is tokenized like the rest of the line. `name=value` is three tokens in a list and out of one: the name, `=`, and the value. The value is one token: a word, a number, a ratio, a string, a handle, or a route. Quoted text is one `string` whatever it holds.
 
 A line ends at `\n` or `\r\n`. Indentation is two spaces or one tab per level. Mixed indentation rounds down. Blank lines do not change indent. Indentation is presentational for every UI-diagram block (all close on `end` or are brace blocks); a tree line uses indent presence as the signal for "do you have a body."
 
-Every token carries its `line`, `col`, and `endCol` (1-indexed, `endCol` exclusive). A token's `value` can be shorter than its source text, since strings lose their quotes, comments their `%%`, and handles and operations their sigil; `endCol` is what keeps highlighting exact.
+Every token carries its `line`, `col`, and `endCol` (1-indexed, `endCol` exclusive). A token's `value` can be shorter than its source text, since strings lose their quotes, comments their `%%`, and modes, events, handles, and operations their sigil; `endCol` is what keeps highlighting exact. A token says what it is, so nothing after the tokenizer splits a token's text.
 
 ### 4.3 Diagram extension contract
 
@@ -1034,16 +1035,16 @@ when [<subject>] … end
 modal … end
 ```
 
-- Content is a quoted string; `{path}` inside it interpolates data: `Heading "{band.name}"`, `Text "Hi, {session.user.name}"`.
-- An attribute is `key=value`. The value is a string, a number, a data path (`src=band.image`, `options=genres`, `value=profile.name`), or, for a link's `to=`, a screen call (`to=Band(id=show.band.id)`).
-- A component takes arguments in parens, named, with the shorthand: `FollowButton(band)` is `FollowButton(band=band)`. A value is a data path, a Name, a number, or quoted text; quoted text is literal, so `Card(title="Hello")` shows Hello where the component writes `{title}`.
+- Content is a quoted string; `{path}` inside it interpolates data: `Heading "{band.name}"`, `Text "Hi, {session.user.name}"`. The path is a data path or `#handle.value`; braces that hold anything else are text.
+- An attribute is `key=value`. The value is one of: quoted text, a word, a number, a ratio (`aspect=16/9`), a data path (`src=band.image`, `options=genres`, `value=profile.name`), or, for a link's `to=`, a screen call (`to=Band(id=show.band.id)`). Text that is more than one word is quoted, and quoted text is always text: `value="profile.name"` is those words, `value=profile.name` is data.
+- A component takes arguments in parens, named, with the shorthand: `FollowButton(band)` is `FollowButton(band=band)`. A value is a data path, `#handle.value`, a Name, a number, a ratio, or quoted text; quoted text is literal, so `Card(title="Hello")` shows Hello where the component writes `{title}`. An operation, a mode, and an event are not values.
 - `#handle` makes the instance addressable; unique within the component. A handle is needed only where something refers to it.
 - Flags are bare words the element's contract defines (`primary`, `disabled`, `controls`), plus `hidden`.
 - A **handler** is `$event[(param)] => action`, on the line of the element or instance that fires the event. `click` is an event of every element; other events come from the contract, and a component's events are what it emits. A component event carries at most one value; the handler binds it to a name that is in scope on that line: `BandResult(band) $open(picked) => go Band(id=picked.id)`. A line may carry several handlers.
 - `list <data> as <item>` draws its body once per item; the item name is in scope inside the body.
 - `modal … end` draws its body over the component, dimming it.
 
-**Lists.** A list is `(item, item, …)` directly after the name it belongs to, on one line. It holds a component's or a layout's parameters (`component Card(title, size)`); the arguments of a component use, an operation, a `go`, a `layout=`, or a link's `to=` (`Card(title="Hello", size=2)`, `to=Band(id=show.band.id)`); the one parameter of a mode or a handler (`@playing(current)`, `$open(picked)`); or the one value an action gives a mode or an event (`=> @playing(picked)`). An item is a value, or `name=value`. A value is a data path, a Name, a number, `#handle.value`, or quoted text, and quoted text may hold `(`, `)`, `,`, and `=`. Spaces inside a list do not matter, and an empty list, `Card()`, is no arguments. Items are separated by exactly one comma: none missing, doubled, leading, or trailing. The names of a `use` and of an `api` follow the same rule. `to=` and `layout=` are the only attributes that are calls, and a call is written bare: in quotes it is text.
+**Lists.** A list is `(item, item, …)` directly after the name it belongs to, on one line. It holds a component's or a layout's parameters (`component Card(title, size)`); the arguments of a component use, an operation, a `go`, a `layout=`, or a link's `to=` (`Card(title="Hello", size=2)`, `to=Band(id=show.band.id)`); the one parameter of a mode or a handler (`@playing(current)`, `$open(picked)`); or the one value an action gives a mode or an event (`=> @playing(picked)`). An item is a value, or `name=value`. A value is a data path, a Name, a number, a ratio, `#handle.value`, or quoted text, and quoted text may hold `(`, `)`, `,`, and `=`. Spaces inside a list do not matter, and an empty list, `Card()`, is no arguments. Items are separated by exactly one comma: none missing, doubled, leading, or trailing. The names of a `use` and of an `api` follow the same rule. `to=` and `layout=` are the only attributes that are calls, and a call is written bare: in quotes it is text.
 
 **Actions.** What follows `=>`, after an event or an io mode. Every action starts with a sigil or a verb:
 
@@ -1142,18 +1143,38 @@ type UiAST = DiagramAST & {
 };
 type UiComponent = {
   name: string; route?: string; routeParams: string[]; isLayout?: boolean;
-  layoutName?: string; layoutArgs: Record<string, string>; usesLayout?: string;
+  layout?: UiCall; usesLayout?: string;         // layout=AppShell(current=Search)
   params: string[]; modes: { name: string; param?: string }[];
   io: UiIo[]; tree: UiNode[]; whens: UiNode[];
   emits: Record<string, boolean>; scope: string[];
 };
-type UiIo = { kind: 'in' | 'out'; name: string; args: Record<string, string>; outcomes: { mode: UiIoMode; action: UiAction }[] };
-type UiNode = { kind: 'instance' | 'list' | 'modal' | 'when'; name?: string; ref?: UiRef; content?: string; id?: string;
-  args; attributes; flags; handlers: UiHandler[]; data?: string; item?: string; subject?: string; cases?: UiCase[]; children: UiNode[] };
+type UiIo = { kind: 'in' | 'out'; name: string; args: UiArgs; outcomes: { mode: UiIoMode; action: UiAction }[] };
+type UiNode = { kind: 'instance' | 'list' | 'modal' | 'when'; name?: string; ref?: UiRef; content?: UiContent; id?: string;
+  args: UiArgs; attributes: Record<string, UiValue>; flags: string[]; handlers: UiHandler[];
+  data?: UiData; item?: string; subject?: UiData; cases?: UiCase[]; children: UiNode[] };
+
+// A value is stored as what it is. Nothing after the parser reads its text again.
+type UiData = { kind: 'data'; path: string[] };                  // band.name → ['band', 'name']
+type UiHandleRef = { kind: 'handle'; id: string; path: string[] }; // #qty.value → id 'qty', path ['value']
+type UiCall = { kind: 'call'; name: string; args: UiArgs };       // Band(id=show.band.id); a name alone has no args
+type UiValue =
+  | { kind: 'text'; text: string }                               // quoted, or a word where a key takes text
+  | { kind: 'number'; value: number; text: string }              // text is the number as written
+  | { kind: 'ratio'; width: number; height: number }             // 16/9, 4:3, 1x1
+  | { kind: 'name'; name: string }                               // a declared name as a value: current=Search
+  | { kind: 'list'; items: string[] }                            // columns="Name, Venue"
+  | UiData | UiHandleRef | UiCall;
+type UiArgs = Record<string, UiValue>;
+type UiContent = ({ kind: 'text'; text: string } | UiData | UiHandleRef)[]; // "Hi, {session.user.name}"
+type UiCondition = { kind: 'else' } | { kind: 'value'; value: UiValue } | UiData
+  | { kind: 'io'; name: string; mode: UiIoMode } | { kind: 'mode'; mode: string };
 type UiHandler = { event: string; param?: string; action: UiAction };
-type UiAction = { kind: 'mode'; mode; value? } | { kind: 'emit'; event; value? } | { kind: 'io'; name } | { kind: 'go'; screen; args };
+type UiAction = { kind: 'mode'; mode: string; value?: UiValue } | { kind: 'emit'; event: string; value?: UiValue }
+  | { kind: 'io'; name: string } | { kind: 'go'; screen: string; args: UiArgs };
 type UiCase = { condition: UiCondition; nodes: UiNode[]; overrides: UiOverride[] };
 ```
+
+How the value after `key=` is read depends on its key. `to=` is a `call`. `src=` and `options=` are `data`, bare or dotted. `value=` is `data` when it is a dotted path or `#handle.value`, and what it says otherwise. `columns=` is a `list`, the names between its commas. Every other key holds `text`, a `number`, or a `ratio`. In an argument list a lowercase word or path is `data`, and a capitalised one is a `name`. `renderValue`, `renderArgs`, `renderContent`, `renderAction`, and `renderCondition` write each back as source, and `toPlaintext` is built on them.
 
 #### 5.4.2 Standard library
 
@@ -1177,7 +1198,7 @@ type UiCase = { condition: UiCondition; nodes: UiNode[]; overrides: UiOverride[]
 | `Dialog` | `dialog` | content | `close` | `open` |
 | `Outlet` | `slot` | | | |
 
-`Outlet` is valid only inside a `layout`, exactly once: it is where the wrapped screen renders. `to=` on a `Link` is a screen call and draws as navigation. `src=` and `options=` take data paths; `value=` is a literal prefill or a data path.
+`Outlet` is valid only inside a `layout`, exactly once: it is where the wrapped screen renders. `to=` on a `Link` is a screen call and draws as navigation. `src=` and `options=` take data paths; `value=` is a literal prefill or a dotted data path. `level=` and `rows=` are numbers, `aspect=` is a number or a ratio (`16/9`), and `columns=` is the column names between commas, quoted: `columns="Name, Venue, Date"`.
 
 `busy` is a button with work in flight: it draws a spinner at its right edge, and the case that uses it usually gives a progressive label and `disabled` as well (`~signIn.loading => Button "Signing in…" busy disabled`). `selected` is the link to where you already are. A `disabled` element and a `selected` link are inert: they fire nothing, and a frame draws no callout on them. `hidden` is a flag every element and component accepts. `Stack` is layout: `direction` is the only layout word in the language; sizes, spacing, and alignment are the renderer's.
 
@@ -1408,7 +1429,7 @@ A `use` module string resolves in this order: a registered adapter (the standard
 
 - Imported names without an adapter mapping fall back to a dashed labeled box.
 - Components declared in the document render by expanding their tree with the use site's bindings.
-- A component-level `renderSvg` overrides canonical-type rendering. It receives the measured box (`x`, `y`, `width`, `height`) and `childrenSvg`; height is the children's column height plus padding, at least 48px.
+- A component-level `renderSvg` overrides canonical-type rendering. It receives the measured box (`x`, `y`, `width`, `height`) and `childrenSvg`; height is the children's column height plus padding, at least 48px. It also receives the AST `node`, whose `attributes` and `args` are values to read by `kind` (§5.4.1, AST sketch), and the `label` the frame shows for it.
 - `renderAscii` mirrors `renderSvg` for the ASCII renderer.
 
 ## 8. Public API surface

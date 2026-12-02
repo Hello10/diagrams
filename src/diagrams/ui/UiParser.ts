@@ -445,7 +445,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 				if (pair) {
 					if (pair.value.type !== "route")
 						this.error(
-							`A route is a path: \`route=/${pair.value.value}\``,
+							"A route is a path that starts with a slash: `route=/bands/:id`",
 							pair.value,
 						);
 					component.route = pair.value.value;
