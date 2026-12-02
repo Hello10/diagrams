@@ -215,8 +215,8 @@ export class GitGraphParser extends SourceParser<GitGraphAST> {
 			}
 			default:
 		}
-		// `title`, alone or before a space; any more letters and Mermaid's
-		// lexer still takes the word `title` off the front, to no avail.
+		// `title`, alone or before a space. A longer word that starts with
+		// it is not a statement.
 		if (this.keyword(/title(?=[ \t]|\n|$)/y)) {
 			const from = this.at;
 			const text = this.match(/(?:(?!%%)[^\n])*/y)?.[0] ?? "";
