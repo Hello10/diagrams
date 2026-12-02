@@ -4,13 +4,22 @@
  * and every band ending inside its nodes.
  */
 
+import { parse } from "../../api.ts";
+import { registerDiagram } from "../../registry.ts";
+import { assertOk } from "../../testUtils.ts";
+import { SankeyDiagram } from "./SankeyDiagram.ts";
 import {
 	layoutSankey,
 	NODE_GAP,
 	type SankeyBand,
 	type SankeyLayout,
 } from "./sankeyLayout.ts";
-import type { SankeyLink } from "./sankeyTypes.ts";
+import type { SankeyAST, SankeyLink } from "./sankeyTypes.ts";
+import { energy, example } from "./testSources.ts";
+
+registerDiagram(new SankeyDiagram());
+
+const linksIn = (source: string) => assertOk<SankeyAST>(parse(source)).links;
 
 const link = (source: string, target: string, value: number): SankeyLink => ({
 	source,
@@ -60,6 +69,8 @@ const flows: [string, SankeyLink[]][] = [
 	],
 	["a zero among others", [link("a", "b", 0), link("a", "c", 4)]],
 	["nothing but zeros", [link("a", "b", 0), link("b", "c", 0)]],
+	["the worked example", linksIn(example)],
+	["the energy example", linksIn(energy)],
 	["random flow of 12", randomFlow(12, 1)],
 	["random flow of 40", randomFlow(40, 7)],
 	["random flow of 90", randomFlow(90, 42)],
@@ -230,7 +241,7 @@ describe("order within a column", () => {
 				link("b", "end", 1),
 			],
 		];
-		for (const links of tangled) {
+		for (const links of [...tangled, linksIn(example)]) {
 			expect(crossings(layoutSankey(links))).toBe(0);
 		}
 	});
