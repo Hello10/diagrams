@@ -19,6 +19,8 @@ export { SankeyDiagram } from "./diagrams/sankey/index.ts";
 export type { SankeyAST } from "./diagrams/sankey/sankeyTypes.ts";
 export { XyChartDiagram } from "./diagrams/xychart/index.ts";
 export type { XyChartAST } from "./diagrams/xychart/xyChartTypes.ts";
+export { GitGraphDiagram } from "./diagrams/gitgraph/index.ts";
+export type { GitGraphAST } from "./diagrams/gitgraph/gitGraphTypes.ts";
 export { SequenceDiagram } from "./diagrams/sequence/index.ts";
 export type { SequenceDiagramAST } from "./diagrams/sequence/sequenceTypes.ts";
 export { StateDiagram } from "./diagrams/state/index.ts";

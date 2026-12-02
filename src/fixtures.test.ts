@@ -73,6 +73,7 @@ describe("canonical example fixtures", () => {
 		["journey", "journey"],
 		["sankey", "sankey"],
 		["xychart", "xychart"],
+		["gitgraph", "gitGraph"],
 	];
 
 	for (const [fixtureName, expectedType] of cases) {
