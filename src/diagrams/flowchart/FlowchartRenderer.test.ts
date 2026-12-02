@@ -232,7 +232,7 @@ describe("direction", () => {
 		);
 		expect(at(svg, "Y").x).toBeGreaterThan(at(svg, "X").x);
 		const edge =
-			/<line x1="([^"]*)" y1="([^"]*)" x2="([^"]*)" y2="([^"]*)"/.exec(svg);
+			/<path d="M ([\d.]+) ([\d.]+) L ([\d.]+) ([\d.]+)" fill="none"/.exec(svg);
 		expect(edge?.[2]).toBe(edge?.[4]);
 		expect(Number(edge?.[3])).toBeGreaterThan(Number(edge?.[1]));
 	});

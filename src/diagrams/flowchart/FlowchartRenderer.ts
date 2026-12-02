@@ -41,6 +41,7 @@ import {
 	renderCompoundFrame,
 	renderTitle,
 	svgEsc,
+	type TextAnchor,
 } from "../../svg.ts";
 import {
 	LABEL_LINE_HEIGHT,
@@ -143,8 +144,17 @@ interface EdgePen {
 	dashAttr: string;
 	markerStart: string;
 	markerEnd: string;
-	/** Recolour a rendered label when a style gives the edge a colour. */
-	label: (text: string) => string;
+	/** The label's colour, when a style gives the edge one. */
+	labelFill: string | undefined;
+}
+
+/** Where an edge runs and where its label sits, before any of it is
+ * written as SVG. */
+interface EdgeGeometry {
+	/** Path data for each stretch of the line, in order from the source.
+	 * An edge between scopes is broken where it passes behind a title. */
+	runs: string[];
+	label?: { x: number; y: number; text: string; anchor: TextAnchor };
 }
 
 /** How each shape with a bracket form is written, from the table the
@@ -158,49 +168,32 @@ const BRACKET_LITERALS = new Map<FlowShape, [string, string]>(
 	),
 );
 
-/** One element of a cross-scope edge, drawn in a frame's flow space, as it
- * goes on the screen: its line turned with the frame, and its label put
- * beside the line where the line now runs. */
-function flowToScreen(el: string, frame: Frame): string {
-	if (el.startsWith("<path")) {
-		return el.replace(
-			/ d="([^"]*)"/,
-			(_, d: string) => ` d="${mapPath(d, (x, y) => frame.toScreen(x, y))}"`,
-		);
-	}
-	if (el.startsWith("<line")) {
-		return el.replace(
-			/x1="([^"]*)" y1="([^"]*)" x2="([^"]*)" y2="([^"]*)"/,
-			(_, x1: string, y1: string, x2: string, y2: string) => {
-				const [ax, ay] = frame.toScreen(Number(x1), Number(y1));
-				const [bx, by] = frame.toScreen(Number(x2), Number(y2));
-				return `x1="${ax}" y1="${ay}" x2="${bx}" y2="${by}"`;
-			},
-		);
-	}
-	if (!el.startsWith("<text")) return el;
-	return el.replace(
-		/^<text x="([^"]*)" y="([^"]*)"( text-anchor="(\w+)")?/,
-		(
-			_,
-			fx: string,
-			fy: string,
-			_attr: string | undefined,
-			anchor = "start",
-		) => {
-			const [x, y] = frame.toScreen(Number(fx), Number(fy));
-			if (frame.dir === "BT") {
-				// Still beside the line; the text hangs below its point now.
-				const kept = anchor === "start" ? "" : ` text-anchor="${anchor}"`;
-				return `<text x="${x}" y="${y + 9}"${kept}`;
-			}
-			// The line is level: a label that was to its right goes below
-			// it, and it ends where the line reaches what it enters.
-			const below = anchor === "start" ? 9 : 0;
-			const side = frame.dir === "LR" ? ' text-anchor="end"' : "";
-			return `<text x="${x}" y="${y + below}"${side}`;
-		},
+/** An edge worked out in a frame's flow space, as it lies on the screen:
+ * its line turned with the frame, and its label put beside the line where
+ * the line now runs. */
+function turnGeometry(geometry: EdgeGeometry, frame: Frame): EdgeGeometry {
+	if (frame.dir === "TB") return geometry;
+	const runs = geometry.runs.map((d) =>
+		mapPath(d, (x, y) => frame.toScreen(x, y)),
 	);
+	const label = geometry.label;
+	if (!label) return { runs };
+	const [x, y] = frame.toScreen(label.x, label.y);
+	if (frame.dir === "BT") {
+		// Still beside the line; the text hangs below its point now.
+		return { runs, label: { ...label, x, y: y + 9 } };
+	}
+	// The line is level: a label that was to its right goes below it, and
+	// it ends where the line reaches what it enters.
+	return {
+		runs,
+		label: {
+			...label,
+			x,
+			y: y + (label.anchor === "start" ? 9 : 0),
+			anchor: frame.dir === "LR" ? "end" : "start",
+		},
+	};
 }
 
 /** The diagram with each collapsed subgraph (`id@{ view: collapsed }`)
@@ -783,18 +776,7 @@ export class FlowchartRenderer extends ScopedRenderer<
 	 * inside it. */
 	private renderScopeEdges(out: string[]): void {
 		for (const { edge, d, label } of this.routes("innerFirst")) {
-			const pen = this.edgePen(edge.original);
-			if (pen.hidden) continue;
-			const first = out.length;
-			out.push(
-				`<path d="${d}" fill="none" stroke="${pen.stroke}" stroke-width="${pen.strokeWidth}"${pen.dashAttr}${pen.markerStart}${pen.markerEnd}/>`,
-			);
-			this.animateEdge(edge.original, pen, out, first);
-			if (label) {
-				out.push(
-					pen.label(edgeLabel(label.x, label.y, label.text, label.anchor)),
-				);
-			}
+			out.push(...this.drawEdge(edge.original, { runs: [d], label }));
 		}
 	}
 
@@ -803,21 +785,38 @@ export class FlowchartRenderer extends ScopedRenderer<
 	 * positions and draw a single path that crosses any compound boundaries. */
 	private renderCrossScopeEdges(out: string[]): void {
 		for (const e of this.crossScopeEdges) {
-			const pen = this.edgePen(e);
-			if (pen.hidden) continue;
-			const first = out.length;
+			if (e.stroke === "invisible") continue;
 			this.crossFrame = this.frameFor(e);
-			this.renderCrossScopeEdge(e, out);
-			if (this.crossFrame.dir !== "TB") {
-				for (let i = first; i < out.length; i++) {
-					out[i] = flowToScreen(out[i] as string, this.crossFrame);
-				}
-			}
-			for (let i = first; i < out.length; i++) {
-				if (out[i]?.startsWith("<text")) out[i] = pen.label(out[i] as string);
-			}
-			this.animateEdge(e, pen, out, first);
+			const geometry = this.crossScopeGeometry(e);
+			if (!geometry) continue;
+			out.push(...this.drawEdge(e, turnGeometry(geometry, this.crossFrame)));
 		}
+	}
+
+	/** An edge as SVG: each stretch of its line, a marker at either end,
+	 * its label, and whatever moves along it. */
+	private drawEdge(edge: FlowEdge, geometry: EdgeGeometry): string[] {
+		const pen = this.edgePen(edge);
+		if (pen.hidden) return [];
+		const marching = edge.animation
+			? `<animate attributeName="stroke-dashoffset" from="${edge.stroke === "dotted" ? 5 : 14}" to="0" dur="${ANIMATION_SECONDS[edge.animation]}s" repeatCount="indefinite"/>`
+			: "";
+		const last = geometry.runs.length - 1;
+		const out = geometry.runs.map((d, i) => {
+			const attrs = `d="${d}" fill="none" stroke="${pen.stroke}" stroke-width="${pen.strokeWidth}"${pen.dashAttr}${i === 0 ? pen.markerStart : ""}${i === last ? pen.markerEnd : ""}`;
+			return marching
+				? `<path ${attrs}>${marching}</path>`
+				: `<path ${attrs}/>`;
+		});
+		const dot = this.stepDot(edge, pen, geometry.runs);
+		if (dot) out.push(dot);
+		const label = geometry.label;
+		if (label) {
+			out.push(
+				edgeLabel(label.x, label.y, label.text, label.anchor, pen.labelFill),
+			);
+		}
+		return out;
 	}
 
 	/** Route a single edge whose endpoints live in different scopes. Going
@@ -830,17 +829,19 @@ export class FlowchartRenderer extends ScopedRenderer<
 	 * leaves the source's bottom and runs beneath it, or leaves its right
 	 * side where that way is blocked, climbs a channel to the right of the
 	 * diagram, and enters the target's right side or a compound's top. */
-	private renderCrossScopeEdge(orig: FlowEdge, out: string[]): void {
+	private crossScopeGeometry(orig: FlowEdge): EdgeGeometry | undefined {
 		const fromP = this.flowPlaced(orig.from);
 		const toP = this.flowPlaced(orig.to);
-		if (!fromP || !toP) return;
-
-		const pen = this.edgePen(orig);
-		const stroke = pen.stroke;
-		const strokeWidth = pen.strokeWidth;
-		const dashAttr = pen.dashAttr;
-		const marker = pen.markerEnd;
-		const label = this.edgeText(orig);
+		if (!fromP || !toP) return undefined;
+		const text = this.edgeText(orig);
+		/** The edge's geometry, with its label at a point if it has one. */
+		const edge = (
+			runs: string[],
+			x: number,
+			y: number,
+			anchor: TextAnchor = "start",
+		): EdgeGeometry =>
+			text ? { runs, label: { x, y, text, anchor } } : { runs };
 
 		const twinX = this.crossTwins.get(orig);
 		if (twinX !== undefined) {
@@ -849,27 +850,17 @@ export class FlowchartRenderer extends ScopedRenderer<
 			const x = twinX + (goingDown ? CROSS_TWIN_OFFSET : -CROSS_TWIN_OFFSET);
 			const y1 = goingDown ? fromP.y + fromP.node.height : fromP.y;
 			const y2 = goingDown ? toP.y : toP.y + toP.node.height;
-			out.push(
-				...this.verticalRun(
-					x,
-					y1,
-					y2,
-					this.headerBands(orig.from, orig.to),
-					`stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}`,
-					marker,
-					pen.markerStart,
-				),
+			const runs = this.verticalRun(
+				x,
+				y1,
+				y2,
+				this.headerBands(orig.from, orig.to),
 			);
-			if (label) {
-				const lower = goingDown ? orig.to : orig.from;
-				const labelY = this.enclosingTop(lower) - CROSS_LABEL_GAP;
-				out.push(
-					goingDown
-						? edgeLabel(x + EDGE_LABEL_OFFSET, labelY, label)
-						: edgeLabel(x - EDGE_LABEL_OFFSET, labelY, label, "end"),
-				);
-			}
-			return;
+			const lower = goingDown ? orig.to : orig.from;
+			const labelY = this.enclosingTop(lower) - CROSS_LABEL_GAP;
+			return goingDown
+				? edge(runs, x + EDGE_LABEL_OFFSET, labelY)
+				: edge(runs, x - EDGE_LABEL_OFFSET, labelY, "end");
 		}
 
 		const channelX = this.crossBackChannels.get(orig);
@@ -905,19 +896,11 @@ export class FlowchartRenderer extends ScopedRenderer<
 					`Q ${toP.cx} ${overY} ${toP.cx} ${overY + r}`,
 					`L ${toP.cx} ${toP.y}`,
 				].join(" ");
-				out.push(
-					`<path d="${overPath}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}${pen.markerStart}${marker}/>`,
+				return edge(
+					[overPath],
+					channelX + EDGE_LABEL_OFFSET,
+					(startY + overY) / 2 + 4,
 				);
-				if (label) {
-					out.push(
-						edgeLabel(
-							channelX + EDGE_LABEL_OFFSET,
-							(startY + overY) / 2 + 4,
-							label,
-						),
-					);
-				}
-				return;
 			}
 			const path = [
 				...start,
@@ -926,19 +909,11 @@ export class FlowchartRenderer extends ScopedRenderer<
 				`Q ${channelX} ${endY} ${channelX - r} ${endY}`,
 				`L ${endX} ${endY}`,
 			].join(" ");
-			out.push(
-				`<path d="${path}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}${pen.markerStart}${marker}/>`,
+			return edge(
+				[path],
+				channelX + EDGE_LABEL_OFFSET,
+				(startY + endY) / 2 + 4,
 			);
-			if (label) {
-				out.push(
-					edgeLabel(
-						channelX + EDGE_LABEL_OFFSET,
-						(startY + endY) / 2 + 4,
-						label,
-					),
-				);
-			}
-			return;
 		}
 
 		// Straight where it fits: when one end's x lies inside the other
@@ -984,47 +959,33 @@ export class FlowchartRenderer extends ScopedRenderer<
 		const preferredJogY = ey - 28;
 		const jogY = clamp(preferredJogY, minJogY, maxJogY);
 
+		let runs: string[];
 		if (Math.abs(sx - ex) < 1) {
-			out.push(
-				...this.verticalRun(
-					sx,
-					sy,
-					ey,
-					this.headerBands(orig.from, orig.to),
-					`stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}`,
-					marker,
-					pen.markerStart,
-				),
-			);
+			runs = this.verticalRun(sx, sy, ey, this.headerBands(orig.from, orig.to));
 		} else {
 			const r = 6;
 			const dir = ex > sx ? 1 : -1;
-			const path = [
-				`M ${sx} ${sy}`,
-				`L ${sx} ${jogY - r}`,
-				`Q ${sx} ${jogY} ${sx + dir * r} ${jogY}`,
-				`L ${ex - dir * r} ${jogY}`,
-				`Q ${ex} ${jogY} ${ex} ${jogY + r}`,
-				`L ${ex} ${ey}`,
-			].join(" ");
-			out.push(
-				`<path d="${path}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}"${dashAttr}${pen.markerStart}${marker}/>`,
-			);
+			runs = [
+				[
+					`M ${sx} ${sy}`,
+					`L ${sx} ${jogY - r}`,
+					`Q ${sx} ${jogY} ${sx + dir * r} ${jogY}`,
+					`L ${ex - dir * r} ${jogY}`,
+					`Q ${ex} ${jogY} ${ex} ${jogY + r}`,
+					`L ${ex} ${ey}`,
+				].join(" "),
+			];
 		}
 
-		if (label) {
-			// Same source-side descent positioning as in-scope L-shape edges,
-			// kept above the box the edge enters.
-			const labelY = Math.min(
-				jogY + 16,
-				this.enclosingTop(orig.to) - CROSS_LABEL_GAP,
-			);
-			if (ex >= sx) {
-				out.push(edgeLabel(ex - EDGE_LABEL_OFFSET, labelY, label, "end"));
-			} else {
-				out.push(edgeLabel(ex + EDGE_LABEL_OFFSET, labelY, label));
-			}
-		}
+		// Same source-side descent positioning as in-scope L-shape edges,
+		// kept above the box the edge enters.
+		const labelY = Math.min(
+			jogY + 16,
+			this.enclosingTop(orig.to) - CROSS_LABEL_GAP,
+		);
+		return ex >= sx
+			? edge(runs, ex - EDGE_LABEL_OFFSET, labelY, "end")
+			: edge(runs, ex + EDGE_LABEL_OFFSET, labelY);
 	}
 
 	/** The y a climbing edge runs along beneath its source on the way to its
@@ -1123,16 +1084,13 @@ export class FlowchartRenderer extends ScopedRenderer<
 	}
 
 	/** A vertical line from `y1` to `y2` that passes behind each band, so it
-	 * never runs through a compound's title. The arrowhead goes on the last
-	 * stretch, and a marker at the source end on the first. */
+	 * never runs through a compound's title: the path data of each stretch
+	 * that shows, in the order the line is drawn. */
 	private verticalRun(
 		x: number,
 		y1: number,
 		y2: number,
 		bands: HeaderBand[],
-		style: string,
-		marker: string,
-		markerStart = "",
 	): string[] {
 		const lo = Math.min(y1, y2);
 		const hi = Math.max(y1, y2);
@@ -1147,11 +1105,9 @@ export class FlowchartRenderer extends ScopedRenderer<
 		}
 		if (from < hi) shown.push([from, hi]);
 		if (y2 < y1) shown.reverse();
-		return shown.map(([top, bottom], i) => {
+		return shown.map(([top, bottom]) => {
 			const [start, end] = y2 < y1 ? [bottom, top] : [top, bottom];
-			const head = i === shown.length - 1 ? marker : "";
-			const tail = i === 0 ? markerStart : "";
-			return `<line x1="${x}" y1="${start}" x2="${x}" y2="${end}" ${style}${tail}${head}/>`;
+			return `M ${x} ${start} L ${x} ${end}`;
 		});
 	}
 
@@ -1371,10 +1327,7 @@ export class FlowchartRenderer extends ScopedRenderer<
 				edge.end === "none"
 					? ""
 					: ` marker-end="url(#${this.marker(edge.end, "end", look.stroke)})"`,
-			label: (text) =>
-				labelFill
-					? text.replace(`fill="${COLOR_LABEL}"`, `fill="${labelFill}"`)
-					: text,
+			labelFill,
 		};
 	}
 
@@ -1398,32 +1351,14 @@ export class FlowchartRenderer extends ScopedRenderer<
 		return id;
 	}
 
-	/** Add what moves to an edge already drawn as `out[first…]`: marching
-	 * dashes for `animation`, and a dot that travels it on its `step`. */
-	private animateEdge(
+	/** The dot that travels an edge on its `step` of a step-by-step flow,
+	 * shown only during that step of the cycle. */
+	private stepDot(
 		edge: FlowEdge,
 		pen: EdgePen,
-		out: string[],
-		first: number,
-	): void {
-		if (!edge.animation && edge.step === undefined) return;
-		const paths: string[] = [];
-		for (let i = first; i < out.length; i++) {
-			const el = out[i] as string;
-			const d = /^<path d="([^"]*)"/.exec(el)?.[1];
-			const line =
-				/^<line x1="([^"]*)" y1="([^"]*)" x2="([^"]*)" y2="([^"]*)"/.exec(el);
-			if (d) paths.push(d);
-			else if (line)
-				paths.push(`M ${line[1]} ${line[2]} L ${line[3]} ${line[4]}`);
-			else continue;
-			if (!edge.animation) continue;
-			const tag = d ? "path" : "line";
-			const period = edge.stroke === "dotted" ? 5 : 14;
-			const child = `<animate attributeName="stroke-dashoffset" from="${period}" to="0" dur="${ANIMATION_SECONDS[edge.animation]}s" repeatCount="indefinite"/>`;
-			out[i] = `${el.slice(0, -2)}>${child}</${tag}>`;
-		}
-		if (edge.step === undefined || paths.length === 0) return;
+		runs: string[],
+	): string | undefined {
+		if (edge.step === undefined || runs.length === 0) return undefined;
 		const total = Math.max(
 			...this.ast.edges.map((e) => e.step ?? 0),
 			edge.step,
@@ -1431,7 +1366,6 @@ export class FlowchartRenderer extends ScopedRenderer<
 		const from = (edge.step - 1) / total;
 		const to = edge.step / total;
 		const dur = `${total * STEP_SECONDS}s`;
-		// Shown only during its own step of the cycle.
 		const shown =
 			total === 1
 				? ""
@@ -1440,9 +1374,7 @@ export class FlowchartRenderer extends ScopedRenderer<
 					: to === 1
 						? `<animate attributeName="opacity" values="0;1" keyTimes="0;${from}" calcMode="discrete" dur="${dur}" repeatCount="indefinite"/>`
 						: `<animate attributeName="opacity" values="0;1;0" keyTimes="0;${from};${to}" calcMode="discrete" dur="${dur}" repeatCount="indefinite"/>`;
-		out.push(
-			`<circle r="3.5" fill="${pen.stroke}"><animateMotion path="${paths.join(" ")}" dur="${dur}" keyPoints="0;0;1;1" keyTimes="0;${from};${to};1" calcMode="linear" repeatCount="indefinite"/>${shown}</circle>`,
-		);
+		return `<circle r="3.5" fill="${pen.stroke}"><animateMotion path="${runs.join(" ")}" dur="${dur}" keyPoints="0;0;1;1" keyTimes="0;${from};${to};1" calcMode="linear" repeatCount="indefinite"/>${shown}</circle>`;
 	}
 
 	/** Draw a node, inside its link when a `click` gives it one. */

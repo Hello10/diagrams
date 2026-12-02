@@ -211,9 +211,10 @@ export function edgeLabel(
 	y: number,
 	text: string,
 	anchor: TextAnchor = "start",
+	fill: string = COLOR_LABEL,
 ): string {
 	const anchorAttr = anchor === "start" ? "" : ` text-anchor="${anchor}"`;
-	return `<text x="${x}" y="${y}"${anchorAttr} font-size="${FONT_SIZE_LABEL}" fill="${COLOR_LABEL}">${svgEsc(text)}</text>`;
+	return `<text x="${x}" y="${y}"${anchorAttr} font-size="${FONT_SIZE_LABEL}" fill="${fill}">${svgEsc(text)}</text>`;
 }
 
 /** Render a centered diagram title above the canvas. Returns an empty string
