@@ -1782,3 +1782,160 @@ end`;
 		});
 	});
 });
+
+describe("a parameter that is read into", () => {
+	const document = (card: string, use: string) => `ui
+  ${STD} Stack, Text, Button, Input, Image
+  ${API} items, save
+  component Card(item)
+${card
+	.split("\n")
+	.map((line) => `    ${line}`)
+	.join("\n")}
+  end
+  screen Home route=/
+    in ~items
+    Stack
+      Input #q
+      ${use}
+    end
+  end
+end`;
+	const errors = (src: string) => {
+		const r = parse(src);
+		return r.ok
+			? []
+			: r.errors
+					.filter((e) => e.severity === "error")
+					.map((e) => `L${e.line}:${e.col} ${e.message}`);
+	};
+	const READS = 'Text "{item.name}"';
+
+	test("is given data, or what is read of an instance", () => {
+		expect(errors(document(READS, "Card(item=items)"))).toEqual([]);
+		expect(errors(document(READS, "Card(item=items.first)"))).toEqual([]);
+		expect(errors(document(READS, "Card(item=#q.value)"))).toEqual([]);
+	});
+
+	test("text, a number, a ratio, and a name have nothing to read, and the use says so", () => {
+		expect(errors(document(READS, 'Card(item="x")'))).toEqual([
+			'L11:12 Card reads item.name, but item is "x" here: text has no "name"',
+		]);
+		expect(errors(document(READS, "Card(item=2)"))).toEqual([
+			'L11:12 Card reads item.name, but item is 2 here: a number has no "name"',
+		]);
+		expect(errors(document(READS, "Card(item=16/9)"))).toEqual([
+			'L11:12 Card reads item.name, but item is 16/9 here: a ratio has no "name"',
+		]);
+		expect(errors(document(READS, "Card(item=Home)"))).toEqual([
+			'L11:12 Card reads item.name, but item is Home here: a name has no "name"',
+		]);
+	});
+
+	test("wherever the body reads it: content, attributes, conditions, lists, actions, io, arguments", () => {
+		const reads = (card: string) =>
+			errors(document(card, 'Card(item="x")')).map((e) =>
+				e.replace(/^L\d+:\d+ /, ""),
+			);
+		const message = (path: string, field: string) =>
+			`Card reads ${path}, but item is "x" here: text has no "${field}"`;
+		expect(reads('Input value=item.draft placeholder="p"')).toEqual([
+			message("item.draft", "draft"),
+		]);
+		expect(reads("Image src=item.cover")).toEqual([
+			message("item.cover", "cover"),
+		]);
+		expect(
+			reads('Stack\n  when\n    item.sold => Text "s"\n  end\nend'),
+		).toEqual([message("item.sold", "sold")]);
+		expect(
+			reads(
+				'Stack\n  when item.kind\n    "a" => Text "s"\n    else => Text "t"\n  end\nend',
+			),
+		).toEqual([message("item.kind", "kind")]);
+		expect(
+			reads(
+				'Stack\n  list item.tracks as track\n    Text "{track}"\n  end\nend',
+			),
+		).toEqual([message("item.tracks", "tracks")]);
+		expect(reads('Button "Go" $click => go Home(id=item.id)')).toContain(
+			message("item.id", "id"),
+		);
+		expect(reads('Button "Go" $click => $pick(item.id)')).toContain(
+			message("item.id", "id"),
+		);
+		expect(reads('out ~save(id=item.id)\nText "t"')).toEqual([
+			message("item.id", "id"),
+		]);
+	});
+
+	test("a parameter used whole takes any value", () => {
+		expect(errors(document('Text "{item}"', 'Card(item="x")'))).toEqual([]);
+		expect(errors(document('Text "{item}"', "Card(item=2)"))).toEqual([]);
+		expect(
+			errors(
+				document(
+					'Button "Go" $click => $pick(item)',
+					'Card(item="x") $pick(got) => ~save',
+				).replace("    in ~items\n", "    in ~items\n    out ~save\n"),
+			),
+		).toEqual([]);
+	});
+
+	test("a parameter passed whole to another component is read where that one reads it", () => {
+		const nested = (innerBody: string, use: string) =>
+			document("Inner(x=item)", use).replace(
+				"  screen Home",
+				`  component Inner(x)\n    ${innerBody}\n  end\n  screen Home`,
+			);
+		expect(errors(nested('Text "{x.name}"', 'Card(item="x")'))).toEqual([
+			'L14:12 Card reads item.name, but item is "x" here: text has no "name"',
+		]);
+		expect(errors(nested('Text "{x.name}"', "Card(item=items)"))).toEqual([]);
+		// Passed on and used whole all the way: any value.
+		expect(errors(nested('Text "{x}"', 'Card(item="x")'))).toEqual([]);
+		// The inner use is given text itself.
+		expect(
+			errors(
+				nested('Text "{x.name}"', "Card(item=items)").replace(
+					"Inner(x=item)",
+					"Inner(x=7)",
+				),
+			),
+		).toEqual([
+			'L5:11 Inner reads x.name, but x is 7 here: a number has no "name"',
+		]);
+	});
+
+	test("a layout's parameter is checked where a screen names the layout", () => {
+		const src = (arg: string) => `ui
+  ${STD} Stack, Text, Outlet
+  ${API} items
+  layout Shell(crumb)
+    Stack
+      Text "{crumb.title}"
+      Outlet
+    end
+  end
+  screen Home route=/ layout=Shell(crumb=${arg})
+    in ~items
+    Text "x"
+  end
+end`;
+		expect(errors(src("items"))).toEqual([]);
+		expect(errors(src('"Home"'))).toEqual([
+			'L10:36 Shell reads crumb.title, but crumb is "Home" here: text has no "title"',
+		]);
+	});
+
+	test("a component nothing uses reports nothing, and one use is one error", () => {
+		const unused = document(READS, 'Text "x"');
+		expect(errors(unused)).toEqual([]);
+		const twice = document(READS, 'Card(item="x")\n      Card(item=items)');
+		expect(errors(twice)).toHaveLength(1);
+	});
+
+	test("the documents that parsed before still do", () => {
+		expect(parse(BASIC).ok).toBe(true);
+	});
+});

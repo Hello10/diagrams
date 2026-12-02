@@ -1,6 +1,7 @@
 import { FONT_MONO } from "../../style.ts";
 import { arrowMarker, svgEsc } from "../../svg.ts";
 import { getUiLibraryAdapter } from "./uiAdapters.ts";
+import { canBeReadInto } from "./uiReads.ts";
 import { targetId, targetLabel, UiScope } from "./uiScope.ts";
 import {
 	attributeText,
@@ -701,17 +702,19 @@ export class UiFrameEngine {
 	}
 
 	/** `show.title` with `show` bound to `featured` → `featured.title`. A
-	 * name bound to anything but data is that value; a path into one, which
-	 * leads nowhere, is shown as written, `"x".name`. */
+	 * name bound to anything but data is that value. A path into such a
+	 * value leads nowhere, and the parser rejects the use that binds it
+	 * (`checkUses`); in an AST that did not come from the parser the path
+	 * stays the component's own, which is what it reads. */
 	private substitute(value: UiValue, bindings: Map<string, UiValue>): UiValue {
 		if (value.kind !== "data") return value;
 		const [head = "", ...rest] = value.path;
 		const bound = bindings.get(head);
 		if (bound === undefined) return value;
 		if (rest.length === 0) return bound;
-		if (bound.kind === "data" || bound.kind === "handle")
+		if (canBeReadInto(bound))
 			return { ...bound, path: [...bound.path, ...rest] };
-		return { kind: "data", path: [renderValue(bound), ...rest] };
+		return value;
 	}
 
 	private boxNode(node: UiNode, eff: Effective): LNode {

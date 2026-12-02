@@ -1101,6 +1101,7 @@ A condition is a data path (true when it holds a value), a mode `@name`, or an i
 - an operation no `api` declares; an `~op` used in a component that neither declares it with `in`/`out` nor has it as document-level `in`
 - a handler for an event the element or component does not fire; a parameter bound on an event that carries no value; an event a child emits that the parent never handles
 - a data path whose head nothing supplies; an instance's value addressed bare (`q.value` for `#q.value`); a name declared twice
+- an argument a component reads into, given something with nothing inside to read: where the component's body holds `{item.name}`, or passes `item` whole to a component that does, every use gives `item` a data path or `#handle.value`, and text, a number, a ratio, or a name is an error at the argument (`Card reads item.name, but item is "x" here: text has no "name"`). A parameter used whole (`{item}`, `$pick(item)`) takes any value. A layout's parameters are checked the same way where a screen names the layout, and a set of documents is checked across its documents
 - a mode that is not on the header; a value on a mode without a parameter, or none on a mode with one; `else` not last; a value case without a subject; a path case under a subject
 - `go` to something that is not a screen; route params missing or unknown, on `go` and on `to=`
 - an argument to a parameter the component does not declare; arguments on an element; attributes or children on a component

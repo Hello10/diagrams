@@ -1,5 +1,13 @@
 import type { ParseError, ParseResult } from "../../types.ts";
 import { getUiLibraryAdapter } from "./uiAdapters.ts";
+import {
+	canBeReadInto,
+	componentUsed,
+	instancesIn,
+	readsInto,
+	type UiDocumentOf,
+	type UiReads,
+} from "./uiReads.ts";
 import { UiTokenParser } from "./UiTokenParser.ts";
 import type { Token } from "./uiTokens.ts";
 import {
@@ -52,6 +60,18 @@ export const KEYWORDS = new Set([
 	"accDescr",
 	...UI_IO_MODES,
 ]);
+
+/** What a message calls a value of each kind. */
+const KIND_NAMES: Record<UiValue["kind"], string> = {
+	text: "text",
+	number: "a number",
+	ratio: "a ratio",
+	name: "a name",
+	list: "a list",
+	call: "a call",
+	data: "data",
+	handle: "a handle",
+};
 
 /** Words from earlier drafts of the language, with what replaced them. */
 const RETIRED: Record<string, string> = {
@@ -112,6 +132,8 @@ export class UiParser extends UiTokenParser<UiAST> {
 	private componentTokens = new Map<UiComponent, Token>();
 	private layoutTokens = new Map<UiComponent, Token>();
 	private modeTokens = new Map<UiMode, Token>();
+	/** Where each argument's value was written, by the value. */
+	private valueTokens = new Map<UiValue, Token>();
 	/** Each declared name the document refers to, as written, with the
 	 * segments its token had: `Tickets.Show` is `["Tickets", "Show"]`. */
 	private written = new Map<string, string[]>();
@@ -121,6 +143,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 	parse(): ParseResult<UiAST> {
 		const ast = this.parseDocument();
 		this.check(ast, () => undefined);
+		this.checkUses(ast, () => undefined);
 		return this.result(ast);
 	}
 
@@ -181,6 +204,64 @@ export class UiParser extends UiTokenParser<UiAST> {
 	 * name; the errors land in this parser, for `result()`. */
 	check(ast: UiAST, lookup: UiDocumentLookup): void {
 		this.finish(ast, lookup);
+	}
+
+	/** The check that looks inside the components a document uses: where a
+	 * component reads into a parameter, `{item.name}`, every use gives that
+	 * parameter something that can be read into. It follows a parameter
+	 * from one component into the next, across documents, so it runs once
+	 * every document in reach has had its own `check`. */
+	checkUses(ast: UiAST, lookup: UiDocumentLookup): void {
+		const documentOf: UiDocumentOf = (module, from) =>
+			module === from.module ? from : lookup(module);
+		for (const name of ast.order) {
+			const component = ast.components[name];
+			if (!component) continue;
+			for (const node of instancesIn(component)) {
+				const used = componentUsed(node, ast, documentOf);
+				if (!used) continue;
+				this.checkReadable(
+					node.name ?? used.component.name,
+					node.args,
+					readsInto(used.component, used.doc, documentOf),
+					this.nodeTokens.get(node),
+				);
+			}
+			// A screen uses its layout the same way.
+			const layout = component.layout;
+			if (!layout || component.usesLayout === undefined) continue;
+			const home =
+				component.usesLayoutModule === undefined
+					? ast
+					: documentOf(component.usesLayoutModule, ast);
+			const used = home?.components[component.usesLayout];
+			if (!used || !home) continue;
+			this.checkReadable(
+				layout.name,
+				layout.args,
+				readsInto(used, home, documentOf),
+				this.layoutTokens.get(component),
+			);
+		}
+	}
+
+	/** One use: each argument the component reads into is data, or what is
+	 * read of an instance. Text, a number, a ratio, and a Name have nothing
+	 * inside them to read. */
+	private checkReadable(
+		name: string,
+		args: UiArgs,
+		reads: UiReads,
+		use: Token | undefined,
+	): void {
+		for (const [key, value] of Object.entries(args)) {
+			const path = reads.get(key);
+			if (!path || canBeReadInto(value)) continue;
+			this.error(
+				`${name} reads ${path.join(".")}, but ${key} is ${renderValue(value)} here: ${KIND_NAMES[value.kind]} has no "${path[1]}"`,
+				this.valueTokens.get(value) ?? use,
+			);
+		}
 	}
 
 	/** Every error and warning so far. */
@@ -1679,7 +1760,9 @@ export class UiParser extends UiTokenParser<UiAST> {
 			if (out[key] !== undefined)
 				this.error(`Duplicate argument "${key}"`, item.token);
 			const value = this.valueFrom(item.value);
-			if (value) out[key] = value;
+			if (!value) continue;
+			out[key] = value;
+			this.valueTokens.set(value, item.token);
 		}
 		return out;
 	}

@@ -69,8 +69,14 @@ export function parseUiApp({
 
 	for (const module of order) {
 		const entry = parsed.get(module);
+		if (entry) entry.parser.check(entry.ast, lookup);
+	}
+	// What a document passes a component of another is checked against what
+	// that component reads, once every document's names have resolved.
+	for (const module of order) {
+		const entry = parsed.get(module);
 		if (!entry) continue;
-		entry.parser.check(entry.ast, lookup);
+		entry.parser.checkUses(entry.ast, lookup);
 		for (const e of entry.parser.collect()) errors.push({ ...e, module });
 	}
 
