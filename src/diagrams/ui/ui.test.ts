@@ -1403,7 +1403,7 @@ describe("lists", () => {
 		expect(errors(home("Card(title=)"))).toEqual([
 			"L14:10 Expected a value after title=",
 		]);
-		expect(errors(home("Card(title=-1)"))).toEqual([
+		expect(errors(home("Card(title=-)"))).toEqual([
 			'L14:16 Expected a value after title=, got "-"',
 		]);
 		expect(errors(home('Card(title="x", =y)'))).toEqual([

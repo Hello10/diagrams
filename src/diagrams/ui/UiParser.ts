@@ -196,9 +196,14 @@ export class UiParser extends UiTokenParser<UiAST> {
 			this.endStatement();
 			return;
 		}
+		if (token.type === "dollar") {
+			this.error(`Unknown keyword "${shown(token)}"`, token);
+			this.skipToEndOfLine();
+			return;
+		}
 		if (token.type !== "identifier") {
 			this.error(
-				`Unexpected ${token.type} "${token.value}" at top level`,
+				`Unexpected ${token.type} "${shown(token)}" at top level`,
 				token,
 			);
 			this.skipToEndOfLine();
@@ -235,16 +240,16 @@ export class UiParser extends UiTokenParser<UiAST> {
 		}
 		if (isPascal(token.value)) {
 			this.error(
-				`"${token.value}" must be inside a screen, layout, or component`,
+				`"${shown(token)}" must be inside a screen, layout, or component`,
 				token,
 			);
 		} else if (RETIRED[token.value]) {
 			this.error(
-				`"${token.value}" is not a keyword; ${RETIRED[token.value]}`,
+				`"${shown(token)}" is not a keyword; ${RETIRED[token.value]}`,
 				token,
 			);
 		} else {
-			this.error(`Unknown keyword "${token.value}"`, token);
+			this.error(`Unknown keyword "${shown(token)}"`, token);
 		}
 		this.skipToEndOfLine();
 	}
@@ -339,7 +344,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 				}
 				this.unexpected(
 					t,
-					`Expected an element or component name, got "${t.value}"`,
+					(what) => `Expected an element or component name, got "${what}"`,
 				);
 				return false;
 			},
@@ -373,10 +378,14 @@ export class UiParser extends UiTokenParser<UiAST> {
 				}
 				if (t.type === "tilde")
 					this.error(
-						`Operations are listed bare in api: ${t.value}; the sigil goes where one is used`,
+						`Operations are listed bare in api: ${shown(t)}; the sigil goes where one is used`,
 						t,
 					);
-				else this.unexpected(t, `Expected an operation name, got "${t.value}"`);
+				else
+					this.unexpected(
+						t,
+						(what) => `Expected an operation name, got "${what}"`,
+					);
 				return false;
 			},
 		);
@@ -427,36 +436,45 @@ export class UiParser extends UiTokenParser<UiAST> {
 		}
 
 		while (!this.atStatementEnd() && this.peek()?.value !== "{") {
-			const t = this.consume();
-			if (t.type === "attribute" && t.value.startsWith("route=")) {
-				if (!isScreen) this.error("Only screens have a route", t);
-				component.route = t.value.slice("route=".length);
-				component.routeParams = [
-					...component.route.matchAll(/:([A-Za-z_][A-Za-z0-9_]*)/g),
-				].map((m) => m[1] ?? "");
+			const routeKey = this.atPair("route");
+			if (routeKey) {
+				const pair = this.readPair();
+				if (!isScreen) this.error("Only screens have a route", routeKey);
+				if (pair) {
+					if (pair.value.type !== "route")
+						this.error(
+							`A route is a path: \`route=/${pair.value.value}\``,
+							pair.value,
+						);
+					component.route = pair.value.value;
+					component.routeParams = pair.value.params ?? [];
+				}
 				this.rejectCall("route");
 				continue;
 			}
-			if (t.type === "attribute" && t.value.startsWith("layout=")) {
-				if (!isScreen) this.error("Only screens name a layout", t);
-				const name = t.value.slice("layout=".length);
+			const layoutKey = this.atPair("layout");
+			if (layoutKey) {
+				const pair = this.readPair();
+				if (!isScreen) this.error("Only screens name a layout", layoutKey);
+				if (!pair) continue;
 				const list = this.atList()
 					? this.parseItems()
 					: { items: [], sound: true };
-				if (!isPascal(name)) {
+				if (!isWord(pair.value) || !isPascal(pair.value.value)) {
 					this.error(
 						"layout= names a layout, with arguments in parens: `layout=AppShell(current=Search)`",
-						t,
+						layoutKey,
 					);
 					continue;
 				}
-				component.layoutName = name;
+				component.layoutName = pair.value.value;
 				component.layoutArgs = this.args(list);
-				this.layoutTokens.set(component, t);
+				this.layoutTokens.set(component, layoutKey);
 				continue;
 			}
+			const t = this.consume();
 			if (t.type === "hook") {
-				const mode: UiMode = { name: t.value.slice(1) };
+				const mode: UiMode = { name: t.value };
 				if (!isLower(mode.name))
 					this.error(`Mode names are lowercase: @${mode.name}`, t);
 				if (this.atList()) {
@@ -472,7 +490,10 @@ export class UiParser extends UiTokenParser<UiAST> {
 				this.modeTokens.set(mode, t);
 				continue;
 			}
-			this.unexpected(t, `Unexpected "${t.value}" on ${keyword.value} line`);
+			this.unexpected(
+				t,
+				(what) => `Unexpected "${what}" on ${keyword.value} line`,
+			);
 		}
 		if (isScreen && component.route === undefined) {
 			this.error(
@@ -508,7 +529,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 		if (!token) return;
 		if (token.type === "hash") {
 			this.error(
-				`An override goes in a component-level when: \`when … => { #${token.value.split(".")[0]} … }\``,
+				`An override goes in a component-level when: \`when … => { #${token.path?.[0]} … }\``,
 				token,
 			);
 			this.skipStatement();
@@ -516,7 +537,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 		}
 		if (token.type === "hook") {
 			this.error(
-				`Modes are declared on the header: \`${component.isLayout ? "layout" : component.route !== undefined ? "screen" : "component"} ${component.name} … ${token.value}\``,
+				`Modes are declared on the header: \`${component.isLayout ? "layout" : component.route !== undefined ? "screen" : "component"} ${component.name} … ${shown(token)}\``,
 				token,
 			);
 			this.skipStatement();
@@ -524,14 +545,19 @@ export class UiParser extends UiTokenParser<UiAST> {
 		}
 		if (token.type === "tilde") {
 			this.error(
-				`An operation is declared with in or out: \`in ~${token.value}\``,
+				`An operation is declared with in or out: \`in ~${shown(token)}\``,
 				token,
 			);
 			this.skipStatement();
 			return;
 		}
+		if (token.type === "dollar") {
+			this.error(`Unknown keyword "${shown(token)}"`, token);
+			this.skipStatement();
+			return;
+		}
 		if (token.type !== "identifier") {
-			this.error(`Unexpected ${token.type} "${token.value}"`, token);
+			this.error(`Unexpected ${token.type} "${shown(token)}"`, token);
 			this.skipStatement();
 			return;
 		}
@@ -570,7 +596,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 			case "screen":
 			case "component":
 			case "layout":
-				this.error(`${token.value} is only valid at the top level`, token);
+				this.error(`${shown(token)} is only valid at the top level`, token);
 				this.skipStatement();
 				return;
 		}
@@ -588,7 +614,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 		}
 		if (RETIRED[token.value]) {
 			this.error(
-				`"${token.value}" is not a keyword; ${RETIRED[token.value]}`,
+				`"${shown(token)}" is not a keyword; ${RETIRED[token.value]}`,
 				token,
 			);
 			this.skipStatement();
@@ -597,13 +623,13 @@ export class UiParser extends UiTokenParser<UiAST> {
 		}
 		if (isLower(token.value)) {
 			this.error(
-				`"${token.value}" is a bare name; a line starts with a keyword, a Type, #handle, or @mode`,
+				`"${shown(token)}" is a bare name; a line starts with a keyword, a Type, #handle, or @mode`,
 				token,
 			);
 			this.skipStatement();
 			return;
 		}
-		this.error(`Unknown keyword "${token.value}"`, token);
+		this.error(`Unknown keyword "${shown(token)}"`, token);
 		this.skipStatement();
 	}
 
@@ -624,15 +650,16 @@ export class UiParser extends UiTokenParser<UiAST> {
 			return;
 		}
 		this.consume();
-		if (nameToken.value.includes(".")) {
+		const [name = "", ...rest] = nameToken.path ?? [];
+		if (rest.length > 0) {
 			this.error(
-				`A declaration names the operation alone: ~${nameToken.value.split(".")[0]}`,
+				`A declaration names the operation alone: ~${name}`,
 				nameToken,
 			);
 		}
 		const io: UiIo = {
 			kind,
-			name: nameToken.value.split(".")[0] ?? nameToken.value,
+			name,
 			args: {},
 			outcomes: [],
 		};
@@ -647,7 +674,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 				);
 				continue;
 			}
-			this.unexpected(t, `Unexpected "${t.value}" after ~${io.name}`);
+			this.unexpected(t, (what) => `Unexpected "${what}" after ~${io.name}`);
 		}
 		target.push(io);
 		if (this.peek()?.value === "{" || this.indentedBlockAhead()) {
@@ -672,7 +699,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 				);
 			} else {
 				this.error(
-					`Expected an io mode (${UI_IO_MODES.join(", ")}) in ~${io.name}, got "${token.value}"`,
+					`Expected an io mode (${UI_IO_MODES.join(", ")}) in ~${io.name}, got "${shown(token)}"`,
 					token,
 				);
 			}
@@ -683,7 +710,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 		const arrow = this.peek();
 		if (arrow?.type !== "arrow") {
 			this.error(
-				`An outcome is \`${token.value} => action\`${arrow?.value === "{" ? "; overrides go in the tree under when" : ""}`,
+				`An outcome is \`${shown(token)} => action\`${arrow?.value === "{" ? "; overrides go in the tree under when" : ""}`,
 				arrow ?? token,
 			);
 			this.skipStatement();
@@ -694,7 +721,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 		this.checkArrow(arrow);
 		if (this.peek()?.value === "{") {
 			this.error(
-				`An outcome is \`${token.value} => action\`; what ~${io.name} looks like while ${token.value} goes in the tree under \`when ~${io.name}.${token.value}\``,
+				`An outcome is \`${shown(token)} => action\`; what ~${io.name} looks like while ${shown(token)} goes in the tree under \`when ~${io.name}.${shown(token)}\``,
 				this.peek(),
 			);
 			this.skipBlock();
@@ -730,27 +757,29 @@ export class UiParser extends UiTokenParser<UiAST> {
 			if (isPascal(token.value)) return this.parseNode();
 			if (RETIRED[token.value]) {
 				this.error(
-					`"${token.value}" is not a keyword; ${RETIRED[token.value]}`,
+					`"${shown(token)}" is not a keyword; ${RETIRED[token.value]}`,
 					token,
 				);
 			} else if (isLower(token.value)) {
 				this.error(
-					`"${token.value}" is not an element; a tree line starts with a Type, list, modal, or when`,
+					`"${shown(token)}" is not an element; a tree line starts with a Type, list, modal, or when`,
 					token,
 				);
 			} else {
-				this.error(`Unexpected "${token.value}" in tree`, token);
+				this.error(`Unexpected "${shown(token)}" in tree`, token);
 			}
 			this.skipStatement();
 			return undefined;
 		}
 		if (token.type === "hash") {
 			this.error(
-				`#${token.value} is a reference; an override goes in a component-level when`,
+				`#${shown(token)} is a reference; an override goes in a component-level when`,
 				token,
 			);
+		} else if (token.type === "dollar") {
+			this.error(`Unexpected "${shown(token)}" in tree`, token);
 		} else {
-			this.error(`Unexpected ${token.type} "${token.value}" in tree`, token);
+			this.error(`Unexpected ${token.type} "${shown(token)}" in tree`, token);
 		}
 		this.skipStatement();
 		return undefined;
@@ -788,10 +817,24 @@ export class UiParser extends UiTokenParser<UiAST> {
 		while (!this.atStatementEnd() && this.peek()?.value !== "{") {
 			const t = this.peek();
 			if (!t) return;
-			if (t.type === "identifier" && t.value.startsWith("$")) {
+			if (t.type === "dollar") {
 				const handler = this.parseHandler();
 				if (handler) node.handlers.push(handler);
 				else this.broken.add(node);
+				continue;
+			}
+			if (this.atPair()) {
+				const pair = this.readPair();
+				if (!pair) continue;
+				const key = pair.key.value;
+				const value = this.pairValue(node, key, pair.value);
+				if (key === "id") this.error("Ids are written #name", pair.key);
+				else if (key === "data")
+					this.error(
+						'data= is gone: content is `"{path}"`, media is `src=path`',
+						pair.key,
+					);
+				else node.pairs[key] = value;
 				continue;
 			}
 			this.consume();
@@ -802,28 +845,15 @@ export class UiParser extends UiTokenParser<UiAST> {
 				continue;
 			}
 			if (t.type === "hash") {
-				if (t.value.includes("."))
-					this.error(`A handle is declared bare: #${t.value.split(".")[0]}`, t);
+				if ((t.path?.length ?? 0) > 1)
+					this.error(`A handle is declared bare: #${t.path?.[0]}`, t);
 				else if (node.id !== undefined) this.error("One #id per instance", t);
 				else node.id = t.value;
 				continue;
 			}
-			if (t.type === "attribute") {
-				const eq = t.value.indexOf("=");
-				const key = t.value.slice(0, eq);
-				const value = this.pairValue(node, key, t.value.slice(eq + 1));
-				if (key === "id") this.error("Ids are written #name", t);
-				else if (key === "data")
-					this.error(
-						'data= is gone: content is `"{path}"`, media is `src=path`',
-						t,
-					);
-				else node.pairs[key] = value;
-				continue;
-			}
 			if (t.type === "arrow") {
 				this.error(
-					`An arrow follows an event: \`$click ${t.value} action\``,
+					`An arrow follows an event: \`$click ${shown(t)} action\``,
 					t,
 				);
 				this.skipStatement();
@@ -831,7 +861,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 			}
 			if (t.type === "hook") {
 				this.error(
-					`A mode is set on an instance in an override: \`#handle ${t.value}\`; on the tree line it means nothing`,
+					`A mode is set on an instance in an override: \`#handle ${shown(t)}\`; on the tree line it means nothing`,
 					t,
 				);
 				continue;
@@ -847,7 +877,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 				!KEYWORDS.has(t.value)
 			) {
 				if (RETIRED[t.value]) {
-					this.error(`"${t.value}" is not a keyword; ${RETIRED[t.value]}`, t);
+					this.error(`"${shown(t)}" is not a keyword; ${RETIRED[t.value]}`, t);
 					this.skipStatement();
 					return;
 				}
@@ -857,8 +887,8 @@ export class UiParser extends UiTokenParser<UiAST> {
 			const name = node.name ?? node.kind;
 			this.error(
 				t.type === "identifier" && node.content === undefined
-					? `Unexpected "${t.value}" on ${name} line; text is quoted: ${name} "…"`
-					: `Unexpected "${t.value}" on ${name} line`,
+					? `Unexpected "${shown(t)}" on ${name} line; text is quoted: ${name} "…"`
+					: `Unexpected "${shown(t)}" on ${name} line`,
 				t,
 			);
 			this.skipStatement();
@@ -889,7 +919,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 		const as = this.peek();
 		if (as?.type !== "identifier" || as.value !== "as") {
 			this.error(
-				`list names its item with as: \`list ${data.value} as item\``,
+				`list names its item with as: \`list ${shown(data)} as item\``,
 				as ?? data,
 			);
 			this.skipStatement();
@@ -911,14 +941,14 @@ export class UiParser extends UiTokenParser<UiAST> {
 		this.consume();
 		node.item = item.value;
 		while (!this.atStatementEnd() && this.peek()?.value !== "{") {
-			const t = this.consume();
-			if (t.type === "attribute") {
-				const eq = t.value.indexOf("=");
-				const key = t.value.slice(0, eq);
-				node.pairs[key] = t.value.slice(eq + 1);
-				this.rejectCall(key);
+			if (this.atPair()) {
+				const pair = this.readPair();
+				if (!pair) continue;
+				node.pairs[pair.key.value] = valueText(pair.value);
+				this.rejectCall(pair.key.value);
 				continue;
 			}
+			const t = this.consume();
 			if (t.type === "hash") {
 				this.error(
 					"A list takes no handle; its items are addressed through the item name",
@@ -926,7 +956,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 				);
 				continue;
 			}
-			this.unexpected(t, `Unexpected "${t.value}" on list line`);
+			this.unexpected(t, (what) => `Unexpected "${what}" on list line`);
 		}
 		this.parseChildren(node);
 		if (node.children.length === 0)
@@ -939,7 +969,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 		const node = this.newNode("modal", head);
 		while (!this.atStatementEnd() && this.peek()?.value !== "{") {
 			const t = this.consume();
-			this.unexpected(t, `Unexpected "${t.value}" on modal`);
+			this.unexpected(t, (what) => `Unexpected "${what}" on modal`);
 		}
 		this.parseChildren(node);
 		if (node.children.length === 0) this.error("modal needs a body", head);
@@ -1033,7 +1063,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 				return undefined;
 			} else {
 				this.error(
-					`when takes a data path as its subject, or nothing; got "${subject.value}"`,
+					`when takes a data path as its subject, or nothing; got "${shown(subject)}"`,
 					subject,
 				);
 				this.skipStatement();
@@ -1092,8 +1122,8 @@ export class UiParser extends UiTokenParser<UiAST> {
 					if (o?.type !== "hash") {
 						this.error(
 							o && isPascal(o.value)
-								? `"${o.value}" is a tree line; an override block changes instances the tree declares: #handle …`
-								: `An override starts with a handle: #handle …; got "${o?.value}"`,
+								? `"${shown(o)}" is a tree line; an override block changes instances the tree declares: #handle …`
+								: `An override starts with a handle: #handle …; got "${shown(o)}"`,
 							o,
 						);
 						this.skipStatement();
@@ -1103,7 +1133,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 					if (override) kase.overrides.push(override);
 				},
 				t,
-				`case ${t.value}`,
+				`case ${shown(t)}`,
 			);
 		} else if (this.atStatementEnd()) {
 			this.error(
@@ -1199,11 +1229,10 @@ export class UiParser extends UiTokenParser<UiAST> {
 		};
 		switch (t.type) {
 			case "string":
-				return needsSubject(`"${t.value}"`);
+				return needsSubject(`"${shown(t)}"`);
 			case "tilde": {
-				const dot = t.value.indexOf(".");
-				const name = dot === -1 ? t.value : t.value.slice(0, dot);
-				const mode = dot === -1 ? "" : t.value.slice(dot + 1);
+				const [name = "", ...rest] = t.path ?? [];
+				const mode = rest.join(".");
 				if (!IO_MODES.has(mode)) {
 					this.error(
 						`~${name} needs a mode: ~${name}.${UI_IO_MODES.join("|")}`,
@@ -1218,23 +1247,26 @@ export class UiParser extends UiTokenParser<UiAST> {
 			case "hook": {
 				if (this.atList()) {
 					this.error(
-						`A mode condition takes no value: ${t.value}`,
+						`A mode condition takes no value: ${shown(t)}`,
 						this.consume(),
 					);
 					this.skipList();
 				}
 				if (hasSubject)
 					this.error("With a subject, cases are values, not conditions", t);
-				return { kind: "mode", mode: t.value.slice(1) };
+				return { kind: "mode", mode: t.value };
 			}
+			case "dollar":
+				this.error(`Unexpected "${shown(t)}" as a case`, t);
+				return undefined;
 			case "identifier":
 				if (t.value === "else") return { kind: "else" };
-				if (/^[0-9]/.test(t.value)) return needsSubject(t.value);
+				if (t.numbers !== undefined) return needsSubject(t.value);
 				if (isPascal(t.value)) return needsSubject(t.value);
 				if (isLowerPath(t.value) && !KEYWORDS.has(t.value)) {
 					if (hasSubject) {
 						this.error(
-							`With a subject, cases are values: a string, a number, or a Name; "${t.value}" reads as a path`,
+							`With a subject, cases are values: a string, a number, or a Name; "${shown(t)}" reads as a path`,
 							t,
 						);
 						return undefined;
@@ -1242,28 +1274,31 @@ export class UiParser extends UiTokenParser<UiAST> {
 					return { kind: "path", path: t.value };
 				}
 				if (IO_MODES.has(t.value)) {
-					this.error(`An io mode belongs to an operation: ~name.${t.value}`, t);
+					this.error(
+						`An io mode belongs to an operation: ~name.${shown(t)}`,
+						t,
+					);
 					return undefined;
 				}
-				this.error(`Unexpected "${t.value}" as a case`, t);
+				this.error(`Unexpected "${shown(t)}" as a case`, t);
 				return undefined;
 			case "hash":
 				this.error(
-					`#${t.value} is an instance, not a condition; an input's value is data: \`when #${t.value.split(".")[0]}.value\` is not valid either, bind it through an in`,
+					`#${shown(t)} is an instance, not a condition; an input's value is data: \`when #${t.path?.[0]}.value\` is not valid either, bind it through an in`,
 					t,
 				);
 				return undefined;
 			default:
-				this.error(`Unexpected ${t.type} "${t.value}" as a case`, t);
+				this.error(`Unexpected ${t.type} "${shown(t)}" as a case`, t);
 				return undefined;
 		}
 	}
 
 	private parseOverride(): UiOverride | undefined {
 		const handleToken = this.consume();
-		if (handleToken.value.includes(".")) {
+		if ((handleToken.path?.length ?? 0) > 1) {
 			this.error(
-				`An override names an instance: #${handleToken.value.split(".")[0]}; its events are handled with \`$event => action\``,
+				`An override names an instance: #${handleToken.path?.[0]}; its events are handled with \`$event => action\``,
 				handleToken,
 			);
 			this.skipStatement();
@@ -1279,9 +1314,16 @@ export class UiParser extends UiTokenParser<UiAST> {
 		while (!this.atStatementEnd()) {
 			const t = this.peek();
 			if (!t) break;
-			if (t.type === "identifier" && t.value.startsWith("$")) {
+			if (t.type === "dollar") {
 				const handler = this.parseHandler();
 				if (handler) override.handlers.push(handler);
+				continue;
+			}
+			if (this.atPair()) {
+				const pair = this.readPair();
+				if (!pair) continue;
+				const key = pair.key.value;
+				override.attributes[key] = this.pairValue(override, key, pair.value);
 				continue;
 			}
 			this.consume();
@@ -1289,22 +1331,12 @@ export class UiParser extends UiTokenParser<UiAST> {
 				override.content = t.value;
 				continue;
 			}
-			if (t.type === "attribute") {
-				const eq = t.value.indexOf("=");
-				const key = t.value.slice(0, eq);
-				override.attributes[key] = this.pairValue(
-					override,
-					key,
-					t.value.slice(eq + 1),
-				);
-				continue;
-			}
 			if (t.type === "hook") {
 				const mode: { mode: string; value?: string } = {
-					mode: t.value.slice(1),
+					mode: t.value,
 				};
 				if (this.atList()) {
-					const value = this.one(`A mode takes one value: ${t.value}(value)`);
+					const value = this.one(`A mode takes one value: ${shown(t)}(value)`);
 					if (value !== undefined) mode.value = value;
 				}
 				override.mode = mode;
@@ -1328,7 +1360,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 			}
 			this.unexpected(
 				t,
-				`Unexpected "${t.value}" in override of #${override.handle}`,
+				(what) => `Unexpected "${what}" in override of #${override.handle}`,
 			);
 		}
 		this.endStatement();
@@ -1340,7 +1372,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 	/** `$event[(param)] => action` */
 	private parseHandler(): UiHandler | undefined {
 		const eventToken = this.consume();
-		const event = eventToken.value.slice(1);
+		const event = eventToken.value;
 		if (!isLower(event)) {
 			this.error(`Event names are lowercase: $${event}`, eventToken);
 			this.skipStatement();
@@ -1383,7 +1415,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 		let action: UiAction | undefined;
 		switch (t.type) {
 			case "hook": {
-				action = { kind: "mode", mode: t.value.slice(1) };
+				action = { kind: "mode", mode: t.value };
 				if (this.atList()) {
 					const value = this.one(
 						`A mode takes one value: @${action.mode}(value)`,
@@ -1392,26 +1424,24 @@ export class UiParser extends UiTokenParser<UiAST> {
 				}
 				break;
 			}
-			case "tilde":
-				if (t.value.includes(".")) {
-					this.error(
-						`An action names the operation alone: ~${t.value.split(".")[0]}`,
-						t,
-					);
+			case "tilde": {
+				const [name = "", ...rest] = t.path ?? [];
+				if (rest.length > 0) {
+					this.error(`An action names the operation alone: ~${name}`, t);
 				}
-				action = { kind: "io", name: t.value.split(".")[0] ?? t.value };
+				action = { kind: "io", name };
+				break;
+			}
+			case "dollar":
+				action = { kind: "emit", event: t.value };
+				if (this.atList()) {
+					const value = this.one(
+						`An event carries one value: $${action.event}(value)`,
+					);
+					if (value !== undefined) action.value = value;
+				}
 				break;
 			case "identifier":
-				if (t.value.startsWith("$")) {
-					action = { kind: "emit", event: t.value.slice(1) };
-					if (this.atList()) {
-						const value = this.one(
-							`An event carries one value: $${action.event}(value)`,
-						);
-						if (value !== undefined) action.value = value;
-					}
-					break;
-				}
 				if (t.value === "go") {
 					const screen = this.peek();
 					if (screen?.type !== "identifier" || !isPascal(screen.value)) {
@@ -1428,30 +1458,30 @@ export class UiParser extends UiTokenParser<UiAST> {
 					break;
 				}
 				if (isPascal(t.value)) {
-					this.error(`Navigation is an action with a verb: go ${t.value}`, t);
+					this.error(`Navigation is an action with a verb: go ${shown(t)}`, t);
 					this.skipStatement();
 					return undefined;
 				}
 				if (RETIRED[t.value]) {
-					this.error(`"${t.value}" is not a keyword; ${RETIRED[t.value]}`, t);
+					this.error(`"${shown(t)}" is not a keyword; ${RETIRED[t.value]}`, t);
 					this.skipStatement();
 					return undefined;
 				}
 				this.error(
-					`Unknown action "${t.value}"; actions are @mode, $event, ~op, go Screen`,
+					`Unknown action "${shown(t)}"; actions are @mode, $event, ~op, go Screen`,
 					t,
 				);
 				this.skipStatement();
 				return undefined;
 			case "hash":
 				this.error(
-					`#${t.value} is an instance; an action is @mode, $event, ~op, or go Screen`,
+					`#${shown(t)} is an instance; an action is @mode, $event, ~op, or go Screen`,
 					t,
 				);
 				this.skipStatement();
 				return undefined;
 			default:
-				this.error(`Unexpected ${t.type} "${t.value}" as an action`, t);
+				this.error(`Unexpected ${t.type} "${shown(t)}" as an action`, t);
 				this.skipStatement();
 				return undefined;
 		}
@@ -1461,7 +1491,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 
 	private checkArrow(arrow: Token): void {
 		if (arrow.value !== "=>")
-			this.error(`The ui arrow is =>, got ${arrow.value}`, arrow);
+			this.error(`The ui arrow is =>, got ${shown(arrow)}`, arrow);
 	}
 
 	// ─── Lists ─────────────────────────────────────────────────────────────────
@@ -1542,7 +1572,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 		const first = this.peek() as Token;
 		if (!isValue(first)) {
 			this.error(
-				`Unexpected "${first.value}" in a list; an item is a value or name=value`,
+				`Unexpected "${shown(first)}" in a list; an item is a value or name=value`,
 				first,
 			);
 			return undefined;
@@ -1560,7 +1590,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 				isPunctuation(value, ")") ||
 				isPunctuation(value, ",")
 					? ""
-					: `, got "${value.value}"`;
+					: `, got "${shown(value)}"`;
 			this.error(
 				`Expected a value after ${asWritten(first)}=${found}`,
 				found && value ? value : first,
@@ -1632,16 +1662,39 @@ export class UiParser extends UiTokenParser<UiAST> {
 	private pairValue(
 		owner: UiNode | UiOverride,
 		key: string,
-		value: string,
+		value: Token,
 	): string {
-		if (!this.atList()) return value;
+		const text = valueText(value);
+		if (!this.atList()) return text;
 		if (key !== "to") {
 			this.rejectCall(key);
-			return value;
+			return text;
 		}
 		const list = this.parseItems();
-		this.screenCalls.set(owner, { name: value, list });
-		return `${value}(${list.items.map(written).join(", ")})`;
+		this.screenCalls.set(owner, { name: text, list });
+		return `${text}(${list.items.map(written).join(", ")})`;
+	}
+
+	/** Are the next tokens `name=`, a pair's start? With `key`, only that
+	 * name. Returns the name's token. */
+	private atPair(key?: string): Token | undefined {
+		const t = this.peek();
+		if (!isWord(t) || !isPunctuation(this.peek(1), "=")) return undefined;
+		return key === undefined || t.value === key ? t : undefined;
+	}
+
+	/** `name=value`: the value is one token, a word, a number, quoted text,
+	 * a handle, or a route. */
+	private readPair(): { key: Token; value: Token } | undefined {
+		const key = this.consume();
+		this.consume();
+		const value = this.peek();
+		if (!value || this.atStatementEnd() || !isPairValue(value)) {
+			this.error(`Expected a value after ${key.value}=`, key);
+			return undefined;
+		}
+		this.consume();
+		return { key, value };
 	}
 
 	/** A list after a `key=value` that is not a call. */
@@ -1654,9 +1707,18 @@ export class UiParser extends UiTokenParser<UiAST> {
 		this.skipList();
 	}
 
-	/** A token nothing on its line takes. A list is given up whole. */
-	private unexpected(t: Token, message: string): void {
-		this.error(message, t);
+	/** A token nothing on its line takes. A list is given up whole, and so
+	 * is a `name=value`, which the message quotes whole. */
+	private unexpected(t: Token, message: (what: string) => string): void {
+		let what = shown(t);
+		if (isWord(t) && isPunctuation(this.peek(), "=")) {
+			this.consume();
+			const value = this.peek();
+			if (value && !this.atStatementEnd() && isPairValue(value))
+				what = `${what}=${valueText(this.consume())}`;
+			else what = `${what}=`;
+		}
+		this.error(message(what), t);
 		if (isPunctuation(t, "(")) this.skipList();
 	}
 
@@ -1775,7 +1837,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 	private finishStatement(): void {
 		if (!this.atStatementEnd()) {
 			this.error(
-				`Unexpected "${this.peek()?.value}" after action`,
+				`Unexpected "${shown(this.peek())}" after action`,
 				this.peek(),
 			);
 			this.skipStatement();
@@ -2923,23 +2985,45 @@ function written(item: ListItem): string {
 	return item.key === undefined ? item.text : `${item.key}=${item.text}`;
 }
 
-const PUNCTUATION = new Set(["{", "}", ";", ",", "-", "(", ")", "="]);
+/** A token as a message quotes it. */
+function shown(t: Token | undefined): string {
+	if (t?.type === "hook") return `@${t.value}`;
+	if (t?.type === "dollar") return `$${t.value}`;
+	return `${t?.value}`;
+}
+
+/** Is `t` a word: a name or a path, not a number and not punctuation? */
+function isWord(t: Token | undefined): t is Token {
+	return t?.type === "identifier" && t.path !== undefined;
+}
 
 /** Is `t` the punctuation `value`? Punctuation is an identifier token. */
 function isPunctuation(t: Token | undefined, value: string): boolean {
-	return t?.type === "identifier" && t.value === value;
+	return (
+		t?.type === "identifier" &&
+		t.path === undefined &&
+		t.numbers === undefined &&
+		t.value === value
+	);
 }
 
-/** Can `t` stand as a value: a word, a string, or something with a sigil?
- * Which of them a place takes is for its check to say. */
+/** Can `t` stand as a value: a word, a number, a string, or something
+ * with a sigil? Which of them a place takes is for its check to say. */
 function isValue(t: Token): boolean {
-	if (t.type === "identifier") return !PUNCTUATION.has(t.value);
+	if (t.type === "identifier")
+		return t.path !== undefined || t.numbers !== undefined;
 	return (
 		t.type === "string" ||
 		t.type === "hash" ||
 		t.type === "tilde" ||
-		t.type === "hook"
+		t.type === "hook" ||
+		t.type === "dollar"
 	);
+}
+
+/** Can `t` be the value after `name=`? A value, or a route. */
+function isPairValue(t: Token): boolean {
+	return isValue(t) || t.type === "route";
 }
 
 /** A value token's source text: the tokenizer strips quotes and sigils. */
@@ -2947,7 +3031,12 @@ function asWritten(t: Token): string {
 	if (t.type === "string") return `"${t.value}"`;
 	if (t.type === "hash") return `#${t.value}`;
 	if (t.type === "tilde") return `~${t.value}`;
-	return t.value;
+	return shown(t);
+}
+
+/** The value after `name=` as text: what is quoted without its quotes. */
+function valueText(t: Token): string {
+	return t.type === "string" ? t.value : asWritten(t);
 }
 
 /** A screen call as the AST holds it, for the renderers: `Band(id=x)` →
