@@ -154,19 +154,30 @@ vp run examples
 
 Live editor with the rendered SVG beside it. Pick a diagram type from the dropdown; the URL hash tracks the selection.
 
+## VS Code
+
+[vscode/](vscode/) is an extension for `.dgrm` files. It colors the source with `highlight`, marks the errors and warnings of `parse` as you type, and draws a preview beside the editor that follows the source, including changes made on disk. Open the preview with the button in the editor's title bar, `Cmd+K V`, or **Diagrams: Open Preview to the Side**. Click a drawing wider than its pane to see it full size.
+
+```sh
+vp pack
+ln -s "$PWD/vscode" ~/.vscode/extensions/hello10.diagrams-0.2.0
+```
+
+Reload the VS Code window after linking, and after each `vp pack`. A ui document is read alone, so what it imports draws as placeholders.
+
 ## Develop
 
 ```sh
 curl -fsSL https://vite.plus | bash   # once per machine; then `vp env on`
 vp install       # also installs the pre-commit hook (vp staged)
-vp pack          # dist/ (ESM + .d.ts)
+vp pack          # dist/ (ESM + .d.ts) and vscode/dist/ (the extension)
 vp test
 vp check         # format, lint, and type checks
 vp check --fix
 vp run verify    # build + check + test (the release gate)
 ```
 
-Tests are colocated with source (`src/**/*.test.ts`).
+Tests are colocated with source (`src/**/*.test.ts`, `vscode/src/**/*.test.ts`).
 
 The toolchain is [Vite+](https://viteplus.dev/guide/); all of its configuration is in `vite.config.ts`. Node and pnpm are pinned in `devEngines` in `package.json` and managed by the global `vp` CLI ([docs](https://viteplus.dev/guide/env)).
 
