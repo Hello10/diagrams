@@ -26,12 +26,12 @@ import {
 	type UiCase,
 	type UiComponent,
 	type UiCondition,
-	type UiData,
 	type UiElementAdapter,
 	type UiHandler,
 	type UiIoMode,
 	type UiNode,
 	type UiOverride,
+	type UiSubject,
 	type UiRenderType,
 	type UiValue,
 } from "./uiTypes.ts";
@@ -473,10 +473,10 @@ export class UiFrameEngine {
 	// ─── Conditions ────────────────────────────────────────────────────────────
 
 	/** Does a `when` case hold in this view? Modes and io modes are decided
-	 * by the view; an `in` is ready at rest and an `out` is idle. A subject
-	 * matches a value when the subject is bound to it. A bare data path
-	 * cannot be known from a diagram and is false, so `else` branches show. */
-	holds(c: UiCondition, ctx: BuildContext, subject?: UiData): boolean {
+	 * by the view; an `in` is ready at rest and an `out` is idle. A data
+	 * path matches a value when it is bound to that value. Unbound, its
+	 * value cannot be known from a diagram, so the `else` case shows. */
+	holds(c: UiCondition, ctx: BuildContext, subject?: UiSubject): boolean {
 		switch (c.kind) {
 			case "else":
 				return true;
@@ -489,10 +489,8 @@ export class UiFrameEngine {
 					ctx.doc.io.find((io) => io.name === c.name)?.kind;
 				return kind === "in" && c.mode === "ready";
 			}
-			case "data":
-				return false;
 			case "value": {
-				if (subject === undefined) return false;
+				if (subject?.kind !== "data") return false;
 				const bound = this.substitute(subject, ctx.bindings);
 				return bound !== subject && sameValue(bound, c.value);
 			}
@@ -2018,6 +2016,7 @@ function numberOf(value: UiValue | undefined): number | undefined {
 /** Does what a subject is bound to match a case's value? */
 function sameValue(a: UiValue, b: UiValue): boolean {
 	if (a.kind === "name" && b.kind === "name") return a.name === b.name;
+	if (a.kind === "boolean" && b.kind === "boolean") return a.value === b.value;
 	if (a.kind === "number" && b.kind === "number") return a.text === b.text;
 	if (a.kind === "text" && b.kind === "text") return a.text === b.text;
 	return false;

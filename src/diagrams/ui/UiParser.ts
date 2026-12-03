@@ -25,6 +25,7 @@ import {
 	type UiCase,
 	type UiComponent,
 	type UiCondition,
+	type UiSubject,
 	type UiContent,
 	type UiData,
 	type UiHandler,
@@ -66,36 +67,24 @@ const KIND_NAMES: Record<UiValue["kind"], string> = {
 	number: "a number",
 	ratio: "a ratio",
 	name: "a name",
+	boolean: "true or false",
 	list: "a list",
 	call: "a call",
 	data: "data",
 	handle: "a handle",
 };
 
-/** Words from earlier drafts of the language, with what replaced them. */
-const RETIRED: Record<string, string> = {
-	state: "modes are declared on the header: `component Name @a @b`",
-	entry: "the screen whose route is / is where the app opens",
-	repeat: "`list data as item … end`",
-	reads: "`in ~name(args)`",
-	writes: "`out ~name(args)`",
-	read: "`in ~name(args)`",
-	write: "`out ~name(args)`",
-	load: "`in ~name(args)`",
-	send: "`out ~name(args)`",
-	emit: "an action: `=> $event(value)`",
-	emits: "a handler on the element: `$click => $open(band)`",
-	on: "a handler on the element: `$event => action`",
-	if: "`when`",
-	done: "`ready`",
-	failed: "`error`",
-	pending: "`loading`",
-	initial: "the first mode declared on the header is the start",
-};
-
 const IO_MODES = new Set<string>(UI_IO_MODES);
 
 type Phase = "io" | "tree" | "whens";
+
+/** A `when` as its cases are read: whether any was written, what its
+ * cases hold, and whether `else` has come. */
+type WhenState = {
+	written: boolean;
+	level?: "tree" | "overrides";
+	sawElse: boolean;
+};
 
 /** Another document's AST, as parsed before its checks, for the
  * declarations an importer checks against. Undefined when the module is
@@ -322,11 +311,6 @@ export class UiParser extends UiTokenParser<UiAST> {
 		if (isPascal(token.value)) {
 			this.error(
 				`"${shown(token)}" must be inside a screen, layout, or component`,
-				token,
-			);
-		} else if (RETIRED[token.value]) {
-			this.error(
-				`"${shown(token)}" is not a keyword; ${RETIRED[token.value]}`,
 				token,
 			);
 		} else {
@@ -591,7 +575,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 		if (!token) return;
 		if (token.type === "hash") {
 			this.error(
-				`An override goes in a component-level when: \`when … => { #${token.path?.[0]} … }\``,
+				`An override goes in a case of a component-level when: \`when @\` then \`mode { #${token.path?.[0]} … }\``,
 				token,
 			);
 			this.skipStatement();
@@ -674,21 +658,12 @@ export class UiParser extends UiTokenParser<UiAST> {
 			if (node) component.tree.push(node);
 			return;
 		}
-		if (RETIRED[token.value]) {
-			this.error(
-				`"${shown(token)}" is not a keyword; ${RETIRED[token.value]}`,
-				token,
-			);
-			this.skipStatement();
-			this.skipBlock();
-			return;
-		}
 		if (isLower(token.value)) {
 			this.error(
 				`"${shown(token)}" is a bare name; a line starts with a keyword, a Type, #handle, or @mode`,
 				token,
 			);
-			this.skipStatement();
+			this.skipWithBlock();
 			return;
 		}
 		this.error(`Unknown keyword "${shown(token)}"`, token);
@@ -729,13 +704,6 @@ export class UiParser extends UiTokenParser<UiAST> {
 		if (this.atList()) io.args = this.args(this.parseItems());
 		while (!this.atStatementEnd() && this.peek()?.value !== "{") {
 			const t = this.consume();
-			if (t.type === "identifier" && t.value === "idle") {
-				this.error(
-					"idle is not a word; an in runs on entry and when an argument changes",
-					t,
-				);
-				continue;
-			}
 			this.unexpected(t, (what) => `Unexpected "${what}" after ~${io.name}`);
 		}
 		target.push(io);
@@ -756,7 +724,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 		if (token.type !== "identifier" || !IO_MODES.has(token.value)) {
 			if (token.type === "hash" || isPascal(token.value)) {
 				this.error(
-					`An io block holds outcomes only (\`ready => action\`); what ~${io.name} looks like goes in the tree under \`when ~${io.name}.loading\``,
+					`An io block holds outcomes only (\`ready => action\`); what ~${io.name} looks like goes in the tree under \`when ~${io.name}\``,
 					token,
 				);
 			} else {
@@ -783,7 +751,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 		this.checkArrow(arrow);
 		if (this.peek()?.value === "{") {
 			this.error(
-				`An outcome is \`${shown(token)} => action\`; what ~${io.name} looks like while ${shown(token)} goes in the tree under \`when ~${io.name}.${shown(token)}\``,
+				`An outcome is \`${shown(token)} => action\`; what ~${io.name} looks like while ${shown(token)} goes in the tree, in the ${shown(token)} case of \`when ~${io.name}\``,
 				this.peek(),
 			);
 			this.skipBlock();
@@ -817,12 +785,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 			if (token.value === "list") return this.parseList();
 			if (token.value === "modal") return this.parseModal();
 			if (isPascal(token.value)) return this.parseNode();
-			if (RETIRED[token.value]) {
-				this.error(
-					`"${shown(token)}" is not a keyword; ${RETIRED[token.value]}`,
-					token,
-				);
-			} else if (isLower(token.value)) {
+			if (isLower(token.value)) {
 				this.error(
 					`"${shown(token)}" is not an element; a tree line starts with a Type, list, modal, or when`,
 					token,
@@ -891,11 +854,6 @@ export class UiParser extends UiTokenParser<UiAST> {
 				const key = pair.key.value;
 				const value = this.attributeValue(key, pair.value);
 				if (key === "id") this.error("Ids are written #name", pair.key);
-				else if (key === "data")
-					this.error(
-						'data= is gone: content is `"{path}"`, media is `src=path`',
-						pair.key,
-					);
 				else node.pairs[key] = value;
 				continue;
 			}
@@ -938,11 +896,6 @@ export class UiParser extends UiTokenParser<UiAST> {
 				isLower(t.value) &&
 				!KEYWORDS.has(t.value)
 			) {
-				if (RETIRED[t.value]) {
-					this.error(`"${shown(t)}" is not a keyword; ${RETIRED[t.value]}`, t);
-					this.skipStatement();
-					return;
-				}
 				node.words.push(t.value);
 				continue;
 			}
@@ -1095,265 +1048,162 @@ export class UiParser extends UiTokenParser<UiAST> {
 
 	// ─── when ──────────────────────────────────────────────────────────────────
 
-	/** `when [subject]` and its cases. A `when` is a block like any other;
-	 * each case is `condition => result`. In the tree the result is one
-	 * tree line, with its own block when it has one; at component level it
-	 * is an override block. Which one a `when` is follows from its first
-	 * case, and the rest must agree. */
+	/** `when <subject>` and its cases. The subject is the component's mode
+	 * (`when @`), one operation's state (`when ~signIn`), or a data path
+	 * (`when current`). Each case is a label of that subject with a block:
+	 * in the tree it holds tree lines, and at component level it holds
+	 * overrides. Which one a `when` is follows from the first line of its
+	 * first case, and the rest must agree. */
 	private parseWhen():
 		| { node: UiNode; level: "tree" | "overrides" }
 		| undefined {
 		const head = this.consume("identifier", "when");
 		const node = this.newNode("when", head);
 		node.cases = [];
-		const subject = this.peek();
-		if (subject && !this.atStatementEnd() && subject.value !== "{") {
-			if (
-				subject.type === "identifier" &&
-				isLowerPath(subject.value) &&
-				!KEYWORDS.has(subject.value)
-			) {
-				this.consume();
-				node.subject = { kind: "data", path: subject.path ?? [] };
-			} else if (subject.type === "arrow") {
-				this.error(
-					"when has no condition of its own; each case does: `when` then `cond => result` lines",
-					subject,
-				);
-				this.skipStatement();
-				this.skipBlock();
-				return undefined;
-			} else {
-				this.error(
-					`when takes a data path as its subject, or nothing; got "${shown(subject)}"`,
-					subject,
-				);
-				this.skipStatement();
-			}
+		const subject = this.parseSubject(head);
+		if (!subject) {
+			this.skipWithBlock();
+			return undefined;
 		}
-		const state: { level?: "tree" | "overrides"; sawElse: boolean } = {
-			sawElse: false,
-		};
-		this.parseBlock(() => this.parseCase(node, state), head, "when");
-		if (node.cases.length === 0)
-			this.error("when needs at least one case", head);
+		node.subject = subject;
+		const state: WhenState = { written: false, sawElse: false };
+		this.parseBlock(() => this.parseCase(node, subject, state), head, "when");
+		// A case that failed is its own error.
+		if (!state.written) this.error("when needs at least one case", head);
 		return { node, level: state.level ?? "tree" };
 	}
 
-	private parseCase(
-		when: UiNode,
-		state: { level?: "tree" | "overrides"; sawElse: boolean },
-	): void {
+	/** What a `when` switches on. An error leaves the rest of the line. */
+	private parseSubject(head: Token): UiSubject | undefined {
+		const t = this.peek();
+		if (!t || this.atStatementEnd() || t.value === "{") {
+			this.error(
+				"when switches on a subject: `when @` is the mode, `when ~operation` its state, `when path` a value",
+				head,
+			);
+			return undefined;
+		}
+		this.consume();
+		let subject: UiSubject | undefined;
+		if (t.type === "identifier" && t.path === undefined && t.value === "@") {
+			subject = { kind: "mode" };
+		} else if (t.type === "tilde" && t.path?.length === 1) {
+			subject = { kind: "io", name: t.value };
+		} else if (
+			t.type === "identifier" &&
+			isLowerPath(t.value) &&
+			!KEYWORDS.has(t.value)
+		) {
+			subject = dataOf(t);
+		} else {
+			this.error(
+				`when takes @, an operation, or a data path as its subject; got ${asWritten(t)}`,
+				t,
+			);
+			return undefined;
+		}
+		const after = this.peek();
+		if (after && !this.atStatementEnd() && after.value !== "{") {
+			this.error(
+				`Unexpected "${shown(after)}" after the subject of a when`,
+				after,
+			);
+			return undefined;
+		}
+		return subject;
+	}
+
+	private parseCase(when: UiNode, subject: UiSubject, state: WhenState): void {
 		const t = this.peek();
 		if (!t) return;
+		state.written = true;
 		if (state.sawElse) this.error("else is the last case of a when", t);
-		const condition = this.parseCondition(when.subject !== undefined);
+		const condition = this.parseLabel(subject);
 		if (!condition) {
-			this.skipStatement();
+			this.skipWithBlock();
 			return;
 		}
 		if (condition.kind === "else") state.sawElse = true;
-		const arrow = this.peek();
-		if (arrow?.type !== "arrow") {
-			this.error(
-				"A case is `condition => result`",
-				arrow && !this.atStatementEnd() ? arrow : t,
-			);
-			this.skipStatement();
+		const after = this.peek();
+		if (after && !this.atStatementEnd() && after.value !== "{") {
+			this.error(`Unexpected "${shown(after)}" after case ${shown(t)}`, after);
+			this.skipWithBlock();
 			return;
 		}
-		this.consume();
-		this.checkArrow(arrow);
 		const kase: UiCase = { condition, nodes: [], overrides: [] };
 		this.caseTokens.set(kase, t);
-
-		const next = this.peek();
-		const overrides =
-			next?.value === "{" ||
-			(this.atStatementEnd() && this.nextLineStartsWith("hash"));
-		if (overrides) {
-			if (state.level === "tree")
-				this.error(
-					"This when draws tree lines; overrides go in a component-level when",
-					next,
-				);
-			state.level = state.level ?? "overrides";
-			this.parseBlock(
-				() => {
-					const o = this.peek();
-					if (o?.type !== "hash") {
-						this.error(
-							o && isPascal(o.value)
-								? `"${shown(o)}" is a tree line; an override block changes instances the tree declares: #handle …`
-								: `An override starts with a handle: #handle …; got "${shown(o)}"`,
-							o,
-						);
-						this.skipStatement();
-						return;
-					}
-					const override = this.parseOverride();
-					if (override) kase.overrides.push(override);
-				},
-				t,
-				`case ${shown(t)}`,
-			);
-		} else if (this.atStatementEnd()) {
-			this.error(
-				"A case yields one tree line, with its own block when it has one; group several lines in a Stack",
-				t,
-			);
-			this.endStatement();
-			this.skipBlock();
-			return;
-		} else {
-			if (state.level === "overrides")
-				this.error(
-					"This when holds overrides; tree lines go in a when inside the tree",
-					t,
-				);
-			state.level = state.level ?? "tree";
-			const child = this.parseTreeStatement();
-			if (child) kase.nodes.push(child);
-			this.rejectCaseContinuation(t);
-		}
+		this.parseBlock(
+			() => this.parseCaseStatement(kase, state),
+			t,
+			`case ${shown(t)}`,
+		);
 		when.cases?.push(kase);
 	}
 
-	/** After a case's one tree line: a further line indented under the
-	 * case is not its second line. One error; the lines are skipped. */
-	private rejectCaseContinuation(caseToken: Token): void {
-		const next = this.nextNonTrivia();
-		if (
-			!next ||
-			next.indentLevel <= caseToken.indentLevel ||
-			(next.type === "identifier" &&
-				(next.value === "end" || next.value === "}"))
-		)
+	/** One line of a case's block: an override where the `when` holds
+	 * overrides, a tree line where it draws. */
+	private parseCaseStatement(kase: UiCase, state: WhenState): void {
+		const t = this.peek();
+		state.level ??= t?.type === "hash" ? "overrides" : "tree";
+		if (state.level === "tree") {
+			const child = this.parseTreeStatement();
+			if (child) kase.nodes.push(child);
 			return;
-		this.error(
-			"A case yields one tree line, with its own block when it has one; group several lines in a Stack",
-			next,
-		);
-		while (true) {
-			const t = this.nextNonTrivia();
-			if (!t || t.indentLevel <= caseToken.indentLevel) return;
-			this.skipTrivia();
-			this.skipStatement();
-			this.endStatement();
 		}
+		if (t?.type !== "hash") {
+			this.error(
+				t && isPascal(t.value)
+					? `"${shown(t)}" is a tree line; this when holds overrides, which change instances the tree declares: #handle …`
+					: `An override starts with a handle: #handle …; got "${shown(t)}"`,
+				t,
+			);
+			this.skipWithBlock();
+			return;
+		}
+		const override = this.parseOverride();
+		if (override) kase.overrides.push(override);
 	}
 
-	private nextNonTrivia(): Token | undefined {
-		for (let i = this.pos; i < this.tokens.length; i++) {
-			const t = this.tokens[i];
-			if (!t) continue;
-			if (
-				t.type === "newline" ||
-				t.type === "comment" ||
-				t.type === "indent" ||
-				t.type === "dedent"
-			)
-				continue;
-			return t;
-		}
-		return undefined;
-	}
-
-	/** After a statement end: does the next line, past the indent, start
-	 * with a token of this type? */
-	private nextLineStartsWith(type: Token["type"]): boolean {
-		for (let i = this.pos; i < this.tokens.length; i++) {
-			const t = this.tokens[i];
-			if (!t) continue;
-			if (
-				t.type === "newline" ||
-				t.type === "comment" ||
-				t.type === "indent" ||
-				t.type === "dedent"
-			)
-				continue;
-			return t.type === type;
-		}
-		return false;
-	}
-
-	private parseCondition(hasSubject: boolean): UiCondition | undefined {
+	/** A case's label, as its `when`'s subject reads it. */
+	private parseLabel(subject: UiSubject): UiCondition | undefined {
 		const t = this.consume();
-		const needsSubject = (what: string) => {
-			if (!hasSubject) {
+		if (t.type === "identifier" && t.value === "else") return { kind: "else" };
+		switch (subject.kind) {
+			case "mode":
+				if (isWord(t) && isLower(t.value) && !KEYWORDS.has(t.value))
+					return { kind: "mode", mode: t.value };
 				this.error(
-					`${what} is a value; matching values needs a subject: \`when path\``,
+					`Under when @ a case is one of the component's modes, or else; got "${shown(t)}"`,
+					t,
+				);
+				return undefined;
+			case "io":
+				if (t.type === "identifier" && IO_MODES.has(t.value))
+					return { kind: "io", name: subject.name, mode: t.value as UiIoMode };
+				this.error(
+					`Under when ~${subject.name} a case is ${UI_IO_MODES.join(", ")}, or else; got "${shown(t)}"`,
+					t,
+				);
+				return undefined;
+			case "data": {
+				const value =
+					scalarOf(t) ??
+					booleanOf(t) ??
+					(isWord(t) && isPascal(t.value) ? literal(t) : undefined);
+				if (value) return { kind: "value", value };
+				this.error(
+					`Under when ${subject.path.join(".")} a case is a value: a Name, "text", a number, true, or false; got "${shown(t)}"`,
 					t,
 				);
 				return undefined;
 			}
-			return { kind: "value", value: literal(t) } as const;
-		};
-		switch (t.type) {
-			case "string":
-				return needsSubject(`"${shown(t)}"`);
-			case "tilde": {
-				const [name = "", ...rest] = t.path ?? [];
-				const mode = rest.join(".");
-				if (!IO_MODES.has(mode)) {
-					this.error(
-						`~${name} needs a mode: ~${name}.${UI_IO_MODES.join("|")}`,
-						t,
-					);
-					return undefined;
-				}
-				if (hasSubject)
-					this.error("With a subject, cases are values, not conditions", t);
-				return { kind: "io", name, mode: mode as UiIoMode };
-			}
-			case "hook": {
-				if (this.atList()) {
-					this.error(
-						`A mode condition takes no value: ${shown(t)}`,
-						this.consume(),
-					);
-					this.skipList();
-				}
-				if (hasSubject)
-					this.error("With a subject, cases are values, not conditions", t);
-				return { kind: "mode", mode: t.value };
-			}
-			case "dollar":
-				this.error(`Unexpected "${shown(t)}" as a case`, t);
-				return undefined;
-			case "identifier":
-				if (t.value === "else") return { kind: "else" };
-				if (t.numbers !== undefined) return needsSubject(t.value);
-				if (isPascal(t.value)) return needsSubject(t.value);
-				if (isLowerPath(t.value) && !KEYWORDS.has(t.value)) {
-					if (hasSubject) {
-						this.error(
-							`With a subject, cases are values: a string, a number, or a Name; "${shown(t)}" reads as a path`,
-							t,
-						);
-						return undefined;
-					}
-					return { kind: "data", path: t.path ?? [] };
-				}
-				if (IO_MODES.has(t.value)) {
-					this.error(
-						`An io mode belongs to an operation: ~name.${shown(t)}`,
-						t,
-					);
-					return undefined;
-				}
-				this.error(`Unexpected "${shown(t)}" as a case`, t);
-				return undefined;
-			case "hash":
-				this.error(
-					`#${shown(t)} is an instance, not a condition; an input's value is data: \`when #${t.path?.[0]}.value\` is not valid either, bind it through an in`,
-					t,
-				);
-				return undefined;
-			default:
-				this.error(`Unexpected ${t.type} "${shown(t)}" as a case`, t);
-				return undefined;
 		}
+	}
+
+	/** Give up on a line and the block under it. */
+	private skipWithBlock(): void {
+		while (!this.atStatementEnd() && this.peek()?.value !== "{") this.consume();
+		this.skipBlock();
 	}
 
 	private parseOverride(): UiOverride | undefined {
@@ -1523,11 +1373,6 @@ export class UiParser extends UiTokenParser<UiAST> {
 				}
 				if (isPascal(t.value)) {
 					this.error(`Navigation is an action with a verb: go ${shown(t)}`, t);
-					this.skipStatement();
-					return undefined;
-				}
-				if (RETIRED[t.value]) {
-					this.error(`"${shown(t)}" is not a keyword; ${RETIRED[t.value]}`, t);
 					this.skipStatement();
 					return undefined;
 				}
@@ -1743,8 +1588,8 @@ export class UiParser extends UiTokenParser<UiAST> {
 		return out;
 	}
 
-	/** A value token as the value it is: quoted text, a number, a ratio, a
-	 * data path, what is read of a handle, or a Name. An operation, a
+	/** A value token as the value it is: quoted text, a number, a ratio,
+	 * `true` or `false`, a data path, what is read of a handle, or a Name. An operation, a
 	 * mode, and an event are not values, and each is an error. */
 	private valueFrom(t: Token): UiValue | undefined {
 		switch (t.type) {
@@ -1761,7 +1606,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 			case "hash":
 				return handleOf(t);
 			default:
-				if (isWord(t) && startsLower(t)) return dataOf(t);
+				if (isWord(t) && startsLower(t)) return booleanOf(t) ?? dataOf(t);
 				return literal(t);
 		}
 	}
@@ -2539,7 +2384,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 	}
 
 	/** Visit every node of a tree with the names local to it: list items
-	 * inside a list body, a mode's parameter inside `when @mode`. */
+	 * inside a list body, a mode's parameter inside that mode's case. */
 	private walk(
 		nodes: UiNode[],
 		locals: Set<string>,
@@ -2579,38 +2424,39 @@ export class UiParser extends UiTokenParser<UiAST> {
 		ast: UiAST,
 	): void {
 		const token = this.nodeTokens.get(when);
-		if (when.subject !== undefined)
-			this.checkDataRef(when.subject, component, locals, handles, token);
+		const subject = when.subject;
+		if (subject?.kind === "data")
+			this.checkDataRef(subject, component, locals, handles, token);
+		if (
+			subject?.kind === "io" &&
+			!this.ioDeclared(subject.name, component, ast)
+		)
+			this.error(
+				`~${subject.name} is not declared in ${component.name}: \`in ~${subject.name}\` or \`out ~${subject.name}\``,
+				token,
+			);
+		if (subject?.kind === "mode" && component.modes.length === 0) {
+			this.error(
+				`when @ switches on a mode, and ${component.name} declares none; declare them on the header`,
+				token,
+			);
+			return;
+		}
 		for (const kase of when.cases ?? []) {
 			const ct = this.caseTokens.get(kase);
 			const c = kase.condition;
-			switch (c.kind) {
-				case "io":
-					if (!this.ioDeclared(c.name, component, ast))
-						this.error(
-							`~${c.name} is not declared in ${component.name}: \`in ~${c.name}\` or \`out ~${c.name}\``,
-							ct,
-						);
-					break;
-				case "mode":
-					if (!component.modes.some((m) => m.name === c.mode))
-						this.error(
-							`@${c.mode} is not a mode of ${component.name}; declare it on the header`,
-							ct,
-						);
-					break;
-				case "data":
-					this.checkDataRef(c, component, locals, handles, ct);
-					break;
-				case "value":
-					if (
-						c.value.kind === "name" &&
-						!ast.components[c.value.name] &&
-						!ast.imports[c.value.name]
-					)
-						this.error(`"${c.value.name}" is not declared`, ct);
-					break;
-			}
+			if (c.kind === "mode" && !component.modes.some((m) => m.name === c.mode))
+				this.error(
+					`${c.mode} is not a mode of ${component.name}; declare it on the header`,
+					ct,
+				);
+			if (
+				c.kind === "value" &&
+				c.value.kind === "name" &&
+				!ast.components[c.value.name] &&
+				!ast.imports[c.value.name]
+			)
+				this.error(`"${c.value.name}" is not declared`, ct);
 		}
 	}
 
@@ -3099,6 +2945,13 @@ function scalarOf(t: Token): UiValue | undefined {
 	if (first !== undefined)
 		return { kind: "number", value: first, text: t.value };
 	return undefined;
+}
+
+/** `true` or `false`, as the value it is. */
+function booleanOf(t: Token): UiValue | undefined {
+	return isWord(t) && (t.value === "true" || t.value === "false")
+		? { kind: "boolean", value: t.value === "true" }
+		: undefined;
 }
 
 /** A value token that is no data: quoted text, a number, a ratio, or a

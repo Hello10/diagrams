@@ -10,16 +10,16 @@ ui
     in ~show(id)
 
     Stack
-      when
-        ~show.error => Text "Could not load this show."
+      when ~show
+        error { Text "Could not load this show." }
       end
       Heading "{show.venue}"
       Text "{show.date}"
       Link "{show.band.name}" to=Band(id=show.band.id)
       Text "{show.price}"
-      when
-        show.soldOut => Text "Sold out"
-        else         => TicketPicker(show)
+      when show.soldOut
+        true { Text "Sold out" }
+        else { TicketPicker(show) }
       end
     end
   end
@@ -28,8 +28,8 @@ ui
     in ~ticket(id)
 
     Stack
-      when
-        ~ticket.error => Text "Could not load this ticket."
+      when ~ticket
+        error { Text "Could not load this ticket." }
       end
       Heading "You're going!"
       Text "{ticket.show.venue}"
@@ -49,13 +49,13 @@ ui
       Stack direction=row
         Select #qty options=show.quantities value=1
         Text "{quote.total}"
-        when
-          ~order.loading => Button "Buying…" busy disabled
-          else           => Button "Buy" primary $click => ~order
+        when ~order
+          loading { Button "Buying…" busy disabled }
+          else    { Button "Buy" primary $click => ~order }
         end
       end
-      when
-        ~order.error => Text "Could not complete your order."
+      when ~order
+        error { Text "Could not complete your order." }
       end
     end
   end
@@ -70,21 +70,23 @@ ui
       Text "{ticket.show.venue}"
       Text "{ticket.show.date}"
       Text "{ticket.quantity}"
-      when
-        ~cancelTicket.ready => Text "Cancelled"
-        else                => Button "Cancel" $click => @confirming
+      when ~cancelTicket
+        ready { Text "Cancelled" }
+        else  { Button "Cancel" $click => @confirming }
       end
-      when
-        ~cancelTicket.error => Text "Could not cancel."
+      when ~cancelTicket
+        error { Text "Could not cancel." }
       end
-      when
-        @confirming => modal
-          when
-            ~cancelTicket.loading => Text "Cancelling…"
-            else => Stack
-              Text "Cancel this ticket?"
-              Button "Keep it"           $click => @holding
-              Button "Cancel it" primary $click => ~cancelTicket
+      when @
+        confirming
+          modal
+            when ~cancelTicket
+              loading { Text "Cancelling…" }
+              else
+                Text "Cancel this ticket?"
+                Button "Keep it"           $click => @holding
+                Button "Cancel it" primary $click => ~cancelTicket
+              end
             end
           end
         end

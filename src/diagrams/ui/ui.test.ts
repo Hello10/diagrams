@@ -23,8 +23,8 @@ const BASIC = `ui
       list results as band
         BandResult(band) $open(picked) => go Band(id=picked.id)
       end
-      when
-        ~results.empty => Text "No bands match."
+      when ~results
+        empty { Text "No bands match." }
       end
     end
   end
@@ -34,17 +34,19 @@ const BASIC = `ui
     in ~albums(id)
 
     Stack
-      when
-        ~band.loading => Text "Loading…"
-        ~band.error   => Text "Could not load this band."
+      when ~band
+        loading { Text "Loading…" }
+        error   { Text "Could not load this band." }
       end
       Heading "{band.name}"
       list albums as album direction=row
         AlbumCard(album) $play(picked) => @listening(picked)
       end
-      when
-        @listening => modal
-          Player(album=current) $close => @browsing
+      when @
+        listening
+          modal
+            Player(album=current) $close => @browsing
+          end
         end
       end
     end
@@ -74,9 +76,9 @@ const BASIC = `ui
       Audio #audio src=album.audio controls
     end
 
-    when
-      @paused  => { #audio $play => @playing }
-      @playing => { #audio $pause => @paused }
+    when @
+      paused  { #audio $play => @playing }
+      playing { #audio $pause => @paused }
     end
   end
 end`;
@@ -254,7 +256,7 @@ describe("ui language", () => {
       Link "Home" #home to=Home
     end
     when current
-      Home => { #home selected }
+      Home { #home selected }
     end
   end`,
 					"Stack, Text, Link, Outlet",
@@ -282,38 +284,41 @@ describe("ui language", () => {
 		const long = `  screen Home route=/ @a @b
     Stack
       Link "A" #la $click => @a
-      when
-        @a => Text "a"
-        else => Text "b"
+      when @
+        a    { Text "a" }
+        else { Text "b" }
       end
     end
-    when
-      @a =>
+    when @
+      a
         #la selected
       end
     end
   end`;
 		const short = `  screen Home route=/ @a @b
-    Stack { Link "A" #la $click => @a; when { @a => Text "a"; else => Text "b" } }
-    when { @a => { #la selected } }
+    Stack { Link "A" #la $click => @a; when @ { a { Text "a" }; else { Text "b" } } }
+    when @ { a { #la selected } }
   end`;
 		const a = toPlaintext(assertOk<UiAST>(parse(`${head}${long}\nend`)));
 		const b = toPlaintext(assertOk<UiAST>(parse(`${head}${short}\nend`)));
 		expect(a).toBe(b);
-		expect(a).toContain("      @a => { #la selected }");
+		expect(a).toContain("      a { #la selected }");
+		expect(a).toContain('        a { Text "a" }');
 	});
 
-	test("a case yields one statement; a container's block belongs to the case", () => {
+	test("a case is a block: its lines lie in the container the when sits in", () => {
 		const ast = assertOk<UiAST>(
 			parse(
 				doc(
 					`  screen Home route=/ @a
-    when
-      @a => Stack
-        Text "x"
-        Text "y"
+    when @
+      a
+        Stack
+          Text "x"
+          Text "y"
+        end
       end
-      else => Text "z"
+      else { Text "z" }
     end
   end`,
 				),
@@ -324,18 +329,51 @@ describe("ui language", () => {
 		expect(when?.cases?.[1]?.nodes[0]?.content).toEqual([
 			{ kind: "text", text: "z" },
 		]);
+		// Several lines need no container of their own.
+		const several = assertOk<UiAST>(
+			parse(
+				doc(
+					`  screen Home route=/ @a @b
+    Stack direction=row
+      when @
+        a
+          Text "x"
+          Text "y"
+        end
+        b { Text "z" }
+      end
+    end
+  end`,
+					"Stack, Text",
+				),
+			),
+		);
+		const cases = several.components.Home?.tree[0]?.children[0]?.cases;
+		expect(cases?.[0]?.nodes.map((node) => node.name)).toEqual([
+			"Text",
+			"Text",
+		]);
+		const svg = render(several);
+		const inA = svg.slice(
+			svg.indexOf('data-view="@a"'),
+			svg.indexOf('data-view="@b"'),
+		);
+		expect(inA).toContain(">x</text>");
+		expect(inA).toContain(">y</text>");
+		expect(inA).not.toContain(">z</text>");
+		// A case of several lines closes with its own end.
 		expectError(
 			doc(
 				`  screen Home route=/ @a
-    when
-      @a =>
+    when @
+      a
         Text "x"
         Text "y"
-      else => Text "z"
+      else { Text "z" }
     end
   end`,
 			),
-			/A case yields one tree line, with its own block when it has one; group several lines in a Stack/,
+			/case a on line \d+ is missing its end/,
 		);
 	});
 
@@ -396,7 +434,7 @@ describe("ui checks", () => {
 		);
 		expectError(
 			doc(
-				`  screen Home route=/\n    when\n      ~items.error => Text "x"\n    end\n  end`,
+				`  screen Home route=/\n    when ~items\n      error { Text "x" }\n    end\n  end`,
 			),
 			/~items is not declared in Home/,
 		);
@@ -581,58 +619,140 @@ describe("ui checks", () => {
 	test("overrides address a handle in a component-level when", () => {
 		expectError(
 			doc(
-				`  screen Home route=/ @a\n    Button "Go" #go\n    when\n      @a => { #nope busy }\n    end\n  end`,
+				`  screen Home route=/ @a\n    Button "Go" #go\n    when @\n      a { #nope busy }\n    end\n  end`,
 			),
 			/#nope is not a handle in Home/,
 		);
 		expectError(
 			doc(`  screen Home route=/\n    Button "Go" #go\n    #go busy\n  end`),
-			/An override goes in a component-level when/,
+			/An override goes in a case of a component-level when/,
 		);
 		expectError(
 			doc(
-				`  screen Home route=/ @a\n    Button "Go" #go\n    when\n      @a => { #go @b }\n    end\n  end`,
+				`  screen Home route=/ @a\n    Button "Go" #go\n    when @\n      a { #go @b }\n    end\n  end`,
 			),
 			/@b sets a component's mode; #go is not a component instance/,
 		);
 		expectError(
 			doc(
-				`  screen Home route=/ @a\n    Card #card\n    when\n      @a => { #card @zzz }\n    end\n  end\n  component Card @x\n    Text "x"\n  end`,
+				`  screen Home route=/ @a\n    Card #card\n    when @\n      a { #card @zzz }\n    end\n  end\n  component Card @x\n    Text "x"\n  end`,
 			),
 			/Card has no mode @zzz/,
 		);
 	});
 
-	test("when: else last, values need a subject, a subject takes values", () => {
-		expectError(
+	test("when: a subject, then cases that are labels of it, else last", () => {
+		const home = (body: string, header = "screen Home route=/ @a @b") =>
 			doc(
-				`  screen Home route=/ @a\n    when\n      else => Text "x"\n      @a => Text "y"\n    end\n  end`,
-			),
-			/else is the last case/,
-		);
-		expectError(
-			doc(
-				`  screen Home route=/\n    when\n      "x" => Text "x"\n    end\n  end`,
-			),
-			/"x" is a value; matching values needs a subject/,
-		);
-		expectError(
-			doc(
-				`  in ~session\n  screen Home route=/\n    when session.role\n      session.admin => Text "x"\n    end\n  end`,
+				`  in ~session\n  ${header}\n    Text "t"\n${body}\n  end`,
 				"Text",
 				"session",
-			),
-			/With a subject, cases are values/,
+			);
+		const fails = (body: string, message: RegExp, header?: string) => {
+			const result = parse(home(body, header));
+			expect(result.ok ? [] : result.errors.map((e) => e.message)).toEqual([
+				expect.stringMatching(message),
+			]);
+		};
+		fails(
+			'    when @\n      else { Text "x" }\n      a { Text "y" }\n    end',
+			/else is the last case/,
 		);
-		expectError(
-			doc(
-				`  screen Home route=/\n    when\n      @a --> Text "x"\n    end\n  end`,
-			),
-			/The ui arrow is =>, got -->/,
+		// A when has a subject.
+		fails(
+			'    when\n      a { Text "x" }\n    end',
+			/when switches on a subject: `when @` is the mode/,
+		);
+		fails(
+			'    when #q\n      a { Text "x" }\n    end',
+			/when takes @, an operation, or a data path as its subject; got #q/,
+		);
+		fails(
+			'    when @ a\n      a { Text "x" }\n    end',
+			/Unexpected "a" after the subject of a when/,
+		);
+		// A case is a label of its subject.
+		fails(
+			'    when @\n      "x" { Text "x" }\n    end',
+			/Under when @ a case is one of the component's modes, or else; got "x"/,
+		);
+		fails(
+			'    when @\n      zzz { Text "x" }\n    end',
+			/zzz is not a mode of Home; declare it on the header/,
+		);
+		fails(
+			'    when @\n      a { Text "x" }\n    end',
+			/when @ switches on a mode, and Home declares none/,
+			"screen Home route=/",
+		);
+		fails(
+			'    when ~session\n      a { Text "x" }\n    end',
+			/Under when ~session a case is loading, error, ready, empty, or else; got "a"/,
+		);
+		fails(
+			'    when ~nope\n      loading { Text "x" }\n    end',
+			/~nope is not declared in Home/,
+		);
+		fails(
+			'    when session.role\n      session.admin { Text "x" }\n    end',
+			/Under when session.role a case is a value: a Name, "text", a number, true, or false; got "session.admin"/,
+		);
+		// A case is its label and its block, and nothing between them.
+		fails(
+			'    when @\n      zzz(1) { Text "x" }\n      b { Text "y" }\n    end',
+			/Unexpected "\(" after case zzz/,
+		);
+		fails(
+			'    when @ { a 1 { Text "x" }; b { Text "y" } }',
+			/Unexpected "1" after case a/,
 		);
 	});
 
-	test("declaration rules: duplicate ids, unknown flags and attributes, retired words", () => {
+	test("a boolean is switched on its values", () => {
+		const ast = assertOk<UiAST>(
+			parse(
+				doc(
+					`  in ~session
+  layout Shell(compact)
+    when compact
+      true  { Text "small" }
+      false { Text "large" }
+    end
+    Outlet
+  end
+  screen Home route=/ layout=Shell(compact=true)
+    when session.admin
+      true { Text "admin" }
+      else { Text "member" }
+    end
+  end`,
+					"Text, Outlet",
+					"session",
+				),
+			),
+		);
+		expect(
+			ast.components.Home?.tree[0]?.cases?.map((c) => c.condition),
+		).toEqual([
+			{ kind: "value", value: { kind: "boolean", value: true } },
+			{ kind: "else" },
+		]);
+		expect(ast.components.Home?.layout).toEqual({
+			kind: "call",
+			name: "Shell",
+			args: { compact: { kind: "boolean", value: true } },
+		});
+		expect(toPlaintext(ast)).toContain("layout=Shell(compact=true)");
+		const svg = render(ast);
+		// What a diagram cannot know is drawn as its else case; what a
+		// screen gives its layout is known.
+		expect(svg).toContain(">member</text>");
+		expect(svg).not.toContain(">admin</text>");
+		expect(svg).toContain(">small</text>");
+		expect(svg).not.toContain(">large</text>");
+	});
+
+	test("declaration rules: duplicate ids, unknown flags and attributes", () => {
 		expectError(
 			doc(
 				`  screen Home route=/\n    Stack\n      Button "A" #b\n      Button "B" #b\n    end\n  end`,
@@ -648,18 +768,6 @@ describe("ui checks", () => {
 				`  screen Home route=/\n    Stack gap=lg\n      Text "x"\n    end\n  end`,
 			),
 			/Stack has no attribute "gap"/,
-		);
-		expectError(
-			doc(`  screen Home route=/\n    Text "x"\n    state a { }\n  end`),
-			/"state" is not a keyword; modes are declared on the header/,
-		);
-		expectError(
-			doc(`  entry Home\n  screen Home route=/\n    Text "x"\n  end`),
-			/"entry" is not a keyword/,
-		);
-		expectError(
-			doc(`  screen Home route=/\n    Text data=x\n  end`),
-			/data= is gone/,
 		);
 		expectError(
 			doc(`  screen Home route=/\n    Button "Go" id=go\n  end`),
@@ -730,8 +838,9 @@ describe("ui round-trip", () => {
 			"  screen Band route=/bands/:id @browsing @listening(current)",
 		);
 		expect(text).toContain('      Button "View" $click => $open(band)');
-		expect(text).toContain("      @paused => { #audio $play => @playing }");
-		expect(text).toContain('        ~band.loading => Text "Loading…"');
+		expect(text).toContain("      paused { #audio $play => @playing }");
+		expect(text).toContain("      when ~band");
+		expect(text).toContain('        loading { Text "Loading…" }');
 		const ast2 = assertOk<UiAST>(parse(text));
 		expect(toPlaintext(ast2)).toBe(text);
 		expect(ast2.components.Band?.io).toEqual(ast1.components.Band?.io);
@@ -953,8 +1062,8 @@ end`;
   ${STD} Button
   screen Home route=/ @stopped @playing
     Button "Play" #play $click => @playing
-    when
-      @playing => { #play "Pause" $click => @stopped }
+    when @
+      playing { #play "Pause" $click => @stopped }
     end
   end
 end`;
@@ -1019,9 +1128,9 @@ describe("one mistake is one error", () => {
       list results as item
         Row(item) $open(picked) => go Detail(id=picked.id)
       end
-      when
-        @all  => Text "all"
-        @mine => Text "mine"
+      when @
+        all  { Text "all" }
+        mine { Text "mine" }
       end
       Button "Mine" $click => @mine
     end
@@ -1084,13 +1193,13 @@ end`;
 		]);
 	});
 
-	test("two lines under one case", () => {
+	test("a case that is no label of its subject is given up with its block", () => {
 		const errors = mutate(
-			'        @mine => Text "mine"\n',
-			'        @mine => Text "mine"\n          Text "and more"\n',
+			'        mine { Text "mine" }\n',
+			'        "mine"\n          Text "mine"\n          Text "too"\n        end\n',
 		);
 		expect(errors).toEqual([
-			"L14 A case yields one tree line, with its own block when it has one; group several lines in a Stack",
+			'L13 Under when @ a case is one of the component\'s modes, or else; got "mine"',
 		]);
 	});
 
@@ -1594,14 +1703,19 @@ describe("the AST says what each thing is", () => {
       Link "h" to=Home
       Button "Go" $click => @b(items.first)
       when items.first
-        "a" => Text "one"
-        2 => Text "two"
-        Home => Text "three"
+        "a"  { Text "one" }
+        2    { Text "two" }
+        Home { Text "three" }
       end
-      when
-        items.last => Text "four"
-        ~items.loading => Text "five"
-        @b => Text "six"
+      when items.last
+        true  { Text "four" }
+        false { Text "not four" }
+      end
+      when ~items
+        loading { Text "five" }
+      end
+      when @
+        b { Text "six" }
       end
     end
   end
@@ -1704,9 +1818,17 @@ end`;
 			{ kind: "value", value: number("2") },
 			{ kind: "value", value: { kind: "name", name: "Home" } },
 		]);
+		expect(row(17)?.subject).toEqual(data("items", "last"));
 		expect(row(17)?.cases?.map((c) => c.condition)).toEqual([
-			data("items", "last"),
+			{ kind: "value", value: { kind: "boolean", value: true } },
+			{ kind: "value", value: { kind: "boolean", value: false } },
+		]);
+		expect(row(18)?.subject).toEqual({ kind: "io", name: "items" });
+		expect(row(18)?.cases?.map((c) => c.condition)).toEqual([
 			{ kind: "io", name: "items", mode: "loading" },
+		]);
+		expect(row(19)?.subject).toEqual({ kind: "mode" });
+		expect(row(19)?.cases?.map((c) => c.condition)).toEqual([
 			{ kind: "mode", mode: "b" },
 		]);
 	});
@@ -1734,10 +1856,16 @@ end`;
 			'      Link "h" to=Home',
 			'      Button "Go" $click => @b(items.first)',
 			"      when items.first",
-			'        "a" => Text "one"',
-			'        2 => Text "two"',
-			'        Home => Text "three"',
-			'        items.last => Text "four"',
+			'        "a" { Text "one" }',
+			'        2 { Text "two" }',
+			'        Home { Text "three" }',
+			"      when items.last",
+			'        true { Text "four" }',
+			'        false { Text "not four" }',
+			"      when ~items",
+			'        loading { Text "five" }',
+			"      when @",
+			'        b { Text "six" }',
 		])
 			expect(written.split("\n")).toContain(line);
 		const back = assertOk<UiAST>(parse(written));
@@ -1852,11 +1980,11 @@ end`;
 			message("item.cover", "cover"),
 		]);
 		expect(
-			reads('Stack\n  when\n    item.sold => Text "s"\n  end\nend'),
+			reads('Stack\n  when item.sold\n    true { Text "s" }\n  end\nend'),
 		).toEqual([message("item.sold", "sold")]);
 		expect(
 			reads(
-				'Stack\n  when item.kind\n    "a" => Text "s"\n    else => Text "t"\n  end\nend',
+				'Stack\n  when item.kind\n    "a" { Text "s" }\n    else { Text "t" }\n  end\nend',
 			),
 		).toEqual([message("item.kind", "kind")]);
 		expect(

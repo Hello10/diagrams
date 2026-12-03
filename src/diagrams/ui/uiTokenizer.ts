@@ -233,6 +233,11 @@ function lexContent(
 				});
 				continue;
 			}
+			// `@` alone is the mode as a `when`'s subject: `when @`.
+			if (ch === "@") {
+				add("identifier", ch, 1);
+				continue;
+			}
 		}
 
 		// A screen's path, as the value after `route=`.

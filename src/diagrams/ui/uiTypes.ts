@@ -191,6 +191,8 @@ export type UiValue =
 	| { kind: "ratio"; width: number; height: number }
 	/** A declared name used as a value: `current=Search`. */
 	| { kind: "name"; name: string }
+	/** `true` or `false`. */
+	| { kind: "boolean"; value: boolean }
 	/** The names a `columns=` gives, in order. */
 	| { kind: "list"; items: string[] }
 	| UiData
@@ -267,16 +269,22 @@ export type UiHandler = { event: string; param?: string; action: UiAction };
 
 // ─── Conditions ──────────────────────────────────────────────────────────────
 
-/** The left side of a `when` case. */
+/** What a `when` switches on: the component's mode (`when @`), one
+ * operation's state (`when ~signIn`), or a data path's value (`when
+ * current`). */
+export type UiSubject =
+	| { kind: "mode" }
+	| { kind: "io"; name: string }
+	| UiData;
+
+/** A case's label, as its `when`'s subject reads it. */
 export type UiCondition =
 	| { kind: "else" }
-	/** In `when <subject>`: a value the subject is matched against. */
+	/** Under `when path`: a value the path is matched against. */
 	| { kind: "value"; value: UiValue }
-	/** A data path, true when it holds a value. */
-	| UiData
-	/** `~signIn.error`: an operation in one of its modes. */
+	/** Under `when ~signIn`: the operation in that state. */
 	| { kind: "io"; name: string; mode: UiIoMode }
-	/** `@shows`: the component is in that mode. */
+	/** Under `when @`: the component in that mode. */
 	| { kind: "mode"; mode: string };
 
 export type UiCase = {
@@ -315,8 +323,8 @@ export type UiNode = {
 	/** `list <data> as <item>` */
 	data?: UiData;
 	item?: string;
-	/** `when [subject]` */
-	subject?: UiData;
+	/** `when <subject>` */
+	subject?: UiSubject;
 	cases?: UiCase[];
 	children: UiNode[];
 };
@@ -475,6 +483,8 @@ export function renderValue(value: UiValue): string {
 			return `${value.width}/${value.height}`;
 		case "name":
 			return value.name;
+		case "boolean":
+			return String(value.value);
 		case "list":
 			return `"${value.items.join(", ")}"`;
 		case "data":
@@ -528,18 +538,29 @@ export function renderArgs(args: UiArgs): string {
 	return parts.length ? `(${parts.join(", ")})` : "";
 }
 
-export function renderCondition(c: UiCondition): string {
+/** A `when`'s subject as written: `@`, `~signIn`, `current`. */
+export function renderSubject(subject: UiSubject): string {
+	switch (subject.kind) {
+		case "mode":
+			return "@";
+		case "io":
+			return `~${subject.name}`;
+		case "data":
+			return renderValue(subject);
+	}
+}
+
+/** A case's label as written under its subject: `shows`, `loading`,
+ * `Search`, `else`. */
+export function renderCaseLabel(c: UiCondition): string {
 	switch (c.kind) {
 		case "else":
 			return "else";
 		case "value":
 			return renderValue(c.value);
-		case "data":
-			return renderValue(c);
 		case "io":
-			return `~${c.name}.${c.mode}`;
 		case "mode":
-			return `@${c.mode}`;
+			return c.mode;
 	}
 }
 
