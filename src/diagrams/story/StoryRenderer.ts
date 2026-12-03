@@ -14,7 +14,6 @@ import {
 	PADDING_OUTER,
 	RADIUS_COMPOUND,
 	RADIUS_NODE,
-	seriesColor,
 } from "../../style.ts";
 import { arrowMarker, proseWidth, renderTitle, svgEsc } from "../../svg.ts";
 import type { Identity, RenderOptions } from "../../types.ts";
@@ -37,7 +36,7 @@ const STORY_NAMES = ["PERSONA", "ACTION", "BENEFIT"] as const;
 /** Between a box's edge and what it holds. */
 const BOX_PAD = 10;
 /** The strip a box's name is in. */
-const BOX_HEADER = 22;
+const BOX_HEADER = 26;
 const LINE = 18;
 /** Between two words, and either side of a chip or a badge. */
 const SPACE = 4;
@@ -45,8 +44,9 @@ const SPACE = 4;
 const CHIP_HEIGHT = 16;
 const CHIP_PAD = 6;
 const CHIP_FONT = 10.5;
-const NOT_WIDTH = 30;
-const NOT_HEIGHT = 14;
+const BADGE_HEIGHT = 14;
+/** Either side of a badge's word. */
+const BADGE_PAD = 6;
 
 /** The strip the AND or OR between two conditions is in. */
 const DIVIDER = 20;
@@ -64,8 +64,10 @@ const SCENARIO_TITLE = 26;
 const STORY_BOTTOM = 8;
 const SMALL_CAPS = 9.5;
 
-/** The colour of an OR: the one thing in a story that branches. */
-const COLOR_BRANCH = seriesColor(0);
+/** Behind the name of a step: given, when, then. */
+const COLOR_STEP = "#1c68cc";
+/** Behind a word of logic: AND, OR, NOT. */
+const COLOR_LOGIC = COLOR_EDGE_THICK;
 const COLOR_CHIP_FILL = "#eef2f7";
 const COLOR_GROUP_FILL = "#fafafa";
 
@@ -161,7 +163,7 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 		const meta = `${scenario.verification}${runs > 1 ? ` · ${runs} runs` : ""}`;
 		const parts: string[] = [
 			`<text x="${given.x}" y="${top + 14}" font-weight="bold" style="font-size:13px" fill="${COLOR_TEXT}">${this.linked({ kind: "scenario", name: scenario.name }, svgEsc(scenario.name))}</text>`,
-			`<text x="${then.x + then.width}" y="${top + 14}" text-anchor="end" style="font-size:${FONT_SIZE_LABEL}px" fill="${runs > 1 ? COLOR_BRANCH : COLOR_SUBDUED}">${svgEsc(meta)}</text>`,
+			`<text x="${then.x + then.width}" y="${top + 14}" text-anchor="end" style="font-size:${FONT_SIZE_LABEL}px" fill="${COLOR_SUBDUED}">${svgEsc(meta)}</text>`,
 		];
 		const key = `${this.boxes.length}`;
 		let y = top + SCENARIO_TITLE;
@@ -233,7 +235,12 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 		const x = column.x + BOX_PAD;
 		const svg = [
 			`<rect x="${box.x}" y="${y}" width="${box.width}" height="${height}" rx="${RADIUS_NODE}" fill="${COLOR_NODE_FILL}" stroke="${COLOR_NODE_STROKE}"/>`,
-			smallCaps(COLUMN_NAMES[name] as string, x, y + 15),
+			badge(
+				COLUMN_NAMES[name] as string,
+				x,
+				y + (BOX_HEADER - BADGE_HEIGHT) / 2,
+				COLOR_STEP,
+			),
 			laid.draw(x, y + BOX_HEADER),
 		];
 		if (events > 0) {
@@ -368,7 +375,7 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 					});
 				});
 			} else if (part.kind === "not") {
-				items.push({ kind: "not", width: NOT_WIDTH, tight });
+				items.push({ kind: "not", width: badgeWidth("NOT"), tight });
 			} else if (part.kind !== "group") {
 				const label = chipLabel(part);
 				items.push({
@@ -439,10 +446,8 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 			flush(true);
 			x += gap;
 			if (item.kind === "not") {
-				const y = top + (LINE - NOT_HEIGHT) / 2;
 				out.push(
-					`<rect x="${round(x)}" y="${y}" width="${NOT_WIDTH}" height="${NOT_HEIGHT}" rx="3" fill="${COLOR_EDGE_THICK}"/>`,
-					`<text x="${round(x + NOT_WIDTH / 2)}" y="${top + 12.5}" text-anchor="middle" style="font-size:${SMALL_CAPS}px" font-weight="bold" fill="#fff">NOT</text>`,
+					badge("NOT", round(x), top + (LINE - BADGE_HEIGHT) / 2, COLOR_LOGIC),
 				);
 			} else {
 				const y = top + (LINE - CHIP_HEIGHT) / 2;
@@ -600,8 +605,8 @@ function smallCaps(text: string, x: number, baseline: number): string {
 	return `<text x="${x}" y="${baseline}" style="font-size:${SMALL_CAPS}px" font-weight="bold" letter-spacing="0.8" fill="${COLOR_SUBDUED}">${text}</text>`;
 }
 
-/** AND or OR on a rule across a box. An OR is a branch, so it is drawn in
- * the branch colour and dashed. */
+/** AND or OR between two conditions: a badge in the middle of a rule
+ * across the box. An OR is a branch, so its rule is dashed. */
 function divider(
 	word: string,
 	x: number,
@@ -610,12 +615,29 @@ function divider(
 	branch: boolean,
 ): string {
 	const y = top + DIVIDER / 2;
-	const color = branch ? COLOR_BRANCH : COLOR_SUBDUED;
-	const label = word.length * 7 + 10;
+	const dashes = branch ? ' stroke-dasharray="3 3"' : "";
 	return [
-		`<line x1="${x}" y1="${y}" x2="${x + width}" y2="${y}" stroke="${branch ? COLOR_BRANCH : COLOR_CHROME_LIGHT}"${branch ? ' stroke-dasharray="3 3"' : ""}/>`,
-		`<rect x="${x}" y="${y - 7}" width="${label}" height="14" fill="${branch ? COLOR_GROUP_FILL : COLOR_NODE_FILL}"/>`,
-		`<text x="${x}" y="${y + 3.5}" style="font-size:${SMALL_CAPS}px" font-weight="bold" letter-spacing="0.8" fill="${color}">${word}</text>`,
+		`<line x1="${x}" y1="${y}" x2="${x + width}" y2="${y}" stroke="${branch ? COLOR_SUBDUED : COLOR_CHROME_LIGHT}"${dashes}/>`,
+		badge(
+			word,
+			round(x + (width - badgeWidth(word)) / 2),
+			y - BADGE_HEIGHT / 2,
+			COLOR_LOGIC,
+		),
+	].join("");
+}
+
+function badgeWidth(word: string): number {
+	return Math.round(word.length * 6.4 + 2 * BADGE_PAD);
+}
+
+/** A word of the format itself, white on a colour, with its top left
+ * corner at a point: a step's name, or AND, OR, NOT. */
+function badge(word: string, x: number, y: number, fill: string): string {
+	const width = badgeWidth(word);
+	return [
+		`<rect x="${x}" y="${y}" width="${width}" height="${BADGE_HEIGHT}" rx="3" fill="${fill}"/>`,
+		`<text x="${x + width / 2}" y="${y + 10.5}" text-anchor="middle" style="font-size:${SMALL_CAPS}px" font-weight="bold" letter-spacing="0.5" fill="#fff">${word}</text>`,
 	].join("");
 }
 
