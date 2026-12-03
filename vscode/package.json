@@ -1,7 +1,7 @@
 {
 	"name": "diagrams",
 	"displayName": "Diagrams",
-	"description": "Syntax colors, parse errors, and a live preview for .dgrm files",
+	"description": "Syntax colors, parse errors, and a live preview for .dgrm files and for diagrams in Markdown",
 	"version": "0.2.0",
 	"publisher": "hello10",
 	"private": true,
@@ -18,7 +18,11 @@
 		"Visualization"
 	],
 	"main": "./dist/extension.cjs",
+	"activationEvents": [
+		"onLanguage:markdown"
+	],
 	"contributes": {
+		"markdown.markdownItPlugins": true,
 		"languages": [
 			{
 				"id": "dgrm",
@@ -65,6 +69,9 @@
 		],
 		"configurationDefaults": {
 			"[dgrm]": {
+				"editor.semanticHighlighting.enabled": true
+			},
+			"[markdown]": {
 				"editor.semanticHighlighting.enabled": true
 			}
 		}

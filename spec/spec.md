@@ -310,15 +310,16 @@ The registry is a single global `Map<string, Diagram>`. `detectDiagram(firstLine
 ### 4.4 Top-level API (src/api.ts)
 
 ```ts
-parse(source: string): ParseResult<AST>
+parse(source: string, type?: string): ParseResult<AST>
 render(ast: DiagramAST, options?: RenderOptions): string
 toJSON(ast: DiagramAST): string
 fromJSON(json: string): DiagramAST
 toPlaintext(ast: DiagramAST): string
-highlight(source: string): HighlightSpan[]
+highlight(source: string, type?: string): HighlightSpan[]
 ```
 
 - `parse()` takes any front matter off (§4.7), finds the first line that is not blank and not a `%%` comment or directive, routes through `detectDiagram()`, and runs the matched diagram's parser. It never throws: an empty source, and a first line no registered diagram detects, are each a failed `ParseResult` with one error.
+- `type` names the diagram type where the place a source sits in says what it holds, as a `story` fence in a Markdown document does (§4.12). The source is then read as that type whatever its first line, so a slip on the first line is answered in the type's own words. A type no diagram has is a failed `ParseResult` with one error.
 - `highlight()` finds the diagram the same way and returns its highlighting as spans (§4.9). It never throws.
 - `render()` and `toPlaintext()` look up the diagram by `ast.type` and dispatch. They throw if the type is unregistered, since the AST should not exist without a corresponding registration.
 - `render()` takes two options. `link` says where a drawn thing leads (§5.10, "Links"). `themeVariables` is the faces and colours to draw in.
@@ -488,8 +489,38 @@ What the diagrams have in common lives in `src/`, outside any one diagram's fold
 | `numbers.ts` | `clamp`, and the one-decimal format coordinates are written in |
 | `style.ts` | The design tokens every renderer draws with. The faces and colours are the theme variables (§4.4), `DEFAULT_THEME_VARIABLES` their default values, and `withThemeVariables` what sets them for one drawing; sizes, strokes, and radii are fixed. A renderer reads a token when it draws, never when its module loads |
 | `legend.ts` | A legend's entries wrapped into rows |
+| `markdown.ts` | The diagrams a Markdown document holds in fenced blocks (§4.12) |
 
 The flowchart, state, and class renderers lay out nested scopes (subgraphs, composite states, namespaces) the same way, through `ScopedRenderer.ts`: a scope is laid out on its own with `layout.ts`, takes part in its parent's layout as one box of that size, and is turned onto its direction with `orientation.ts`. The flowchart and state renderers and the UI flow route their edges with `edgeRouter.ts`.
+
+### 4.12 Diagrams in Markdown
+
+A Markdown document holds a diagram in a fenced code block. The first word after the fence says what the block holds, and a second word names the diagram:
+
+````md
+```dgrm checkout
+flowchart TD
+  Cart --> Pay
+```
+
+```story
+persona: Author
+action: save a spec
+benefit: keep it
+```
+````
+
+A `dgrm` fence holds a diagram of any type, which its first line picks, as in a `.dgrm` file. A `story` fence holds a story (§5.10).
+
+```ts
+diagramFence(info: string): { type?: string; name?: string } | undefined
+fencedDiagrams(markdown: string): FencedDiagram[]
+```
+
+- `diagramFence` reads the text after a fence. `type` is the diagram type the fence fixes, absent for `dgrm`. It returns undefined for a fence that holds something else. A host with a Markdown parser of its own gives it each fence's info string.
+- `fencedDiagrams` finds the diagrams in a document, in order, for a host with no Markdown parser. Each has what `diagramFence` gives, its `source`, the `line` of the document the source starts on, and `indents`, the columns of indentation taken off each source line, so a host can place an error or a highlight span in the document. Its `source` and `type` go to `parse` and `highlight`.
+
+A fence is three or more backticks or tildes and may be indented, as inside a list item. It closes at a fence of the same character at least as long, or at the end of the document, so a block still being typed is found. A fence inside another code block is that block's text. `fencedDiagrams` reads fences line by line and knows nothing else of Markdown: a fence inside a block quote is not found.
 
 ## 5. Diagram Types
 
@@ -2127,6 +2158,9 @@ registerDiagram
 // File extension
 diagramExtensions, isDiagramPath
 
+// Diagrams in Markdown (§4.12)
+diagramFence, fencedDiagrams
+
 // Base classes for a new diagram type (§4.2, §4.3)
 Diagram, SourceParser, DiagramRenderer
 
@@ -2152,6 +2186,7 @@ renderValue, attributeText
 // Types
 BaseElementNode, DiagramAST, ParseError, ParseResult
 RenderOptions, Identity, Link, ThemeVariables
+DiagramFence, FencedDiagram
 HighlightKind, HighlightRange, HighlightSpan
 UiAST, UiAppAST, UiComponent, UiImportedDecl, UiNode
 UiLibraryAdapter, UiElementAdapter, UiRenderType, UiElementContract
