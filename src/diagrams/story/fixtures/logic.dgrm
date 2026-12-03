@@ -1,0 +1,20 @@
+persona: &persona(owner)
+action: retire a project that is finished
+benefit: keep the dashboard to live work
+
+scenario: Archive with nested conditions
+  given: a person who is (an admin OR an owner) AND NOT (the project is archived OR the project is locked) AND the plan is (free OR (paid AND NOT expired))
+  when: they press Delete AND confirm OR they click &&app(Project #archive) AND confirm
+  then: (the project is archived AND it leaves &&app(Dashboard)) OR (an error shows AND the project is NOT changed)
+  emits: project.archived(project, by)
+  emits: audit.logged(actor, action)
+
+scenario: Three ways in, two states
+  given: a project that is NOT archived AND (it has NOT been opened this week OR its owner has left)
+  when: the weekly sweep runs OR an admin opens &&app(Admin #stale) OR the API receives &&api(Mutation.sweep(project))@next
+  then: the project is marked stale AND (its owner is emailed OR every admin is emailed when the owner has left)
+
+scenario: @manual Plain text keeps its parens
+  given: a list (if any) of items and a note that says "this AND (that OR the other)"
+  when: the list is shown
+  then: nothing in it is treated as logic

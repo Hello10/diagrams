@@ -55,6 +55,28 @@ describe("story rendering", () => {
 		expect(svg.match(/>NOT</g)).toHaveLength(1);
 	});
 
+	test("frames a group, and an alternative that is several conditions", () => {
+		const frames = (step: string) => {
+			const source = [
+				"persona: a",
+				"action: b",
+				"benefit: c",
+				"scenario: One",
+				`  given: ${step}`,
+				"  when: d",
+				"  then: e",
+			].join("\n");
+			const svg = render(assertOk(parse(source)));
+			// A frame is filled and has a stroke; the story's band has none.
+			return (svg.match(/<rect [^>]*fill="#f3f4f6" stroke=/g) ?? []).length;
+		};
+		expect(frames("a AND b")).toBe(0);
+		expect(frames("a OR b")).toBe(0);
+		expect(frames("a AND (b OR c)")).toBe(1);
+		expect(frames("a AND b OR c AND d")).toBe(2);
+		expect(frames("a AND b OR c")).toBe(1);
+	});
+
 	test("marks what it draws with what it is", () => {
 		const svg = render(ast());
 		expect(svg).toContain('data-element="app · SignUp #submit"');

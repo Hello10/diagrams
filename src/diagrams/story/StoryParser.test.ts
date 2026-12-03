@@ -309,6 +309,15 @@ describe("a step", () => {
 		});
 	});
 
+	test("warns when an operator has punctuation against it", () => {
+		const result = new StoryParser(
+			story("given: a OR, failing that, b", "when: c", "then: d"),
+		).parse();
+		expect(result.ok && result.warnings?.map((w) => w.message)).toEqual([
+			'"OR," is read as text: an operator stands on its own.',
+		]);
+	});
+
 	test("reports what is missing", () => {
 		const errors = (text: string) =>
 			errorsOf(story(`given: ${text}`, "when: b", "then: c")).map((e) =>

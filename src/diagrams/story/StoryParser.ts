@@ -327,6 +327,12 @@ export class StoryParser extends SourceParser<StoryAST> {
 						to,
 					});
 				} else {
+					if (operators && /^(AND|OR|NOT)[.,;:!?]+$/.test(text)) {
+						this.warn(
+							`"${text}" is read as text: an operator stands on its own.`,
+							from,
+						);
+					}
 					this.mark(from, to, "label");
 					tokens.push({ kind: "word", text, from, to });
 				}

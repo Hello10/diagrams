@@ -1940,7 +1940,7 @@ scenario: @manual Welcome email reads well
 - **Scenario.** `scenario: [@automated|@manual] Name`. The tag is the scenario's verification and defaults to `@automated`. Names are unique within a story.
 - **Steps.** One `given:`, then one or more `when:` and `then:` pairs in order.
 - **Events.** `emits: name(field, field)` after the `then:` the event happens at. A `then:` may have several.
-- **Logic.** A step's text holds AND, OR, NOT, and parens with their ordinary meaning: NOT binds first, then AND, then OR. Only the capitals are operators. Parens around text that holds no AND or OR are text.
+- **Logic.** A step's text holds AND, OR, NOT, and parens with their ordinary meaning: NOT binds first, then AND, then OR. Only the capitals are operators. Parens around text that holds no AND or OR are text. An operator stands on its own: `OR,` is text, and is reported as a warning.
 - **Literal text.** Text in double quotes or in a code span is text whatever it holds.
 - **References.** `&&interface(element)` names an element of an interface's definition, and `&type(id)` names an entity. Either may carry a qualifier: `@now`, `@next`, `@2`, `@1.4.0`. The parens balance, so an element may hold them. A reference may appear in any text but a scenario's name and an event.
 
@@ -1986,7 +1986,8 @@ type StoryPart =
 - Each scenario has its name, its verification, and its number of runs when that is more than one.
 - Given, when, and then are three columns, the same for every scenario, so each can be read down the page. A further act is drawn below the last, joined from the `then` before it.
 - Each box has a dark bar across its top with the step's name in it, the frame the state and flowchart diagrams give a compound.
-- Conditions joined by AND are stacked, with a rule across the whole box between them and AND as a badge in the middle of it. Alternatives joined by OR are stacked the same way on a dashed rule. A group is a frame of its own inside its condition, and its rules cross the frame. NOT is a badge where it is written.
+- Conditions joined by AND are stacked, with a rule across the whole box between them and AND as a badge in the middle of it. Alternatives joined by OR are stacked the same way on a dashed rule. A group is a frame of its own inside its condition, and its rules cross the frame. An alternative that is several conditions joined by AND is framed the same way, since AND binds tighter than OR. NOT is a badge where it is written.
+- One space sets a box: between its edge and what it holds, and between a line of text and a rule, above it or below. The rule over a box's events is spaced as a rule between conditions is.
 - Every colour is one of the shared tokens in `style.ts`.
 - A reference is a chip naming its interface and element, or its type and id. Events are listed in the box of the `then` they follow.
 - A column widens to fit a reference too long to wrap.

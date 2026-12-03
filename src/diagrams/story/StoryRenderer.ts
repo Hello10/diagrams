@@ -40,12 +40,11 @@ const COLUMN_GAP = 40;
 const COLUMN_NAMES = ["GIVEN", "WHEN", "THEN"] as const;
 const STORY_NAMES = ["PERSONA", "ACTION", "BENEFIT"] as const;
 
-/** Between a box's edge and what it holds. */
+/** The one space a box is set with: between its edge and what it holds,
+ * and between a line of text and a rule, above it or below. */
 const BOX_PAD = 10;
 /** The bar across the top of a box, with the step's name in it. */
 const BOX_HEADER = 22;
-/** From the bar down to what the box holds. */
-const BOX_TOP = 6;
 const LINE = 18;
 /** Between two words, and either side of a chip or a badge. */
 const SPACE = 4;
@@ -57,10 +56,13 @@ const BADGE_HEIGHT = 14;
 /** Either side of a badge's word. */
 const BADGE_PAD = 6;
 
-/** The strip the AND or OR between two conditions is in. */
-const DIVIDER = 20;
+/** The strip the AND or OR between two conditions is in: its rule, and
+ * the space either side of it. */
+const DIVIDER = 2 * BOX_PAD;
 /** Between a group's frame and what it holds. */
-const GROUP_PAD = 8;
+const GROUP_PAD = BOX_PAD;
+/** Above and below a group's frame: the room a line of text has above
+ * and below its letters, so a frame sits as far from a rule as text does. */
 const GROUP_GAP = 4;
 
 /** From the top of a row down to the arrows between its boxes. */
@@ -234,8 +236,9 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 	): { box: Box; svg: string } {
 		const inner = column.width - 2 * BOX_PAD;
 		const laid = this.layoutExpr(step, inner, BOX_PAD);
-		const events = emits.length > 0 ? 6 + emits.length * LINE : 0;
-		const top = BOX_HEADER + BOX_TOP;
+		// Events are under a rule of their own, spaced as a divider is.
+		const events = emits.length > 0 ? DIVIDER + emits.length * LINE : 0;
+		const top = BOX_HEADER + BOX_PAD;
 		const height = top + laid.height + events + BOX_PAD;
 		const box: Box = { x: column.x, y, width: column.width, height, id };
 		this.boxes.push(box);
@@ -255,12 +258,12 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 			laid.draw(x, y + top),
 		];
 		if (events > 0) {
-			const ruleY = y + top + laid.height + 5;
+			const ruleY = y + top + laid.height + BOX_PAD;
 			svg.push(
 				`<line x1="${box.x}" y1="${ruleY}" x2="${box.x + box.width}" y2="${ruleY}" stroke="${COLOR_CHROME_LIGHT}"/>`,
 			);
 			emits.forEach((event, index) => {
-				const baseline = ruleY + 14 + index * LINE;
+				const baseline = ruleY + BOX_PAD + 13 + index * LINE;
 				const written = `${event.name}(${event.fields.join(", ")})`;
 				svg.push(
 					`<g data-event="${svgEsc(event.name)}">${this.linked(
@@ -289,8 +292,14 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 	private layoutExpr(expr: StoryExpr, width: number, bleed: number): Laid {
 		if (expr.kind === "condition")
 			return this.layoutCondition(expr.parts, width);
-		const items = expr.items.map((item) => this.layoutExpr(item, width, bleed));
 		const or = expr.kind === "or";
+		// AND binds tighter than OR: an alternative that is several
+		// conditions is framed, as it would be in parens.
+		const items = expr.items.map((item) =>
+			or && item.kind === "and"
+				? this.frame(item, width)
+				: this.layoutExpr(item, width, bleed),
+		);
 		const height =
 			items.reduce((sum, item) => sum + item.height, 0) +
 			(items.length - 1) * DIVIDER;
@@ -324,25 +333,12 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 			run = [];
 		};
 		for (const part of parts) {
-			if (part.kind !== "group") {
+			if (part.kind === "group") {
+				flush();
+				blocks.push(this.frame(part.expr, width));
+			} else {
 				run.push(part);
-				continue;
 			}
-			flush();
-			const inner = this.layoutExpr(
-				part.expr,
-				width - 2 * GROUP_PAD,
-				GROUP_PAD,
-			);
-			const height = inner.height + 2 * GROUP_PAD;
-			blocks.push({
-				height: height + 2 * GROUP_GAP,
-				draw: (x, y) =>
-					[
-						`<rect x="${x}" y="${y + GROUP_GAP}" width="${width}" height="${height}" rx="${RADIUS_NODE}" fill="${COLOR_SUBGRAPH_FILL}" stroke="${COLOR_CHROME_LIGHT}"/>`,
-						inner.draw(x + GROUP_PAD, y + GROUP_GAP + GROUP_PAD),
-					].join("\n"),
-			});
 		}
 		flush();
 		return {
@@ -360,10 +356,31 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 		};
 	}
 
+	/** An expression in a frame of its own: a group. */
+	private frame(expr: StoryExpr, width: number): Laid {
+		const inner = this.layoutExpr(expr, width - 2 * GROUP_PAD, GROUP_PAD);
+		const height = inner.height + 2 * GROUP_PAD;
+		return {
+			height: height + 2 * GROUP_GAP,
+			draw: (x, y) =>
+				[
+					`<rect x="${x}" y="${y + GROUP_GAP}" width="${width}" height="${height}" rx="${RADIUS_NODE}" fill="${COLOR_SUBGRAPH_FILL}" stroke="${COLOR_CHROME_LIGHT}"/>`,
+					inner.draw(x + GROUP_PAD, y + GROUP_GAP + GROUP_PAD),
+				].join("\n"),
+		};
+	}
+
 	/** The narrowest a step can be drawn: its widest word, chip, or group. */
 	private minWidth(expr: StoryExpr): number {
 		if (expr.kind !== "condition") {
-			return Math.max(0, ...expr.items.map((item) => this.minWidth(item)));
+			return Math.max(
+				0,
+				...expr.items.map(
+					(item) =>
+						this.minWidth(item) +
+						(expr.kind === "or" && item.kind === "and" ? 2 * GROUP_PAD : 0),
+				),
+			);
 		}
 		const groups = expr.parts.flatMap((part) =>
 			part.kind === "group" ? [this.minWidth(part.expr) + 2 * GROUP_PAD] : [],
