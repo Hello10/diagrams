@@ -370,12 +370,6 @@ export type UiComponent = {
 	scope: string[];
 };
 
-/** Rendering colors a document may set with `%%{theme ink=… accent=…}%%`.
- * `ink` is the interface's own color: frame borders, buttons, headings,
- * text. `accent` is the callout badges, kept distinct from the ink so a
- * badge never reads as part of the screen. */
-export type UiTheme = { ink: string; accent: string };
-
 /** The numeral color for a badge: white on a dark accent, the ink on a
  * light one, by the accent's relative luminance. */
 export function badgeInk(accent: string, ink: string): string {
@@ -415,8 +409,6 @@ export type UiAST = DiagramAST & {
 	/** The module string this document is known by, when parsed as part
 	 * of a set. */
 	module?: string;
-	/** From a `theme` directive; defaults fill what it leaves out. */
-	theme?: Partial<UiTheme>;
 	uses: UiImport[];
 	apis: UiApi[];
 	/** Document-level `in`: app data every component can read. */

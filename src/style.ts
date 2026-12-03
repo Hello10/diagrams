@@ -55,6 +55,8 @@ export type ThemeVariables = {
 	noteFold: string;
 	/** Sticky note border. */
 	noteBorderColor: string;
+	/** Text on a sticky note. */
+	noteTextColor: string;
 	/** The fill of a subgraph, and of any tinted surface. */
 	clusterBkg: string;
 	/** The border of a subgraph. */
@@ -108,6 +110,7 @@ export const DEFAULT_THEME_VARIABLES: ThemeVariables = {
 	noteBkgColor: "#fef3a3",
 	noteFold: "#e2cf6a",
 	noteBorderColor: "#c9a93a",
+	noteTextColor: "#333",
 	clusterBkg: "#f3f4f6",
 	clusterBorder: "#9ca3af",
 	titleColor: "#374151",
@@ -155,6 +158,7 @@ export let COLOR_CHROME_LIGHT = DEFAULT_THEME_VARIABLES.chromeLight;
 export let COLOR_NOTE_BKG = DEFAULT_THEME_VARIABLES.noteBkgColor;
 export let COLOR_NOTE_FOLD = DEFAULT_THEME_VARIABLES.noteFold;
 export let COLOR_NOTE_BORDER = DEFAULT_THEME_VARIABLES.noteBorderColor;
+export let COLOR_NOTE_TEXT = DEFAULT_THEME_VARIABLES.noteTextColor;
 export let COLOR_CLUSTER_BKG = DEFAULT_THEME_VARIABLES.clusterBkg;
 export let COLOR_CLUSTER_BORDER = DEFAULT_THEME_VARIABLES.clusterBorder;
 export let COLOR_TITLE = DEFAULT_THEME_VARIABLES.titleColor;
@@ -194,6 +198,7 @@ function apply(variables: ThemeVariables): void {
 	COLOR_NOTE_BKG = variables.noteBkgColor;
 	COLOR_NOTE_FOLD = variables.noteFold;
 	COLOR_NOTE_BORDER = variables.noteBorderColor;
+	COLOR_NOTE_TEXT = variables.noteTextColor;
 	COLOR_CLUSTER_BKG = variables.clusterBkg;
 	COLOR_CLUSTER_BORDER = variables.clusterBorder;
 	COLOR_TITLE = variables.titleColor;
@@ -210,15 +215,23 @@ function apply(variables: ThemeVariables): void {
 	COLOR_SERIES = variables.series;
 }
 
-/** Draw with `variables` laid over those in force, and put those back
- * after. Drawing is synchronous, so no other drawing sees the change. */
+/** Draw with each of `layers` laid over those in force, a later one over
+ * an earlier, and put those in force back after. A layer names only what
+ * it changes. Drawing is synchronous, so no other drawing sees the change. */
 export function withThemeVariables<Drawn>(
-	variables: Partial<ThemeVariables> | undefined,
+	layers: ReadonlyArray<Partial<ThemeVariables> | undefined>,
 	draw: () => Drawn,
 ): Drawn {
-	if (!variables) return draw();
 	const before = current;
-	apply({ ...before, ...variables });
+	const variables: Record<string, unknown> = { ...before };
+	for (const layer of layers) {
+		for (const [key, value] of Object.entries(layer ?? {})) {
+			if (value !== undefined && Object.hasOwn(before, key)) {
+				variables[key] = value;
+			}
+		}
+	}
+	apply(variables as ThemeVariables);
 	try {
 		return draw();
 	} finally {

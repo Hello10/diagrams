@@ -81,7 +81,7 @@
 <text x="446" y="767" text-anchor="middle" font-size="11" fill="#333">ack</text>
 <circle cx="366" cy="772" r="11" fill="#1f2937" stroke="#ffffff" stroke-width="2"/>
 <text x="366" y="776" text-anchor="middle" font-size="11" fill="#ffffff" font-weight="bold">13</text>
-<path d="M 496 818 L 716 818 L 716 842 L 708 850 L 496 850 Z" fill="#fef3a3" stroke="#c9a93a" stroke-width="1"/><path d="M 708 850 L 716 842 L 708 842 Z" fill="#e2cf6a" stroke="#c9a93a" stroke-width="1"/><text x="606" y="838" text-anchor="middle" font-size="11">Audit trail written</text>
+<path d="M 496 818 L 716 818 L 716 842 L 708 850 L 496 850 Z" fill="#fef3a3" stroke="#c9a93a" stroke-width="1"/><path d="M 708 850 L 716 842 L 708 842 Z" fill="#e2cf6a" stroke="#c9a93a" stroke-width="1"/><text x="606" y="838" text-anchor="middle" font-size="11" fill="#333">Audit trail written</text>
 <line x1="539" y1="886" x2="686" y2="886" stroke="#333" stroke-width="1" marker-end="url(#arr)"/>
 <text x="606" y="881" text-anchor="middle" font-size="11" fill="#333">cache invalidate</text>
 <circle cx="526" cy="886" r="11" fill="#1f2937" stroke="#ffffff" stroke-width="2"/>
@@ -98,8 +98,8 @@
 <text x="286" y="1007" text-anchor="middle" font-size="11" fill="#333">Show offline banner</text>
 <circle cx="366" cy="1012" r="11" fill="#1f2937" stroke="#ffffff" stroke-width="2"/>
 <text x="366" y="1016" text-anchor="middle" font-size="11" fill="#ffffff" font-weight="bold">16</text>
-<path d="M 30 1058 L 186 1058 L 186 1082 L 178 1090 L 30 1090 Z" fill="#fef3a3" stroke="#c9a93a" stroke-width="1"/><path d="M 178 1090 L 186 1082 L 178 1082 Z" fill="#e2cf6a" stroke="#c9a93a" stroke-width="1"/><text x="108" y="1078" text-anchor="middle" font-size="11">User waits at screen</text>
-<path d="M 706 1098 L 849 1098 L 849 1122 L 841 1130 L 706 1130 Z" fill="#fef3a3" stroke="#c9a93a" stroke-width="1"/><path d="M 841 1130 L 849 1122 L 841 1122 Z" fill="#e2cf6a" stroke="#c9a93a" stroke-width="1"/><text x="777.5" y="1118" text-anchor="middle" font-size="11">Persistent storage</text>
+<path d="M 30 1058 L 186 1058 L 186 1082 L 178 1090 L 30 1090 Z" fill="#fef3a3" stroke="#c9a93a" stroke-width="1"/><path d="M 178 1090 L 186 1082 L 178 1082 Z" fill="#e2cf6a" stroke="#c9a93a" stroke-width="1"/><text x="108" y="1078" text-anchor="middle" font-size="11" fill="#333">User waits at screen</text>
+<path d="M 706 1098 L 849 1098 L 849 1122 L 841 1130 L 706 1130 Z" fill="#fef3a3" stroke="#c9a93a" stroke-width="1"/><path d="M 841 1130 L 849 1122 L 841 1122 Z" fill="#e2cf6a" stroke="#c9a93a" stroke-width="1"/><text x="777.5" y="1118" text-anchor="middle" font-size="11" fill="#333">Persistent storage</text>
 <rect x="156" y="60" width="100" height="40" fill="#1f2937" stroke="#1f2937" stroke-width="1"/>
 <text x="206" y="84" text-anchor="middle" fill="#ffffff" font-weight="600">User</text>
 <rect x="156" y="1154" width="100" height="40" fill="#1f2937" stroke="#1f2937" stroke-width="1"/>

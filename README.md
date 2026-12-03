@@ -43,6 +43,21 @@ render(result.ast, {
 });
 ```
 
+A document may carry its own, in Mermaid's front matter. They are laid over the ones it is drawn with:
+
+```
+---
+config:
+  themeVariables:
+    primaryColor: "#002676"
+    lineColor: "#FDB515"
+---
+sequenceDiagram
+  A->>B: Hello
+```
+
+Variables are taken by name. None is derived from another, and Mermaid's named themes are not drawn.
+
 ## Diagram types
 
 | Type | Keyword | Also accepted |
@@ -60,7 +75,7 @@ render(result.ast, {
 
 Every type but UI reads the Mermaid 12.4.0 grammar. Anything a diagram does not recognise is an error with a line and column. A Mermaid front matter block (`---` … `---`) before the keyword gives the diagram its `title`; its `config` is ignored.
 
-The UI diagram has no Mermaid analog. It describes an app's interface as screens, layouts, and components: what each is made of, what it shows, what data it reads and writes, what a person can do in it, and how it looks in each of its modes. One document renders as a storyboard: the flow of screens, then each layout with its actions, each screen inside its layout, and each component in every view, with numbered callouts for what a person can do. The flow and a text rendering are also available on their own. See [spec/spec.md](spec/spec.md) §5.4 for the language and the standard library, and [examples/diagrams/ui.dgrm](examples/diagrams/ui.dgrm) for a worked example. A `%%{theme ink=… accent=…}%%` directive sets the interface color and the callout color; the defaults are neutral.
+The UI diagram has no Mermaid analog. It describes an app's interface as screens, layouts, and components: what each is made of, what it shows, what data it reads and writes, what a person can do in it, and how it looks in each of its modes. One document renders as a storyboard: the flow of screens, then each layout with its actions, each screen inside its layout, and each component in every view, with numbered callouts for what a person can do. The flow and a text rendering are also available on their own. See [spec/spec.md](spec/spec.md) §5.4 for the language and the standard library, and [examples/diagrams/ui.dgrm](examples/diagrams/ui.dgrm) for a worked example. The `uiInk` and `uiAccent` theme variables set the interface color and the callout color; the defaults are neutral.
 
 ```
 ui

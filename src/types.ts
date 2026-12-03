@@ -27,6 +27,9 @@ export type DiagramAST = {
 	title?: string;
 	accTitle?: string;
 	accDescr?: string;
+	/** The theme variables the document gives itself, in its front matter
+	 * or an `init` directive. They are laid over the ones it is drawn with. */
+	themeVariables?: Partial<ThemeVariables>;
 };
 
 /**

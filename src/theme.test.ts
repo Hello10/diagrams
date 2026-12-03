@@ -166,7 +166,7 @@ describe("theme", () => {
 
 	test("the theme is put back when drawing throws", () => {
 		expect(() =>
-			withThemeVariables({ textColor: "#aa0000" }, () => {
+			withThemeVariables([{ textColor: "#aa0000" }], () => {
 				expect(COLOR_TEXT).toBe("#aa0000");
 				throw new Error("stop");
 			}),
@@ -175,30 +175,58 @@ describe("theme", () => {
 	});
 
 	test("a theme inside a theme lays over it", () => {
-		withThemeVariables({ textColor: "#aa0000", label: "#00aa00" }, () => {
-			withThemeVariables({ textColor: "#0000aa" }, () => {
+		withThemeVariables([{ textColor: "#aa0000", label: "#00aa00" }], () => {
+			withThemeVariables([{ textColor: "#0000aa" }], () => {
 				expect(COLOR_TEXT).toBe("#0000aa");
 			});
 			expect(COLOR_TEXT).toBe("#aa0000");
 		});
 	});
 
-	test("a ui document's own ink and accent come before the theme's", () => {
-		const ui = (directive: string) =>
-			assertOk<UiAST>(
-				parse(
-					`ui\n${directive}  use "@hello10/diagrams/ui" Button\n  screen Home route=/\n    Button "Go" $click => go Home\n  end\nend`,
+	test("a document's own theme variables come before the ones it is drawn with", () => {
+		const document = (front: string) =>
+			assertOk(parse(`${front}flowchart TD\n  a[Start] --> b[End]`));
+		const themeVariables = { mainBkg: "#aa0000", lineColor: "#00aa00" };
+		const plain = render(document(""), { themeVariables });
+		expect(plain).toContain('fill="#aa0000"');
+		expect(plain).toContain('stroke="#00aa00"');
+		const own = render(
+			document(
+				'---\nconfig:\n  themeVariables:\n    mainBkg: "#002676"\n---\n',
+			),
+			{ themeVariables },
+		);
+		expect(own).toContain('fill="#002676"');
+		expect(own).not.toContain("#aa0000");
+		// What the document does not name stays the host's.
+		expect(own).toContain('stroke="#00aa00"');
+	});
+
+	test("each document of a ui app is drawn in its own theme variables", () => {
+		const screen = (name: string, route: string, ink: string) =>
+			`---\nconfig:\n  themeVariables:\n    uiInk: "${ink}"\n---\nui\n  use "@hello10/diagrams/ui" Text\n  screen ${name} route=${route}\n    Text "${name}"\n  end\nend`;
+		const app = assertOk(
+			parseUiApp({
+				documents: {
+					"one::ui": screen("Home", "/", "#aa0000"),
+					"two::ui": screen("Other", "/other", "#0000aa"),
+				},
+			}),
+		);
+		const svg = renderUiApp(app);
+		// The flow overview comes first, in the lead document's variables;
+		// each document's own frames come after it.
+		const inks = (label: string) =>
+			[
+				...svg.matchAll(
+					new RegExp(
+						`<text [^>]*fill="(#[0-9a-f]+)"[^>]*>${label}</text>`,
+						"g",
+					),
 				),
-			);
-		const themeVariables = { uiInk: "#aa0000", uiAccent: "#00aa00" };
-		const plain = render(ui(""), { themeVariables });
-		expect(plain).toContain("#aa0000");
-		expect(plain).toContain("#00aa00");
-		const own = render(ui("  %%{theme ink=#002676 accent=#FDB515}%%\n"), {
-			themeVariables,
-		});
-		expect(own).toContain("#002676");
-		expect(own).toContain("#FDB515");
-		expect(own).not.toContain("#00aa00");
+			].map((match) => match[1]);
+		expect(inks("Home").at(-1)).toBe("#aa0000");
+		expect(inks("Other").at(0)).toBe("#aa0000");
+		expect(inks("Other").at(-1)).toBe("#0000aa");
 	});
 });

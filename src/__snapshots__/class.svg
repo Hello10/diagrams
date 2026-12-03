@@ -136,12 +136,12 @@
 <line x1="0" y1="1606" x2="246" y2="1606" stroke="#1f2937" stroke-width="1"/>
 <text x="14" y="1624" font-size="11" fill="#1f2937">+charge(decimal amount) : Receipt</text>
 <text x="14" y="1642" font-size="11" fill="#1f2937">+refund(Receipt receipt) : bool</text>
-<path d="M 704 390 L 924 390 L 924 450 L 916 458 L 704 458 Z" fill="#fef3a3" stroke="#c9a93a" stroke-width="1"/><path d="M 916 458 L 924 450 L 916 450 Z" fill="#e2cf6a" stroke="#c9a93a" stroke-width="1"/><text x="814" y="428" text-anchor="middle" font-size="11"></text>
+<path d="M 704 390 L 924 390 L 924 450 L 916 458 L 704 458 Z" fill="#fef3a3" stroke="#c9a93a" stroke-width="1"/><path d="M 916 458 L 924 450 L 916 450 Z" fill="#e2cf6a" stroke="#c9a93a" stroke-width="1"/><text x="814" y="428" text-anchor="middle" font-size="11" fill="#333"></text>
 <text x="714" y="412" font-size="11" font-weight="600" fill="#333">Order</text>
 <text x="714" y="428" font-size="11" fill="#333">Aggregate root: only the Order</text>
 <text x="714" y="444" font-size="11" fill="#333">may mutate its own LineItems.</text>
 <line x1="704" y1="458" x2="662" y2="638" stroke="#333" stroke-width="1" stroke-dasharray="2,3"/>
-<path d="M 0 1686 L 220 1686 L 220 1746 L 212 1754 L 0 1754 Z" fill="#fef3a3" stroke="#c9a93a" stroke-width="1"/><path d="M 212 1754 L 220 1746 L 212 1746 Z" fill="#e2cf6a" stroke="#c9a93a" stroke-width="1"/><text x="110" y="1724" text-anchor="middle" font-size="11"></text>
+<path d="M 0 1686 L 220 1686 L 220 1746 L 212 1754 L 0 1754 Z" fill="#fef3a3" stroke="#c9a93a" stroke-width="1"/><path d="M 212 1754 L 220 1746 L 212 1746 Z" fill="#e2cf6a" stroke="#c9a93a" stroke-width="1"/><text x="110" y="1724" text-anchor="middle" font-size="11" fill="#333"></text>
 <text x="10" y="1708" font-size="11" fill="#333">Domain model lives in</text>
 <text x="10" y="1724" font-size="11" fill="#333">@app/domain; entities are</text>
 <text x="10" y="1740" font-size="11" fill="#333">persistence-agnostic.</text>

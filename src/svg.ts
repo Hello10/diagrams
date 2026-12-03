@@ -13,6 +13,7 @@ import {
 	COLOR_NOTE_BORDER,
 	COLOR_NOTE_BKG,
 	COLOR_NOTE_FOLD,
+	COLOR_NOTE_TEXT,
 	COLOR_TEXT,
 	COLOR_PRIMARY_TEXT,
 	FONT_FAMILY,
@@ -354,6 +355,6 @@ export function renderStickyNote(opts: StickyNoteOptions): string {
 	return [
 		`<path d="${body}" fill="${COLOR_NOTE_BKG}" stroke="${COLOR_NOTE_BORDER}" stroke-width="1"/>`,
 		`<path d="${foldTri}" fill="${COLOR_NOTE_FOLD}" stroke="${COLOR_NOTE_BORDER}" stroke-width="1"/>`,
-		`<text x="${x + w / 2}" y="${first}" text-anchor="middle" font-size="${FONT_SIZE_LABEL}">${content}</text>`,
+		`<text x="${x + w / 2}" y="${first}" text-anchor="middle" font-size="${FONT_SIZE_LABEL}" fill="${COLOR_NOTE_TEXT}">${content}</text>`,
 	].join("");
 }

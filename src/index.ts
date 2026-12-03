@@ -66,7 +66,6 @@ export type {
 	UiNode,
 	UiRenderType,
 	UiSvgRenderContext,
-	UiTheme,
 	UiValue,
 } from "./diagrams/ui/uiTypes.ts";
 export { diagramExtensions, isDiagramPath } from "./extensions.ts";

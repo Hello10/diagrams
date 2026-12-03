@@ -100,13 +100,9 @@ export class UiFlowRenderer extends DiagramRenderer<UiAST> {
 	private readonly embeddedDefs: boolean;
 	private readonly routed: RoutedEdge[];
 
-	/** The interface's own color, from the document's theme. */
-	private readonly ink: string;
-
 	constructor({ ast, app }: { ast: UiAST; app?: UiAppAST }) {
 		super(ast);
 		this.scope = new UiScope({ ast, app });
-		this.ink = ast.theme?.ink ?? COLOR_UI_INK;
 		const nodes = this.buildNodes();
 		this.embeddedDefs = nodes.some((n) => n.thumb !== undefined);
 		const edges = this.buildEdges(nodes);
@@ -181,7 +177,7 @@ export class UiFlowRenderer extends DiagramRenderer<UiAST> {
 
 	protected override renderDefs(): string {
 		return [
-			arrowMarker("ui-arr", this.ink),
+			arrowMarker("ui-arr", COLOR_UI_INK),
 			this.embeddedDefs
 				? new UiFrameEngine({ ast: this.ast, app: this.scope.app }).frameDefs()
 				: "",
@@ -510,27 +506,27 @@ export class UiFlowRenderer extends DiagramRenderer<UiAST> {
 				// thumbnail draws its outline itself, unscaled, on top. The entry
 				// screen gets a heavier one.
 				`<g clip-path="url(#${clipId})"><g transform="translate(${p.x}, ${p.y}) scale(${n.thumb.scale.toFixed(4)})">${n.thumb.svg}</g></g>`,
-				`<rect x="${p.x}" y="${p.y}" width="${n.width}" height="${thumbH}" rx="${THUMB_RADIUS}" fill="none" stroke="${this.ink}" stroke-width="${n.initial ? 2.5 : 1.2}"/>`,
+				`<rect x="${p.x}" y="${p.y}" width="${n.width}" height="${thumbH}" rx="${THUMB_RADIUS}" fill="none" stroke="${COLOR_UI_INK}" stroke-width="${n.initial ? 2.5 : 1.2}"/>`,
 			);
 		} else {
 			parts.push(
-				`<rect x="${p.x}" y="${p.y}" width="${n.width}" height="${thumbH}" rx="${THUMB_RADIUS}" fill="${COLOR_MAIN_BKG}" stroke="${this.ink}" stroke-width="${n.initial ? 2.5 : 1.2}"/>`,
+				`<rect x="${p.x}" y="${p.y}" width="${n.width}" height="${thumbH}" rx="${THUMB_RADIUS}" fill="${COLOR_MAIN_BKG}" stroke="${COLOR_UI_INK}" stroke-width="${n.initial ? 2.5 : 1.2}"/>`,
 			);
 			// A few content bars so the placeholder reads as a screen.
 			const barX = p.x + 14;
 			const barW = n.width - 28;
 			parts.push(
-				`<rect x="${barX}" y="${p.y + 16}" width="${barW * 0.55}" height="10" rx="0" fill="${this.ink}" opacity="0.8"/>`,
+				`<rect x="${barX}" y="${p.y + 16}" width="${barW * 0.55}" height="10" rx="0" fill="${COLOR_UI_INK}" opacity="0.8"/>`,
 				`<rect x="${barX}" y="${p.y + 38}" width="${barW}" height="${thumbH * 0.3}" rx="0" fill="${COLOR_CLUSTER_BKG}" stroke="${COLOR_UI_LINE}"/>`,
 				`<rect x="${barX}" y="${p.y + 38 + thumbH * 0.3 + 12}" width="${barW * 0.8}" height="8" rx="0" fill="${COLOR_CLUSTER_BKG}"/>`,
 				`<rect x="${barX}" y="${p.y + 38 + thumbH * 0.3 + 28}" width="${barW * 0.6}" height="8" rx="0" fill="${COLOR_CLUSTER_BKG}"/>`,
-				`<rect x="${barX}" y="${p.y + thumbH - 40}" width="${barW}" height="26" rx="0" fill="${COLOR_MAIN_BKG}" stroke="${this.ink}"/>`,
+				`<rect x="${barX}" y="${p.y + thumbH - 40}" width="${barW}" height="26" rx="0" fill="${COLOR_MAIN_BKG}" stroke="${COLOR_UI_INK}"/>`,
 			);
 		}
 		const labelY = p.y + thumbH + 15;
 		const label = n.label ?? n.id;
 		parts.push(
-			`<text x="${p.cx}" y="${labelY}" text-anchor="middle" font-weight="600" fill="${this.ink}">${svgEsc(label)}${n.sublabel ? `<tspan dx="8" font-family="${FONT_MONO}" font-weight="400" fill="${COLOR_UI_MUTED}">${svgEsc(n.sublabel)}</tspan>` : ""}</text>`,
+			`<text x="${p.cx}" y="${labelY}" text-anchor="middle" font-weight="600" fill="${COLOR_UI_INK}">${svgEsc(label)}${n.sublabel ? `<tspan dx="8" font-family="${FONT_MONO}" font-weight="400" fill="${COLOR_UI_MUTED}">${svgEsc(n.sublabel)}</tspan>` : ""}</text>`,
 			"</g>",
 		);
 		return parts.join("\n");
