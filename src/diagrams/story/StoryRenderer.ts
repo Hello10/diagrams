@@ -3,10 +3,11 @@ import { DiagramRenderer } from "../../DiagramRenderer.ts";
 import {
 	COLOR_CHROME_LIGHT,
 	COLOR_EDGE,
-	COLOR_EDGE_THICK,
+	COLOR_COMPOUND_HEADER_FILL,
+	COLOR_EDGE_DASHED,
 	COLOR_NODE_FILL,
-	COLOR_NODE_STROKE,
 	COLOR_SUBDUED,
+	COLOR_SUBGRAPH_BORDER,
 	COLOR_SUBGRAPH_FILL,
 	COLOR_TEXT,
 	FONT_MONO,
@@ -15,7 +16,13 @@ import {
 	RADIUS_COMPOUND,
 	RADIUS_NODE,
 } from "../../style.ts";
-import { arrowMarker, proseWidth, renderTitle, svgEsc } from "../../svg.ts";
+import {
+	arrowMarker,
+	proseWidth,
+	renderCompoundFrame,
+	renderTitle,
+	svgEsc,
+} from "../../svg.ts";
 import type { Identity, RenderOptions } from "../../types.ts";
 import {
 	type StoryAST,
@@ -35,8 +42,10 @@ const STORY_NAMES = ["PERSONA", "ACTION", "BENEFIT"] as const;
 
 /** Between a box's edge and what it holds. */
 const BOX_PAD = 10;
-/** The strip a box's name is in. */
-const BOX_HEADER = 26;
+/** The bar across the top of a box, with the step's name in it. */
+const BOX_HEADER = 22;
+/** From the bar down to what the box holds. */
+const BOX_TOP = 6;
 const LINE = 18;
 /** Between two words, and either side of a chip or a badge. */
 const SPACE = 4;
@@ -61,15 +70,10 @@ const ARROW_Y = BOX_HEADER / 2;
 const ACT_GAP = 32;
 const SCENARIO_GAP = 30;
 const SCENARIO_TITLE = 26;
+/** The strip the band's three names are in. */
+const STORY_HEADER = 24;
 const STORY_BOTTOM = 8;
 const SMALL_CAPS = 9.5;
-
-/** Behind the name of a step: given, when, then. */
-const COLOR_STEP = "#1c68cc";
-/** Behind a word of logic: AND, OR, NOT. */
-const COLOR_LOGIC = COLOR_EDGE_THICK;
-const COLOR_CHIP_FILL = "#eef2f7";
-const COLOR_GROUP_FILL = "#fafafa";
 
 /** Something set in a line: words, a NOT, or a reference. */
 type Item = { width: number; tight: boolean } & (
@@ -142,7 +146,9 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 				),
 		);
 		const height =
-			BOX_HEADER + Math.max(...cells.map((cell) => cell.height)) + STORY_BOTTOM;
+			STORY_HEADER +
+			Math.max(...cells.map((cell) => cell.height)) +
+			STORY_BOTTOM;
 		const left = PADDING_OUTER;
 		this.body.push(
 			`<rect x="${left}" y="${top}" width="${this.width - 2 * PADDING_OUTER}" height="${height}" rx="${RADIUS_COMPOUND}" fill="${COLOR_SUBGRAPH_FILL}"/>`,
@@ -151,7 +157,7 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 			const x = (this.columns[column]?.x ?? 0) + BOX_PAD;
 			this.body.push(
 				smallCaps(STORY_NAMES[column] as string, x, top + 15),
-				cell.draw(x, top + BOX_HEADER),
+				cell.draw(x, top + STORY_HEADER),
 			);
 		});
 		return top + height;
@@ -227,24 +233,29 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 		emits: StoryScenario["acts"][number]["emits"] = [],
 	): { box: Box; svg: string } {
 		const inner = column.width - 2 * BOX_PAD;
-		const laid = this.layoutExpr(step, inner);
+		const laid = this.layoutExpr(step, inner, BOX_PAD);
 		const events = emits.length > 0 ? 6 + emits.length * LINE : 0;
-		const height = BOX_HEADER + laid.height + events + BOX_PAD;
+		const top = BOX_HEADER + BOX_TOP;
+		const height = top + laid.height + events + BOX_PAD;
 		const box: Box = { x: column.x, y, width: column.width, height, id };
 		this.boxes.push(box);
 		const x = column.x + BOX_PAD;
 		const svg = [
-			`<rect x="${box.x}" y="${y}" width="${box.width}" height="${height}" rx="${RADIUS_NODE}" fill="${COLOR_NODE_FILL}" stroke="${COLOR_NODE_STROKE}"/>`,
-			badge(
-				COLUMN_NAMES[name] as string,
-				x,
-				y + (BOX_HEADER - BADGE_HEIGHT) / 2,
-				COLOR_STEP,
-			),
-			laid.draw(x, y + BOX_HEADER),
+			renderCompoundFrame({
+				x: box.x,
+				y,
+				width: box.width,
+				height,
+				headerHeight: BOX_HEADER,
+				label: COLUMN_NAMES[name] as string,
+				radius: RADIUS_NODE,
+				strokeWidth: 1,
+				labelAttrs: ` style="font-size:${FONT_SIZE_LABEL}px" letter-spacing="0.8"`,
+			}),
+			laid.draw(x, y + top),
 		];
 		if (events > 0) {
-			const ruleY = y + BOX_HEADER + laid.height + 5;
+			const ruleY = y + top + laid.height + 5;
 			svg.push(
 				`<line x1="${box.x}" y1="${ruleY}" x2="${box.x + box.width}" y2="${ruleY}" stroke="${COLOR_CHROME_LIGHT}"/>`,
 			);
@@ -275,10 +286,10 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 
 	/** Conditions joined by AND or OR are stacked, with the word between
 	 * them on a rule. */
-	private layoutExpr(expr: StoryExpr, width: number): Laid {
+	private layoutExpr(expr: StoryExpr, width: number, bleed: number): Laid {
 		if (expr.kind === "condition")
 			return this.layoutCondition(expr.parts, width);
-		const items = expr.items.map((item) => this.layoutExpr(item, width));
+		const items = expr.items.map((item) => this.layoutExpr(item, width, bleed));
 		const or = expr.kind === "or";
 		const height =
 			items.reduce((sum, item) => sum + item.height, 0) +
@@ -290,7 +301,9 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 				let top = y;
 				items.forEach((item, index) => {
 					if (index > 0) {
-						out.push(divider(or ? "OR" : "AND", x, top, width, or));
+						out.push(
+							divider(or ? "OR" : "AND", x - bleed, top, width + 2 * bleed, or),
+						);
 						top += DIVIDER;
 					}
 					out.push(item.draw(x, top));
@@ -316,13 +329,17 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 				continue;
 			}
 			flush();
-			const inner = this.layoutExpr(part.expr, width - 2 * GROUP_PAD);
+			const inner = this.layoutExpr(
+				part.expr,
+				width - 2 * GROUP_PAD,
+				GROUP_PAD,
+			);
 			const height = inner.height + 2 * GROUP_PAD;
 			blocks.push({
 				height: height + 2 * GROUP_GAP,
 				draw: (x, y) =>
 					[
-						`<rect x="${x}" y="${y + GROUP_GAP}" width="${width}" height="${height}" rx="${RADIUS_NODE}" fill="${COLOR_GROUP_FILL}" stroke="${COLOR_CHROME_LIGHT}"/>`,
+						`<rect x="${x}" y="${y + GROUP_GAP}" width="${width}" height="${height}" rx="${RADIUS_NODE}" fill="${COLOR_SUBGRAPH_FILL}" stroke="${COLOR_CHROME_LIGHT}"/>`,
 						inner.draw(x + GROUP_PAD, y + GROUP_GAP + GROUP_PAD),
 					].join("\n"),
 			});
@@ -446,13 +463,11 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 			flush(true);
 			x += gap;
 			if (item.kind === "not") {
-				out.push(
-					badge("NOT", round(x), top + (LINE - BADGE_HEIGHT) / 2, COLOR_LOGIC),
-				);
+				out.push(badge("NOT", round(x), top + (LINE - BADGE_HEIGHT) / 2));
 			} else {
 				const y = top + (LINE - CHIP_HEIGHT) / 2;
 				const chip = [
-					`<rect x="${round(x)}" y="${y}" width="${round(item.width)}" height="${CHIP_HEIGHT}" rx="${CHIP_HEIGHT / 2}" fill="${COLOR_CHIP_FILL}" stroke="${COLOR_CHROME_LIGHT}"/>`,
+					`<rect x="${round(x)}" y="${y}" width="${round(item.width)}" height="${CHIP_HEIGHT}" rx="${CHIP_HEIGHT / 2}" fill="${COLOR_NODE_FILL}" stroke="${COLOR_SUBGRAPH_BORDER}"/>`,
 					`<text x="${round(x + CHIP_PAD)}" y="${top + 12.5}" style="font-family:${FONT_MONO};font-size:${CHIP_FONT}px" textLength="${round(item.width - 2 * CHIP_PAD)}" lengthAdjust="spacingAndGlyphs" fill="${COLOR_TEXT}">${svgEsc(item.label)}</text>`,
 				].join("");
 				out.push(
@@ -617,12 +632,11 @@ function divider(
 	const y = top + DIVIDER / 2;
 	const dashes = branch ? ' stroke-dasharray="3 3"' : "";
 	return [
-		`<line x1="${x}" y1="${y}" x2="${x + width}" y2="${y}" stroke="${branch ? COLOR_SUBDUED : COLOR_CHROME_LIGHT}"${dashes}/>`,
+		`<line x1="${x}" y1="${y}" x2="${x + width}" y2="${y}" stroke="${branch ? COLOR_EDGE_DASHED : COLOR_CHROME_LIGHT}"${dashes}/>`,
 		badge(
 			word,
 			round(x + (width - badgeWidth(word)) / 2),
 			y - BADGE_HEIGHT / 2,
-			COLOR_LOGIC,
 		),
 	].join("");
 }
@@ -631,13 +645,13 @@ function badgeWidth(word: string): number {
 	return Math.round(word.length * 6.4 + 2 * BADGE_PAD);
 }
 
-/** A word of the format itself, white on a colour, with its top left
- * corner at a point: a step's name, or AND, OR, NOT. */
-function badge(word: string, x: number, y: number, fill: string): string {
+/** A word of logic, AND, OR, or NOT, light on the dark of a box's bar,
+ * with its top left corner at a point. */
+function badge(word: string, x: number, y: number): string {
 	const width = badgeWidth(word);
 	return [
-		`<rect x="${x}" y="${y}" width="${width}" height="${BADGE_HEIGHT}" rx="3" fill="${fill}"/>`,
-		`<text x="${x + width / 2}" y="${y + 10.5}" text-anchor="middle" style="font-size:${SMALL_CAPS}px" font-weight="bold" letter-spacing="0.5" fill="#fff">${word}</text>`,
+		`<rect x="${x}" y="${y}" width="${width}" height="${BADGE_HEIGHT}" rx="3" fill="${COLOR_COMPOUND_HEADER_FILL}"/>`,
+		`<text x="${x + width / 2}" y="${y + 10.5}" text-anchor="middle" style="font-size:${SMALL_CAPS}px" font-weight="bold" letter-spacing="0.5" fill="${COLOR_NODE_FILL}">${word}</text>`,
 	].join("");
 }
 

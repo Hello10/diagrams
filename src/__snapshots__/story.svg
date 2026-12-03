@@ -1,112 +1,99 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="860" height="1050" viewBox="0 0 860 1050">
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="1058" viewBox="0 0 860 1058">
 <style>text { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 12px; }</style>
 <defs><marker id="story-arr" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto" markerUnits="strokeWidth"><path d="M 0 0 L 10 5 L 0 10 z" fill="#333"/></marker></defs>
-<rect x="40" y="40" width="780" height="52" rx="6" fill="#f3f4f6"/>
+<rect x="40" y="40" width="780" height="50" rx="6" fill="#f3f4f6"/>
 <text x="50" y="55" style="font-size:9.5px" font-weight="bold" letter-spacing="0.8" fill="#777">PERSONA</text>
-<text x="50" y="79" fill="#333">Visitor</text>
+<text x="50" y="77" fill="#333">Visitor</text>
 <text x="300" y="55" style="font-size:9.5px" font-weight="bold" letter-spacing="0.8" fill="#777">ACTION</text>
-<text x="300" y="79" fill="#333">sign up and create a first project</text>
+<text x="300" y="77" fill="#333">sign up and create a first project</text>
 <text x="580" y="55" style="font-size:9.5px" font-weight="bold" letter-spacing="0.8" fill="#777">BENEFIT</text>
-<text x="580" y="79" fill="#333">start using it within a minute</text>
-<g data-scenario="From sign-up to first project"><text x="40" y="136" font-weight="bold" style="font-size:13px" fill="#333">From sign-up to first project</text>
-<text x="820" y="136" text-anchor="end" style="font-size:11px" fill="#777">automated · 2 runs</text>
-<rect x="40" y="148" width="210" height="72" rx="4" fill="#ffffff" stroke="#1f2937"/>
-<rect x="50" y="154" width="44" height="14" rx="3" fill="#1c68cc"/><text x="72" y="164.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">GIVEN</text>
+<text x="580" y="77" fill="#333">start using it within a minute</text>
+<g data-scenario="From sign-up to first project"><text x="40" y="134" font-weight="bold" style="font-size:13px" fill="#333">From sign-up to first project</text>
+<text x="820" y="134" text-anchor="end" style="font-size:11px" fill="#777">automated · 2 runs</text>
+<rect x="40" y="146" width="210" height="74" rx="4" ry="4" fill="white" stroke="#1f2937" stroke-width="1"/><path d="M 40 150 a 4 4 0 0 1 4 -4 h 202 a 4 4 0 0 1 4 4 v 18 h -210 z" fill="#1f2937"/><text x="145" y="161" text-anchor="middle" fill="white" font-weight="600" style="font-size:11px" letter-spacing="0.8">GIVEN</text>
 <text x="50" y="187" textLength="97.1" lengthAdjust="spacingAndGlyphs" fill="#333">a person who does</text>
-<rect x="151.1" y="176" width="31" height="14" rx="3" fill="#1f2937"/><text x="166.6" y="186.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">NOT</text>
+<rect x="151.1" y="176" width="31" height="14" rx="3" fill="#1f2937"/><text x="166.6" y="186.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#ffffff">NOT</text>
 <text x="186.1" y="187" fill="#333">have an</text>
 <text x="50" y="205" fill="#333">account</text>
-<rect x="290" y="148" width="240" height="134" rx="4" fill="#ffffff" stroke="#1f2937"/>
-<rect x="300" y="154" width="38" height="14" rx="3" fill="#1c68cc"/><text x="319" y="164.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">WHEN</text>
+<rect x="290" y="146" width="240" height="136" rx="4" ry="4" fill="white" stroke="#1f2937" stroke-width="1"/><path d="M 290 150 a 4 4 0 0 1 4 -4 h 232 a 4 4 0 0 1 4 4 v 18 h -240 z" fill="#1f2937"/><text x="410" y="161" text-anchor="middle" fill="white" font-weight="600" style="font-size:11px" letter-spacing="0.8">WHEN</text>
 <text x="300" y="187" fill="#333">they enter an email and a password, then</text>
-<rect x="300" y="196" width="220" height="72" rx="4" fill="#fafafa" stroke="#ddd"/>
+<rect x="300" y="196" width="220" height="72" rx="4" fill="#f3f4f6" stroke="#ddd"/>
 <text x="308" y="217" fill="#333">press Enter</text>
-<line x1="308" y1="232" x2="512" y2="232" stroke="#777" stroke-dasharray="3 3"/><rect x="397.5" y="225" width="25" height="14" rx="3" fill="#1f2937"/><text x="410" y="235.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">OR</text>
+<line x1="300" y1="232" x2="520" y2="232" stroke="#999" stroke-dasharray="3 3"/><rect x="397.5" y="225" width="25" height="14" rx="3" fill="#1f2937"/><text x="410" y="235.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#ffffff">OR</text>
 <text x="308" y="255" textLength="25" lengthAdjust="spacingAndGlyphs" fill="#333">click</text>
-<g data-element="app · SignUp #submit"><rect x="337" y="243" width="142.2" height="16" rx="8" fill="#eef2f7" stroke="#ddd"/><text x="343" y="254.5" style="font-family:ui-monospace, SFMono-Regular, monospace;font-size:10.5px" textLength="130.2" lengthAdjust="spacingAndGlyphs" fill="#333">app · SignUp #submit</text></g>
-<rect x="570" y="148" width="250" height="116" rx="4" fill="#ffffff" stroke="#1f2937"/>
-<rect x="580" y="154" width="38" height="14" rx="3" fill="#1c68cc"/><text x="599" y="164.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">THEN</text>
+<g data-element="app · SignUp #submit"><rect x="337" y="243" width="142.2" height="16" rx="8" fill="#ffffff" stroke="#9ca3af"/><text x="343" y="254.5" style="font-family:ui-monospace, SFMono-Regular, monospace;font-size:10.5px" textLength="130.2" lengthAdjust="spacingAndGlyphs" fill="#333">app · SignUp #submit</text></g>
+<rect x="570" y="146" width="250" height="118" rx="4" ry="4" fill="white" stroke="#1f2937" stroke-width="1"/><path d="M 570 150 a 4 4 0 0 1 4 -4 h 242 a 4 4 0 0 1 4 4 v 18 h -250 z" fill="#1f2937"/><text x="695" y="161" text-anchor="middle" fill="white" font-weight="600" style="font-size:11px" letter-spacing="0.8">THEN</text>
 <text x="580" y="187" textLength="126.9" lengthAdjust="spacingAndGlyphs" fill="#333">an account exists that is</text>
-<rect x="710.9" y="176" width="31" height="14" rx="3" fill="#1f2937"/><text x="726.4" y="186.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">NOT</text>
+<rect x="710.9" y="176" width="31" height="14" rx="3" fill="#1f2937"/><text x="726.4" y="186.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#ffffff">NOT</text>
 <text x="745.9" y="187" fill="#333">confirmed</text>
-<line x1="580" y1="202" x2="810" y2="202" stroke="#ddd"/><rect x="679.5" y="195" width="31" height="14" rx="3" fill="#1f2937"/><text x="695" y="205.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">AND</text>
+<line x1="570" y1="202" x2="820" y2="202" stroke="#ddd"/><rect x="679.5" y="195" width="31" height="14" rx="3" fill="#1f2937"/><text x="695" y="205.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#ffffff">AND</text>
 <text x="580" y="225" fill="#333">a confirmation link is sent to its address</text>
 <line x1="570" y1="235" x2="820" y2="235" stroke="#ddd"/>
 <g data-event="account.created"><text x="580" y="249" style="font-size:11px" fill="#777">emits <tspan font-family="ui-monospace, SFMono-Regular, monospace" fill="#333">account.created(account)</tspan></text></g>
-<path d="M 250 161 L 290 161" fill="none" stroke="#333" marker-end="url(#story-arr)"/>
-<path d="M 530 161 L 570 161" fill="none" stroke="#333" marker-end="url(#story-arr)"/>
-<rect x="290" y="314" width="240" height="72" rx="4" fill="#ffffff" stroke="#1f2937"/>
-<rect x="300" y="320" width="38" height="14" rx="3" fill="#1c68cc"/><text x="319" y="330.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">WHEN</text>
-<text x="300" y="353" fill="#333">they open the link</text>
-<g data-element="app · Confirm #open"><rect x="300" y="359" width="135.7" height="16" rx="8" fill="#eef2f7" stroke="#ddd"/><text x="306" y="370.5" style="font-family:ui-monospace, SFMono-Regular, monospace;font-size:10.5px" textLength="123.7" lengthAdjust="spacingAndGlyphs" fill="#333">app · Confirm #open</text></g>
-<rect x="570" y="314" width="250" height="154" rx="4" fill="#ffffff" stroke="#1f2937"/>
-<rect x="580" y="320" width="38" height="14" rx="3" fill="#1c68cc"/><text x="599" y="330.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">THEN</text>
-<text x="580" y="353" fill="#333">the account is confirmed</text>
-<line x1="580" y1="368" x2="810" y2="368" stroke="#ddd"/><rect x="679.5" y="361" width="31" height="14" rx="3" fill="#1f2937"/><text x="695" y="371.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">AND</text>
-<text x="580" y="391" fill="#333">they are signed in</text>
-<line x1="580" y1="406" x2="810" y2="406" stroke="#ddd"/><rect x="679.5" y="399" width="31" height="14" rx="3" fill="#1f2937"/><text x="695" y="409.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">AND</text>
-<text x="580" y="429" textLength="57" lengthAdjust="spacingAndGlyphs" fill="#333">they are on</text>
-<g data-element="app · Dashboard"><rect x="641" y="417" width="109.7" height="16" rx="8" fill="#eef2f7" stroke="#ddd"/><text x="647" y="428.5" style="font-family:ui-monospace, SFMono-Regular, monospace;font-size:10.5px" textLength="97.7" lengthAdjust="spacingAndGlyphs" fill="#333">app · Dashboard</text></g>
-<line x1="570" y1="439" x2="820" y2="439" stroke="#ddd"/>
-<g data-event="account.confirmed"><text x="580" y="453" style="font-size:11px" fill="#777">emits <tspan font-family="ui-monospace, SFMono-Regular, monospace" fill="#333">account.confirmed(account)</tspan></text></g>
-<path d="M 530 327 L 570 327" fill="none" stroke="#333" marker-end="url(#story-arr)"/>
+<path d="M 250 157 L 290 157" fill="none" stroke="#333" marker-end="url(#story-arr)"/>
+<path d="M 530 157 L 570 157" fill="none" stroke="#333" marker-end="url(#story-arr)"/>
+<rect x="290" y="314" width="240" height="74" rx="4" ry="4" fill="white" stroke="#1f2937" stroke-width="1"/><path d="M 290 318 a 4 4 0 0 1 4 -4 h 232 a 4 4 0 0 1 4 4 v 18 h -240 z" fill="#1f2937"/><text x="410" y="329" text-anchor="middle" fill="white" font-weight="600" style="font-size:11px" letter-spacing="0.8">WHEN</text>
+<text x="300" y="355" fill="#333">they open the link</text>
+<g data-element="app · Confirm #open"><rect x="300" y="361" width="135.7" height="16" rx="8" fill="#ffffff" stroke="#9ca3af"/><text x="306" y="372.5" style="font-family:ui-monospace, SFMono-Regular, monospace;font-size:10.5px" textLength="123.7" lengthAdjust="spacingAndGlyphs" fill="#333">app · Confirm #open</text></g>
+<rect x="570" y="314" width="250" height="156" rx="4" ry="4" fill="white" stroke="#1f2937" stroke-width="1"/><path d="M 570 318 a 4 4 0 0 1 4 -4 h 242 a 4 4 0 0 1 4 4 v 18 h -250 z" fill="#1f2937"/><text x="695" y="329" text-anchor="middle" fill="white" font-weight="600" style="font-size:11px" letter-spacing="0.8">THEN</text>
+<text x="580" y="355" fill="#333">the account is confirmed</text>
+<line x1="570" y1="370" x2="820" y2="370" stroke="#ddd"/><rect x="679.5" y="363" width="31" height="14" rx="3" fill="#1f2937"/><text x="695" y="373.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#ffffff">AND</text>
+<text x="580" y="393" fill="#333">they are signed in</text>
+<line x1="570" y1="408" x2="820" y2="408" stroke="#ddd"/><rect x="679.5" y="401" width="31" height="14" rx="3" fill="#1f2937"/><text x="695" y="411.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#ffffff">AND</text>
+<text x="580" y="431" textLength="57" lengthAdjust="spacingAndGlyphs" fill="#333">they are on</text>
+<g data-element="app · Dashboard"><rect x="641" y="419" width="109.7" height="16" rx="8" fill="#ffffff" stroke="#9ca3af"/><text x="647" y="430.5" style="font-family:ui-monospace, SFMono-Regular, monospace;font-size:10.5px" textLength="97.7" lengthAdjust="spacingAndGlyphs" fill="#333">app · Dashboard</text></g>
+<line x1="570" y1="441" x2="820" y2="441" stroke="#ddd"/>
+<g data-event="account.confirmed"><text x="580" y="455" style="font-size:11px" fill="#777">emits <tspan font-family="ui-monospace, SFMono-Regular, monospace" fill="#333">account.confirmed(account)</tspan></text></g>
+<path d="M 530 325 L 570 325" fill="none" stroke="#333" marker-end="url(#story-arr)"/>
 <path d="M 695 264 L 695 298 L 410 298 L 410 314" fill="none" stroke="#333" marker-end="url(#story-arr)"/>
-<rect x="290" y="500" width="240" height="72" rx="4" fill="#ffffff" stroke="#1f2937"/>
-<rect x="300" y="506" width="38" height="14" rx="3" fill="#1c68cc"/><text x="319" y="516.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">WHEN</text>
-<text x="300" y="539" fill="#333">they name a project at</text>
-<g data-element="app · Dashboard #new-project"><rect x="300" y="545" width="194.3" height="16" rx="8" fill="#eef2f7" stroke="#ddd"/><text x="306" y="556.5" style="font-family:ui-monospace, SFMono-Regular, monospace;font-size:10.5px" textLength="182.3" lengthAdjust="spacingAndGlyphs" fill="#333">app · Dashboard #new-project</text></g>
-<rect x="570" y="500" width="250" height="116" rx="4" fill="#ffffff" stroke="#1f2937"/>
-<rect x="580" y="506" width="38" height="14" rx="3" fill="#1c68cc"/><text x="599" y="516.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">THEN</text>
-<text x="580" y="539" fill="#333">the project exists</text>
-<line x1="580" y1="554" x2="810" y2="554" stroke="#ddd"/><rect x="679.5" y="547" width="31" height="14" rx="3" fill="#1f2937"/><text x="695" y="557.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">AND</text>
-<text x="580" y="577" textLength="57" lengthAdjust="spacingAndGlyphs" fill="#333">they are on</text>
-<g data-element="app · Project"><rect x="641" y="565" width="96.6" height="16" rx="8" fill="#eef2f7" stroke="#ddd"/><text x="647" y="576.5" style="font-family:ui-monospace, SFMono-Regular, monospace;font-size:10.5px" textLength="84.6" lengthAdjust="spacingAndGlyphs" fill="#333">app · Project</text></g>
-<line x1="570" y1="587" x2="820" y2="587" stroke="#ddd"/>
-<g data-event="project.created"><text x="580" y="601" style="font-size:11px" fill="#777">emits <tspan font-family="ui-monospace, SFMono-Regular, monospace" fill="#333">project.created(project)</tspan></text></g>
+<rect x="290" y="502" width="240" height="74" rx="4" ry="4" fill="white" stroke="#1f2937" stroke-width="1"/><path d="M 290 506 a 4 4 0 0 1 4 -4 h 232 a 4 4 0 0 1 4 4 v 18 h -240 z" fill="#1f2937"/><text x="410" y="517" text-anchor="middle" fill="white" font-weight="600" style="font-size:11px" letter-spacing="0.8">WHEN</text>
+<text x="300" y="543" fill="#333">they name a project at</text>
+<g data-element="app · Dashboard #new-project"><rect x="300" y="549" width="194.3" height="16" rx="8" fill="#ffffff" stroke="#9ca3af"/><text x="306" y="560.5" style="font-family:ui-monospace, SFMono-Regular, monospace;font-size:10.5px" textLength="182.3" lengthAdjust="spacingAndGlyphs" fill="#333">app · Dashboard #new-project</text></g>
+<rect x="570" y="502" width="250" height="118" rx="4" ry="4" fill="white" stroke="#1f2937" stroke-width="1"/><path d="M 570 506 a 4 4 0 0 1 4 -4 h 242 a 4 4 0 0 1 4 4 v 18 h -250 z" fill="#1f2937"/><text x="695" y="517" text-anchor="middle" fill="white" font-weight="600" style="font-size:11px" letter-spacing="0.8">THEN</text>
+<text x="580" y="543" fill="#333">the project exists</text>
+<line x1="570" y1="558" x2="820" y2="558" stroke="#ddd"/><rect x="679.5" y="551" width="31" height="14" rx="3" fill="#1f2937"/><text x="695" y="561.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#ffffff">AND</text>
+<text x="580" y="581" textLength="57" lengthAdjust="spacingAndGlyphs" fill="#333">they are on</text>
+<g data-element="app · Project"><rect x="641" y="569" width="96.6" height="16" rx="8" fill="#ffffff" stroke="#9ca3af"/><text x="647" y="580.5" style="font-family:ui-monospace, SFMono-Regular, monospace;font-size:10.5px" textLength="84.6" lengthAdjust="spacingAndGlyphs" fill="#333">app · Project</text></g>
+<line x1="570" y1="591" x2="820" y2="591" stroke="#ddd"/>
+<g data-event="project.created"><text x="580" y="605" style="font-size:11px" fill="#777">emits <tspan font-family="ui-monospace, SFMono-Regular, monospace" fill="#333">project.created(project)</tspan></text></g>
 <path d="M 530 513 L 570 513" fill="none" stroke="#333" marker-end="url(#story-arr)"/>
-<path d="M 695 468 L 695 484 L 410 484 L 410 500" fill="none" stroke="#333" marker-end="url(#story-arr)"/></g>
-<g data-scenario="Expired link"><text x="40" y="660" font-weight="bold" style="font-size:13px" fill="#333">Expired link</text>
-<text x="820" y="660" text-anchor="end" style="font-size:11px" fill="#777">automated · 2 runs</text>
-<rect x="40" y="672" width="210" height="172" rx="4" fill="#ffffff" stroke="#1f2937"/>
-<rect x="50" y="678" width="44" height="14" rx="3" fill="#1c68cc"/><text x="72" y="688.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">GIVEN</text>
-<text x="50" y="711" textLength="91.9" lengthAdjust="spacingAndGlyphs" fill="#333">an account that is</text>
-<rect x="145.9" y="700" width="31" height="14" rx="3" fill="#1f2937"/><text x="161.4" y="710.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">NOT</text>
-<text x="180.9" y="711" fill="#333">confirmed</text>
-<line x1="50" y1="726" x2="240" y2="726" stroke="#ddd"/><rect x="129.5" y="719" width="31" height="14" rx="3" fill="#1f2937"/><text x="145" y="729.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">AND</text>
-<text x="50" y="749" fill="#333">a confirmation link that is</text>
-<rect x="50" y="758" width="190" height="72" rx="4" fill="#fafafa" stroke="#ddd"/>
-<text x="58" y="779" fill="#333">expired</text>
-<line x1="58" y1="794" x2="232" y2="794" stroke="#777" stroke-dasharray="3 3"/><rect x="132.5" y="787" width="25" height="14" rx="3" fill="#1f2937"/><text x="145" y="797.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">OR</text>
-<text x="58" y="817" fill="#333">already used</text>
-<rect x="290" y="672" width="240" height="72" rx="4" fill="#ffffff" stroke="#1f2937"/>
-<rect x="300" y="678" width="38" height="14" rx="3" fill="#1c68cc"/><text x="319" y="688.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">WHEN</text>
-<text x="300" y="711" fill="#333">the person opens the link</text>
-<g data-element="app · Confirm #open"><rect x="300" y="717" width="135.7" height="16" rx="8" fill="#eef2f7" stroke="#ddd"/><text x="306" y="728.5" style="font-family:ui-monospace, SFMono-Regular, monospace;font-size:10.5px" textLength="123.7" lengthAdjust="spacingAndGlyphs" fill="#333">app · Confirm #open</text></g>
-<rect x="570" y="672" width="250" height="130" rx="4" fill="#ffffff" stroke="#1f2937"/>
-<rect x="580" y="678" width="38" height="14" rx="3" fill="#1c68cc"/><text x="599" y="688.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">THEN</text>
-<text x="580" y="711" textLength="72.4" lengthAdjust="spacingAndGlyphs" fill="#333">the account is</text>
-<rect x="656.4" y="700" width="31" height="14" rx="3" fill="#1f2937"/><text x="671.9" y="710.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">NOT</text>
-<text x="691.4" y="711" fill="#333">confirmed</text>
-<line x1="580" y1="726" x2="810" y2="726" stroke="#ddd"/><rect x="679.5" y="719" width="31" height="14" rx="3" fill="#1f2937"/><text x="695" y="729.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">AND</text>
-<text x="580" y="749" fill="#333">they see &quot;This link no longer works.&quot;</text>
-<line x1="580" y1="764" x2="810" y2="764" stroke="#ddd"/><rect x="679.5" y="757" width="31" height="14" rx="3" fill="#1f2937"/><text x="695" y="767.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">AND</text>
-<text x="580" y="787" fill="#333">a new link is sent</text>
-<path d="M 250 685 L 290 685" fill="none" stroke="#333" marker-end="url(#story-arr)"/>
-<path d="M 530 685 L 570 685" fill="none" stroke="#333" marker-end="url(#story-arr)"/></g>
-<g data-scenario="Welcome email reads well"><text x="40" y="888" font-weight="bold" style="font-size:13px" fill="#333">Welcome email reads well</text>
-<text x="820" y="888" text-anchor="end" style="font-size:11px" fill="#777">manual</text>
-<rect x="40" y="900" width="210" height="54" rx="4" fill="#ffffff" stroke="#1f2937"/>
-<rect x="50" y="906" width="44" height="14" rx="3" fill="#1c68cc"/><text x="72" y="916.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">GIVEN</text>
-<text x="50" y="939" fill="#333">an account that is confirmed</text>
-<rect x="290" y="900" width="240" height="54" rx="4" fill="#ffffff" stroke="#1f2937"/>
-<rect x="300" y="906" width="38" height="14" rx="3" fill="#1c68cc"/><text x="319" y="916.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">WHEN</text>
-<text x="300" y="939" fill="#333">the welcome email arrives</text>
-<rect x="570" y="900" width="250" height="110" rx="4" fill="#ffffff" stroke="#1f2937"/>
-<rect x="580" y="906" width="38" height="14" rx="3" fill="#1c68cc"/><text x="599" y="916.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">THEN</text>
-<text x="580" y="939" fill="#333">it names the person</text>
-<line x1="580" y1="954" x2="810" y2="954" stroke="#ddd"/><rect x="679.5" y="947" width="31" height="14" rx="3" fill="#1f2937"/><text x="695" y="957.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#fff">AND</text>
-<text x="580" y="977" fill="#333">it links to</text>
-<g data-element="docs · GettingStarted @now"><rect x="580" y="983" width="181.3" height="16" rx="8" fill="#eef2f7" stroke="#ddd"/><text x="586" y="994.5" style="font-family:ui-monospace, SFMono-Regular, monospace;font-size:10.5px" textLength="169.3" lengthAdjust="spacingAndGlyphs" fill="#333">docs · GettingStarted @now</text></g>
-<path d="M 250 913 L 290 913" fill="none" stroke="#333" marker-end="url(#story-arr)"/>
-<path d="M 530 913 L 570 913" fill="none" stroke="#333" marker-end="url(#story-arr)"/></g>
+<path d="M 695 470 L 695 486 L 410 486 L 410 502" fill="none" stroke="#333" marker-end="url(#story-arr)"/></g>
+<g data-scenario="Expired link"><text x="40" y="664" font-weight="bold" style="font-size:13px" fill="#333">Expired link</text>
+<text x="820" y="664" text-anchor="end" style="font-size:11px" fill="#777">automated · 2 runs</text>
+<rect x="40" y="676" width="210" height="174" rx="4" ry="4" fill="white" stroke="#1f2937" stroke-width="1"/><path d="M 40 680 a 4 4 0 0 1 4 -4 h 202 a 4 4 0 0 1 4 4 v 18 h -210 z" fill="#1f2937"/><text x="145" y="691" text-anchor="middle" fill="white" font-weight="600" style="font-size:11px" letter-spacing="0.8">GIVEN</text>
+<text x="50" y="717" textLength="91.9" lengthAdjust="spacingAndGlyphs" fill="#333">an account that is</text>
+<rect x="145.9" y="706" width="31" height="14" rx="3" fill="#1f2937"/><text x="161.4" y="716.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#ffffff">NOT</text>
+<text x="180.9" y="717" fill="#333">confirmed</text>
+<line x1="40" y1="732" x2="250" y2="732" stroke="#ddd"/><rect x="129.5" y="725" width="31" height="14" rx="3" fill="#1f2937"/><text x="145" y="735.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#ffffff">AND</text>
+<text x="50" y="755" fill="#333">a confirmation link that is</text>
+<rect x="50" y="764" width="190" height="72" rx="4" fill="#f3f4f6" stroke="#ddd"/>
+<text x="58" y="785" fill="#333">expired</text>
+<line x1="50" y1="800" x2="240" y2="800" stroke="#999" stroke-dasharray="3 3"/><rect x="132.5" y="793" width="25" height="14" rx="3" fill="#1f2937"/><text x="145" y="803.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#ffffff">OR</text>
+<text x="58" y="823" fill="#333">already used</text>
+<rect x="290" y="676" width="240" height="74" rx="4" ry="4" fill="white" stroke="#1f2937" stroke-width="1"/><path d="M 290 680 a 4 4 0 0 1 4 -4 h 232 a 4 4 0 0 1 4 4 v 18 h -240 z" fill="#1f2937"/><text x="410" y="691" text-anchor="middle" fill="white" font-weight="600" style="font-size:11px" letter-spacing="0.8">WHEN</text>
+<text x="300" y="717" fill="#333">the person opens the link</text>
+<g data-element="app · Confirm #open"><rect x="300" y="723" width="135.7" height="16" rx="8" fill="#ffffff" stroke="#9ca3af"/><text x="306" y="734.5" style="font-family:ui-monospace, SFMono-Regular, monospace;font-size:10.5px" textLength="123.7" lengthAdjust="spacingAndGlyphs" fill="#333">app · Confirm #open</text></g>
+<rect x="570" y="676" width="250" height="132" rx="4" ry="4" fill="white" stroke="#1f2937" stroke-width="1"/><path d="M 570 680 a 4 4 0 0 1 4 -4 h 242 a 4 4 0 0 1 4 4 v 18 h -250 z" fill="#1f2937"/><text x="695" y="691" text-anchor="middle" fill="white" font-weight="600" style="font-size:11px" letter-spacing="0.8">THEN</text>
+<text x="580" y="717" textLength="72.4" lengthAdjust="spacingAndGlyphs" fill="#333">the account is</text>
+<rect x="656.4" y="706" width="31" height="14" rx="3" fill="#1f2937"/><text x="671.9" y="716.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#ffffff">NOT</text>
+<text x="691.4" y="717" fill="#333">confirmed</text>
+<line x1="570" y1="732" x2="820" y2="732" stroke="#ddd"/><rect x="679.5" y="725" width="31" height="14" rx="3" fill="#1f2937"/><text x="695" y="735.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#ffffff">AND</text>
+<text x="580" y="755" fill="#333">they see &quot;This link no longer works.&quot;</text>
+<line x1="570" y1="770" x2="820" y2="770" stroke="#ddd"/><rect x="679.5" y="763" width="31" height="14" rx="3" fill="#1f2937"/><text x="695" y="773.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#ffffff">AND</text>
+<text x="580" y="793" fill="#333">a new link is sent</text>
+<path d="M 250 687 L 290 687" fill="none" stroke="#333" marker-end="url(#story-arr)"/>
+<path d="M 530 687 L 570 687" fill="none" stroke="#333" marker-end="url(#story-arr)"/></g>
+<g data-scenario="Welcome email reads well"><text x="40" y="894" font-weight="bold" style="font-size:13px" fill="#333">Welcome email reads well</text>
+<text x="820" y="894" text-anchor="end" style="font-size:11px" fill="#777">manual</text>
+<rect x="40" y="906" width="210" height="56" rx="4" ry="4" fill="white" stroke="#1f2937" stroke-width="1"/><path d="M 40 910 a 4 4 0 0 1 4 -4 h 202 a 4 4 0 0 1 4 4 v 18 h -210 z" fill="#1f2937"/><text x="145" y="921" text-anchor="middle" fill="white" font-weight="600" style="font-size:11px" letter-spacing="0.8">GIVEN</text>
+<text x="50" y="947" fill="#333">an account that is confirmed</text>
+<rect x="290" y="906" width="240" height="56" rx="4" ry="4" fill="white" stroke="#1f2937" stroke-width="1"/><path d="M 290 910 a 4 4 0 0 1 4 -4 h 232 a 4 4 0 0 1 4 4 v 18 h -240 z" fill="#1f2937"/><text x="410" y="921" text-anchor="middle" fill="white" font-weight="600" style="font-size:11px" letter-spacing="0.8">WHEN</text>
+<text x="300" y="947" fill="#333">the welcome email arrives</text>
+<rect x="570" y="906" width="250" height="112" rx="4" ry="4" fill="white" stroke="#1f2937" stroke-width="1"/><path d="M 570 910 a 4 4 0 0 1 4 -4 h 242 a 4 4 0 0 1 4 4 v 18 h -250 z" fill="#1f2937"/><text x="695" y="921" text-anchor="middle" fill="white" font-weight="600" style="font-size:11px" letter-spacing="0.8">THEN</text>
+<text x="580" y="947" fill="#333">it names the person</text>
+<line x1="570" y1="962" x2="820" y2="962" stroke="#ddd"/><rect x="679.5" y="955" width="31" height="14" rx="3" fill="#1f2937"/><text x="695" y="965.5" text-anchor="middle" style="font-size:9.5px" font-weight="bold" letter-spacing="0.5" fill="#ffffff">AND</text>
+<text x="580" y="985" fill="#333">it links to</text>
+<g data-element="docs · GettingStarted @now"><rect x="580" y="991" width="181.3" height="16" rx="8" fill="#ffffff" stroke="#9ca3af"/><text x="586" y="1002.5" style="font-family:ui-monospace, SFMono-Regular, monospace;font-size:10.5px" textLength="169.3" lengthAdjust="spacingAndGlyphs" fill="#333">docs · GettingStarted @now</text></g>
+<path d="M 250 917 L 290 917" fill="none" stroke="#333" marker-end="url(#story-arr)"/>
+<path d="M 530 917 L 570 917" fill="none" stroke="#333" marker-end="url(#story-arr)"/></g>
 </svg>

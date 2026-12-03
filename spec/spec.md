@@ -1985,8 +1985,9 @@ type StoryPart =
 - The story is a band across the top: persona, action, and benefit, each over the column it leads to.
 - Each scenario has its name, its verification, and its number of runs when that is more than one.
 - Given, when, and then are three columns, the same for every scenario, so each can be read down the page. A further act is drawn below the last, joined from the `then` before it.
-- The words of the format are badges, white on a colour: GIVEN, WHEN, and THEN in blue at the top of their boxes, and AND, OR, and NOT in the dark of the box's edge.
-- Conditions joined by AND are stacked, with AND in the middle of a rule between them. Alternatives joined by OR are stacked the same way on a dashed rule. A group is a frame of its own inside its condition. NOT sits where it is written.
+- Each box has a dark bar across its top with the step's name in it, the frame the state and flowchart diagrams give a compound.
+- Conditions joined by AND are stacked, with a rule across the whole box between them and AND as a badge in the middle of it. Alternatives joined by OR are stacked the same way on a dashed rule. A group is a frame of its own inside its condition, and its rules cross the frame. NOT is a badge where it is written.
+- Every colour is one of the shared tokens in `style.ts`.
 - A reference is a chip naming its interface and element, or its type and id. Events are listed in the box of the `then` they follow.
 - A column widens to fit a reference too long to wrap.
 
