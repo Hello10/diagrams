@@ -17,12 +17,14 @@ import {
 	ScopedRenderer,
 } from "../../ScopedRenderer.ts";
 import {
-	COLOR_COMPOUND_HEADER_FILL,
-	COLOR_EDGE,
+	COLOR_PRIMARY,
+	COLOR_LINE,
 	COLOR_LABEL,
-	COLOR_NODE_STROKE,
-	COLOR_SUBGRAPH_BORDER,
+	COLOR_MAIN_BKG,
+	COLOR_NODE_BORDER,
+	COLOR_CLUSTER_BORDER,
 	COLOR_TEXT_DIM,
+	COLOR_PRIMARY_TEXT,
 	FONT_SIZE_LABEL,
 	PADDING_OUTER,
 	RADIUS_COMPOUND,
@@ -570,7 +572,7 @@ export class StateRenderer extends ScopedRenderer<
 				? `x1="${p.x}" y1="${inner.y + r.y}" x2="${p.x + n.width}" y2="${inner.y + r.y}"`
 				: `x1="${inner.x + r.x}" y1="${p.y + COMPOUND_HEADER}" x2="${inner.x + r.x}" y2="${p.y + n.height}"`;
 			parts.push(
-				`<line ${ends} stroke="${COLOR_SUBGRAPH_BORDER}" stroke-width="1" stroke-dasharray="5,4"/>`,
+				`<line ${ends} stroke="${COLOR_CLUSTER_BORDER}" stroke-width="1" stroke-dasharray="5,4"/>`,
 			);
 		}
 		return parts;
@@ -582,13 +584,13 @@ export class StateRenderer extends ScopedRenderer<
 		const n = p.node;
 		if (n.kind === "marker-start") {
 			return [
-				`<circle cx="${p.cx}" cy="${p.cy}" r="${MARKER_RADIUS}" fill="${COLOR_COMPOUND_HEADER_FILL}"/>`,
+				`<circle cx="${p.cx}" cy="${p.cy}" r="${MARKER_RADIUS}" fill="${COLOR_PRIMARY}"/>`,
 			];
 		}
 		if (n.kind === "marker-end") {
 			return [
-				`<circle cx="${p.cx}" cy="${p.cy}" r="${MARKER_RADIUS}" fill="white" stroke="${COLOR_COMPOUND_HEADER_FILL}" stroke-width="1.5"/>`,
-				`<circle cx="${p.cx}" cy="${p.cy}" r="${MARKER_RADIUS - 4}" fill="${COLOR_COMPOUND_HEADER_FILL}"/>`,
+				`<circle cx="${p.cx}" cy="${p.cy}" r="${MARKER_RADIUS}" fill="${COLOR_MAIN_BKG}" stroke="${COLOR_PRIMARY}" stroke-width="1.5"/>`,
+				`<circle cx="${p.cx}" cy="${p.cy}" r="${MARKER_RADIUS - 4}" fill="${COLOR_PRIMARY}"/>`,
 			];
 		}
 		const parts = this.renderState(n, p.x, p.y, p.cx, p.cy);
@@ -611,8 +613,8 @@ export class StateRenderer extends ScopedRenderer<
 		if (styles.length === 0) return renderCompoundFrame(frame);
 		const set = declarations(styles);
 		const look = shapeLook(styles, {
-			fill: "white",
-			stroke: COLOR_COMPOUND_HEADER_FILL,
+			fill: COLOR_MAIN_BKG,
+			stroke: COLOR_PRIMARY,
 			strokeWidth: STROKE_EMPHASIZED,
 		});
 		// The header takes the border's colour, so its label must show on it.
@@ -645,23 +647,23 @@ export class StateRenderer extends ScopedRenderer<
 		const styles = state ? stylesOf(this.ast.classDefs, state) : [];
 		if (styles.length === 0) {
 			return {
-				fill: COLOR_COMPOUND_HEADER_FILL,
+				fill: COLOR_PRIMARY,
 				outline: "",
-				ink: "white",
-				name: ' fill="white" font-weight="600"',
-				detail: ' fill="white"',
+				ink: COLOR_PRIMARY_TEXT,
+				name: ` fill="${COLOR_PRIMARY_TEXT}" font-weight="600"`,
+				detail: ` fill="${COLOR_PRIMARY_TEXT}"`,
 			};
 		}
 		const set = declarations(styles);
 		const look = shapeLook(styles, {
-			fill: COLOR_COMPOUND_HEADER_FILL,
-			stroke: COLOR_NODE_STROKE,
+			fill: COLOR_PRIMARY,
+			stroke: COLOR_NODE_BORDER,
 			strokeWidth: STROKE_BOLD,
 		});
 		const ownFill = set.get("fill") ?? set.get("background");
 		const outlined = ownFill || set.has("stroke") || set.has("stroke-width");
 		const ink = svgEsc(
-			set.get("color") ?? (ownFill ? readableOn(ownFill) : "white"),
+			set.get("color") ?? (ownFill ? readableOn(ownFill) : COLOR_PRIMARY_TEXT),
 		);
 		// What the style says of the text replaces what a state has unstyled.
 		const detail = mergeAttributes(` fill="${ink}"`, look.text);
@@ -734,7 +736,7 @@ export class StateRenderer extends ScopedRenderer<
 	private renderLayoutEdges(out: string[]): void {
 		for (const { edge, d, label } of this.routes("outerFirst")) {
 			out.push(
-				`<path d="${d}" fill="none" stroke="${COLOR_EDGE}" stroke-width="1" marker-end="url(#state-arr)"/>`,
+				`<path d="${d}" fill="none" stroke="${COLOR_LINE}" stroke-width="1" marker-end="url(#state-arr)"/>`,
 			);
 			if (label) {
 				out.push(
@@ -1125,7 +1127,7 @@ export class StateRenderer extends ScopedRenderer<
 			piece.push(q);
 		}
 		pieces.push(piece);
-		const style = `fill="none" stroke="${COLOR_EDGE}" stroke-width="1"`;
+		const style = `fill="none" stroke="${COLOR_LINE}" stroke-width="1"`;
 		return pieces.map(
 			(part, i) =>
 				`<path d="${roundedPath(part, 6)}" ${style}${i === pieces.length - 1 ? ' marker-end="url(#state-arr)"' : ""}/>`,

@@ -1,9 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="783" height="1284" viewBox="0 0 783 1284">
+<svg xmlns="http://www.w3.org/2000/svg" width="783" height="1284" viewBox="0 0 783 1284" fill="#333">
 <style>text { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 12px; }</style>
 <defs><marker id="flow-arrow-end-333" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto" markerUnits="strokeWidth"><path d="M 0 0 L 10 5 L 0 10 z" fill="#333"/></marker></defs>
 <g transform="translate(40, 40)">
 
-<rect x="135.5" y="236" width="518" height="318" rx="6" ry="6" fill="white" stroke="#1f2937" stroke-width="1.5"/><path d="M 135.5 242 a 6 6 0 0 1 6 -6 h 506 a 6 6 0 0 1 6 6 v 20 h -518 z" fill="#1f2937"/><text x="394.5" y="253" text-anchor="middle" fill="white" font-weight="600">Validation</text>
+<rect x="135.5" y="236" width="518" height="318" rx="6" ry="6" fill="#ffffff" stroke="#1f2937" stroke-width="1.5"/><path d="M 135.5 242 a 6 6 0 0 1 6 -6 h 506 a 6 6 0 0 1 6 6 v 20 h -518 z" fill="#1f2937"/><text x="394.5" y="253" text-anchor="middle" fill="#ffffff" font-weight="600">Validation</text>
 <path d="M 385.5 314 L 385.5 370" fill="none" stroke="#333" stroke-width="1" marker-end="url(#flow-arrow-end-333)"/>
 <path d="M 330.5 411.5 L 330.5 498" fill="none" stroke="#333" stroke-width="1" marker-end="url(#flow-arrow-end-333)"/>
 <text x="336.49999996486736" y="458.7692307692308" font-size="11" fill="#444">no</text>

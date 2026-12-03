@@ -6,6 +6,7 @@ import journeySource from "./diagrams/journey.dgrm?raw";
 import sankeySource from "./diagrams/sankey.dgrm?raw";
 import sequenceSource from "./diagrams/sequence.dgrm?raw";
 import stateSource from "./diagrams/state.dgrm?raw";
+import storySource from "./diagrams/story.dgrm?raw";
 import uiSource from "./diagrams/ui.dgrm?raw";
 import xychartSource from "./diagrams/xychart.dgrm?raw";
 import { editorText, paintHighlights } from "./editorHighlight.ts";
@@ -20,6 +21,7 @@ const EXAMPLES: Record<string, string> = {
 	xychart: xychartSource,
 	sankey: sankeySource,
 	journey: journeySource,
+	story: storySource,
 };
 
 const SOURCE_WIDTH_KEY = "diagrams-examples:source-width";

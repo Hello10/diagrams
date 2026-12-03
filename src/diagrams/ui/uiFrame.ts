@@ -1,4 +1,15 @@
-import { FONT_MONO } from "../../style.ts";
+import {
+	COLOR_MAIN_BKG,
+	COLOR_CLUSTER_BKG,
+	COLOR_UI_ACCENT,
+	COLOR_UI_INK,
+	COLOR_UI_INK_SOFT,
+	COLOR_UI_LINE,
+	COLOR_UI_MUTED,
+	COLOR_UI_SCRIM,
+	COLOR_UI_SHADOW,
+	FONT_MONO,
+} from "../../style.ts";
 import { arrowMarker, svgEsc } from "../../svg.ts";
 import { getUiLibraryAdapter } from "./uiAdapters.ts";
 import { canBeReadInto } from "./uiReads.ts";
@@ -8,7 +19,6 @@ import {
 	badgeInk,
 	renderAction,
 	renderValue,
-	UI_DEFAULT_THEME,
 	UI_STANDARD_ELEMENTS,
 	type UiAppAST,
 	type UiAST,
@@ -23,7 +33,6 @@ import {
 	type UiNode,
 	type UiOverride,
 	type UiRenderType,
-	type UiTheme,
 	type UiValue,
 } from "./uiTypes.ts";
 
@@ -81,13 +90,6 @@ export const GRAPH_GAP = 24;
 export const BADGE_R = 8;
 export const EXIT_LINE_H = 22;
 
-export const INK = "#1f2937";
-export const INK_SOFT = "#4b5563";
-export const MUTED = "#9ca3af";
-export const LINE = "#d1d5db";
-export const SURFACE = "#f3f4f6";
-export const WHITE = "#ffffff";
-export const DIM = "rgba(17, 24, 39, 0.45)";
 /** Opacity of a screen's layout in the screen's frame. */
 export const CHROME_OPACITY = 0.4;
 /** The dashed slot outline around a screen's content in its layout: how far
@@ -266,22 +268,16 @@ let clipCounter = 0;
 
 export class UiFrameEngine {
 	readonly ast: UiAST;
-	readonly theme: UiTheme;
 	/** The documents an instance may expand from: this one, and the set
 	 * when the document is drawn in one. */
 	readonly scope: UiScope;
-	/** The interface's own color, from the theme. */
-	private readonly ink: string;
-
 	constructor({ ast, app }: { ast: UiAST; app?: UiAppAST }) {
 		this.ast = ast;
 		this.scope = new UiScope({ ast, app });
-		this.theme = { ...UI_DEFAULT_THEME, ...ast.theme };
-		this.ink = this.theme.ink;
 	}
 
 	frameDefs(): string {
-		return `${arrowMarker("ui-arr", this.ink)}${arrowMarker("state-arr")}<filter id="ui-shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#111827" flood-opacity="0.25"/></filter>`;
+		return `${arrowMarker("ui-arr", COLOR_UI_INK)}${arrowMarker("state-arr")}<filter id="ui-shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="${COLOR_UI_SHADOW}" flood-opacity="0.25"/></filter>`;
 	}
 
 	/** One component in one view, drawn at the origin without a caption.
@@ -431,7 +427,7 @@ export class UiFrameEngine {
 		const label = viewLabel(frame.view);
 		parts.push(
 			`<g data-frame="${svgEsc(targetId({ name: frame.component.name }, frame.doc))}"${label ? ` data-view="${svgEsc(label)}"` : ""}>`,
-			`<rect x="${x}" y="${fy}" width="${fw}" height="${fh}" rx="${FRAME_RADIUS}" fill="${WHITE}" stroke="${this.ink}" stroke-width="1.5"/>`,
+			`<rect x="${x}" y="${fy}" width="${fw}" height="${fh}" rx="${FRAME_RADIUS}" fill="${COLOR_MAIN_BKG}" stroke="${COLOR_UI_INK}" stroke-width="1.5"/>`,
 			`<clipPath id="${clipId}"><rect x="${x}" y="${fy}" width="${fw}" height="${fh}" rx="${FRAME_RADIUS}"/></clipPath>`,
 			`<g clip-path="url(#${clipId})">`,
 			this.draw(
@@ -447,8 +443,8 @@ export class UiFrameEngine {
 			const mx = x + (fw - box.w) / 2;
 			const my = fy + Math.max(MODAL_MARGIN, (fh - box.h) / 2);
 			parts.push(
-				`<rect x="${x}" y="${fy}" width="${fw}" height="${fh}" fill="${DIM}"/>`,
-				`<g filter="url(#ui-shadow)"><rect x="${mx}" y="${my}" width="${box.w}" height="${box.h}" rx="${CONTROL_RADIUS}" fill="${WHITE}"/></g>`,
+				`<rect x="${x}" y="${fy}" width="${fw}" height="${fh}" fill="${COLOR_UI_SCRIM}"/>`,
+				`<g filter="url(#ui-shadow)"><rect x="${mx}" y="${my}" width="${box.w}" height="${box.h}" rx="${CONTROL_RADIUS}" fill="${COLOR_MAIN_BKG}"/></g>`,
 				this.draw(
 					modal,
 					mx + MODAL_PADDING,
@@ -1192,7 +1188,7 @@ export class UiFrameEngine {
 		// layout's empty Outlet has, faint, just outside the content.
 		if (n.outlet) {
 			const pad = OUTLET_INSET;
-			inner = `<rect x="${round(x - pad)}" y="${round(y - pad)}" width="${round(w + pad * 2)}" height="${round(h + pad * 2)}" fill="none" stroke="${MUTED}" stroke-dasharray="4,3" opacity="${OUTLET_OPACITY}"/>\n${inner}`;
+			inner = `<rect x="${round(x - pad)}" y="${round(y - pad)}" width="${round(w + pad * 2)}" height="${round(h + pad * 2)}" fill="none" stroke="${COLOR_UI_MUTED}" stroke-dasharray="4,3" opacity="${OUTLET_OPACITY}"/>\n${inner}`;
 		}
 		const attrs: string[] = [];
 		if (n.id) attrs.push(`data-id="${svgEsc(n.id)}"`);
@@ -1227,7 +1223,7 @@ export class UiFrameEngine {
 	 * baseline sits 0.4em below center, which centers a 10px bold digit
 	 * within half a pixel in both browser and librsvg font stacks. */
 	badge(cx: number, cy: number, number: number): string {
-		return `<circle cx="${round(cx)}" cy="${round(cy)}" r="${BADGE_R}" fill="${this.theme.accent}"/><text x="${round(cx)}" y="${round(cy + 4)}" text-anchor="middle" font-size="10" font-weight="700" fill="${badgeInk(this.theme.accent, this.ink)}">${number}</text>`;
+		return `<circle cx="${round(cx)}" cy="${round(cy)}" r="${BADGE_R}" fill="${COLOR_UI_ACCENT}"/><text x="${round(cx)}" y="${round(cy + 4)}" text-anchor="middle" font-size="10" font-weight="700" fill="${badgeInk(COLOR_UI_ACCENT, COLOR_UI_INK)}">${number}</text>`;
 	}
 
 	private drawNode(
@@ -1364,7 +1360,8 @@ export class UiFrameEngine {
 		const weight = selected ? 700 : this.fontWeight(n);
 		const lines = this.wrap(n.label || " ", w, size, weight);
 		const lineH = size * LINE_HEIGHT;
-		const fill = n.placeholder || n.flags.has("muted") ? MUTED : this.ink;
+		const fill =
+			n.placeholder || n.flags.has("muted") ? COLOR_UI_MUTED : COLOR_UI_INK;
 		const style =
 			n.kind === "link" && !selected ? ' text-decoration="underline"' : "";
 		const align = attributeText(n.props.align);
@@ -1418,9 +1415,13 @@ export class UiFrameEngine {
 		const size = this.fontSize(n);
 		const primary = n.flags.has("primary");
 		const selected = n.flags.has("selected") || n.flags.has("active");
-		const fill = primary ? this.ink : selected ? SURFACE : WHITE;
-		const stroke = primary ? this.ink : this.ink;
-		const text = primary ? WHITE : this.ink;
+		const fill = primary
+			? COLOR_UI_INK
+			: selected
+				? COLOR_CLUSTER_BKG
+				: COLOR_MAIN_BKG;
+		const stroke = primary ? COLOR_UI_INK : COLOR_UI_INK;
+		const text = primary ? COLOR_MAIN_BKG : COLOR_UI_INK;
 		const bh = Math.min(h, CONTROL_HEIGHT);
 		const by = y + (h - bh) / 2;
 		// A busy button keeps a spinner at its right edge: a ring with a
@@ -1441,7 +1442,7 @@ export class UiFrameEngine {
 		const r = SPINNER_R;
 		return [
 			`<g data-busy="true">`,
-			`<circle cx="${round(cx)}" cy="${round(cy)}" r="${r}" fill="none" stroke="${LINE}" stroke-width="2"/>`,
+			`<circle cx="${round(cx)}" cy="${round(cy)}" r="${r}" fill="none" stroke="${COLOR_UI_LINE}" stroke-width="2"/>`,
 			`<path d="M ${round(cx)} ${round(cy - r)} A ${r} ${r} 0 1 1 ${round(cx - r)} ${round(cy)}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round"/>`,
 			`</g>`,
 		].join("\n");
@@ -1453,7 +1454,7 @@ export class UiFrameEngine {
 		const fieldLabel = attributeText(n.props.label);
 		if (fieldLabel) {
 			parts.push(
-				`<text x="${x}" y="${fy + 11}" font-size="${FONT.sm}" font-weight="500" fill="${INK_SOFT}">${svgEsc(fieldLabel)}</text>`,
+				`<text x="${x}" y="${fy + 11}" font-size="${FONT.sm}" font-weight="500" fill="${COLOR_UI_INK_SOFT}">${svgEsc(fieldLabel)}</text>`,
 			);
 			fy += FIELD_LABEL_HEIGHT;
 		}
@@ -1462,21 +1463,21 @@ export class UiFrameEngine {
 			attributeText(n.props.placeholder) ??
 			(n.kind === "select" ? "Select…" : "");
 		const shown = value || placeholder;
-		const fill = n.flags.has("disabled") ? SURFACE : WHITE;
+		const fill = n.flags.has("disabled") ? COLOR_CLUSTER_BKG : COLOR_MAIN_BKG;
 		parts.push(
-			`<rect x="${x}" y="${fy}" width="${w}" height="${CONTROL_HEIGHT}" rx="${CONTROL_RADIUS}" fill="${fill}" stroke="${LINE}"/>`,
+			`<rect x="${x}" y="${fy}" width="${w}" height="${CONTROL_HEIGHT}" rx="${CONTROL_RADIUS}" fill="${fill}" stroke="${COLOR_UI_LINE}"/>`,
 		);
 		if (shown) {
 			const textW = n.kind === "select" ? w - 44 : w - 24;
 			parts.push(
-				`<text x="${x + 12}" y="${round(fy + CONTROL_HEIGHT / 2 + 5)}" font-size="${FONT.md}" fill="${value ? this.ink : MUTED}">${svgEsc(this.ellipsize(shown, textW, FONT.md ?? 14))}</text>`,
+				`<text x="${x + 12}" y="${round(fy + CONTROL_HEIGHT / 2 + 5)}" font-size="${FONT.md}" fill="${value ? COLOR_UI_INK : COLOR_UI_MUTED}">${svgEsc(this.ellipsize(shown, textW, FONT.md ?? 14))}</text>`,
 			);
 		}
 		if (n.kind === "select") {
 			const cx = x + w - 18;
 			const cy = fy + CONTROL_HEIGHT / 2;
 			parts.push(
-				`<path d="M ${cx - 5} ${cy - 2} L ${cx} ${cy + 3} L ${cx + 5} ${cy - 2}" fill="none" stroke="${INK_SOFT}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`,
+				`<path d="M ${cx - 5} ${cy - 2} L ${cx} ${cy + 3} L ${cx + 5} ${cy - 2}" fill="none" stroke="${COLOR_UI_INK_SOFT}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`,
 			);
 		}
 		return parts.join("\n");
@@ -1490,25 +1491,25 @@ export class UiFrameEngine {
 		const parts: string[] = [];
 		if (n.kind === "checkbox") {
 			parts.push(
-				`<rect x="${x}" y="${y + 2}" width="${CHOICE_SIZE}" height="${CHOICE_SIZE}" rx="${CONTROL_RADIUS}" fill="${checked ? this.ink : WHITE}" stroke="${checked ? this.ink : INK_SOFT}" stroke-width="1.2"/>`,
+				`<rect x="${x}" y="${y + 2}" width="${CHOICE_SIZE}" height="${CHOICE_SIZE}" rx="${CONTROL_RADIUS}" fill="${checked ? COLOR_UI_INK : COLOR_MAIN_BKG}" stroke="${checked ? COLOR_UI_INK : COLOR_UI_INK_SOFT}" stroke-width="1.2"/>`,
 			);
 			if (checked) {
 				parts.push(
-					`<path d="M ${x + 3.5} ${y + 10} L ${x + 7} ${y + 13.5} L ${x + 12.5} ${y + 6}" fill="none" stroke="${WHITE}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
+					`<path d="M ${x + 3.5} ${y + 10} L ${x + 7} ${y + 13.5} L ${x + 12.5} ${y + 6}" fill="none" stroke="${COLOR_MAIN_BKG}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
 				);
 			}
 		} else {
 			parts.push(
-				`<circle cx="${x + CHOICE_SIZE / 2}" cy="${cy}" r="${CHOICE_SIZE / 2}" fill="${WHITE}" stroke="${checked ? this.ink : INK_SOFT}" stroke-width="1.2"/>`,
+				`<circle cx="${x + CHOICE_SIZE / 2}" cy="${cy}" r="${CHOICE_SIZE / 2}" fill="${COLOR_MAIN_BKG}" stroke="${checked ? COLOR_UI_INK : COLOR_UI_INK_SOFT}" stroke-width="1.2"/>`,
 			);
 			if (checked) {
 				parts.push(
-					`<circle cx="${x + CHOICE_SIZE / 2}" cy="${cy}" r="${CHOICE_SIZE / 2 - 4}" fill="${this.ink}"/>`,
+					`<circle cx="${x + CHOICE_SIZE / 2}" cy="${cy}" r="${CHOICE_SIZE / 2 - 4}" fill="${COLOR_UI_INK}"/>`,
 				);
 			}
 		}
 		parts.push(
-			`<text x="${x + CHOICE_SIZE + 8}" y="${round(cy + size * 0.35)}" font-size="${size}" fill="${n.placeholder ? MUTED : this.ink}">${svgEsc(this.ellipsize(label, w - CHOICE_SIZE - 8, size))}</text>`,
+			`<text x="${x + CHOICE_SIZE + 8}" y="${round(cy + size * 0.35)}" font-size="${size}" fill="${n.placeholder ? COLOR_UI_MUTED : COLOR_UI_INK}">${svgEsc(this.ellipsize(label, w - CHOICE_SIZE - 8, size))}</text>`,
 		);
 		return parts.join("\n");
 	}
@@ -1521,7 +1522,7 @@ export class UiFrameEngine {
 		h: number,
 	): string {
 		const parts: string[] = [
-			`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${CONTROL_RADIUS}" fill="${SURFACE}" stroke="${LINE}"/>`,
+			`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${CONTROL_RADIUS}" fill="${COLOR_CLUSTER_BKG}" stroke="${COLOR_UI_LINE}"/>`,
 		];
 		const cx = x + w / 2;
 		const cy = y + h / 2;
@@ -1529,30 +1530,30 @@ export class UiFrameEngine {
 			const r = 10;
 			const px = x + 20;
 			parts.push(
-				`<circle cx="${px}" cy="${cy}" r="${r}" fill="${this.ink}"/>`,
-				`<path d="M ${px - 3} ${cy - 5} L ${px + 5} ${cy} L ${px - 3} ${cy + 5} Z" fill="${WHITE}"/>`,
-				`<line x1="${px + 20}" y1="${cy}" x2="${x + w - 16}" y2="${cy}" stroke="${LINE}" stroke-width="3" stroke-linecap="round"/>`,
-				`<line x1="${px + 20}" y1="${cy}" x2="${px + 20 + (w - 56) * 0.35}" y2="${cy}" stroke="${this.ink}" stroke-width="3" stroke-linecap="round"/>`,
+				`<circle cx="${px}" cy="${cy}" r="${r}" fill="${COLOR_UI_INK}"/>`,
+				`<path d="M ${px - 3} ${cy - 5} L ${px + 5} ${cy} L ${px - 3} ${cy + 5} Z" fill="${COLOR_MAIN_BKG}"/>`,
+				`<line x1="${px + 20}" y1="${cy}" x2="${x + w - 16}" y2="${cy}" stroke="${COLOR_UI_LINE}" stroke-width="3" stroke-linecap="round"/>`,
+				`<line x1="${px + 20}" y1="${cy}" x2="${px + 20 + (w - 56) * 0.35}" y2="${cy}" stroke="${COLOR_UI_INK}" stroke-width="3" stroke-linecap="round"/>`,
 			);
 		} else if (n.kind === "video") {
 			const r = Math.min(20, h * 0.25);
 			parts.push(
-				`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${this.ink}"/>`,
-				`<path d="M ${cx - r * 0.3} ${cy - r * 0.5} L ${cx + r * 0.5} ${cy} L ${cx - r * 0.3} ${cy + r * 0.5} Z" fill="${WHITE}"/>`,
+				`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${COLOR_UI_INK}"/>`,
+				`<path d="M ${cx - r * 0.3} ${cy - r * 0.5} L ${cx + r * 0.5} ${cy} L ${cx - r * 0.3} ${cy + r * 0.5} Z" fill="${COLOR_MAIN_BKG}"/>`,
 			);
 		} else {
 			const s = Math.min(40, h * 0.5, w * 0.5);
 			const ix = cx - s / 2;
 			const iy = cy - s / 2;
 			parts.push(
-				`<rect x="${ix}" y="${iy}" width="${s}" height="${s}" rx="${CONTROL_RADIUS}" fill="none" stroke="${MUTED}" stroke-width="1.5"/>`,
-				`<circle cx="${ix + s * 0.3}" cy="${iy + s * 0.3}" r="${s * 0.09}" fill="${MUTED}"/>`,
-				`<path d="M ${ix + s * 0.08} ${iy + s * 0.85} L ${ix + s * 0.38} ${iy + s * 0.5} L ${ix + s * 0.58} ${iy + s * 0.72} L ${ix + s * 0.7} ${iy + s * 0.6} L ${ix + s * 0.92} ${iy + s * 0.85}" fill="none" stroke="${MUTED}" stroke-width="1.5" stroke-linejoin="round"/>`,
+				`<rect x="${ix}" y="${iy}" width="${s}" height="${s}" rx="${CONTROL_RADIUS}" fill="none" stroke="${COLOR_UI_MUTED}" stroke-width="1.5"/>`,
+				`<circle cx="${ix + s * 0.3}" cy="${iy + s * 0.3}" r="${s * 0.09}" fill="${COLOR_UI_MUTED}"/>`,
+				`<path d="M ${ix + s * 0.08} ${iy + s * 0.85} L ${ix + s * 0.38} ${iy + s * 0.5} L ${ix + s * 0.58} ${iy + s * 0.72} L ${ix + s * 0.7} ${iy + s * 0.6} L ${ix + s * 0.92} ${iy + s * 0.85}" fill="none" stroke="${COLOR_UI_MUTED}" stroke-width="1.5" stroke-linejoin="round"/>`,
 			);
 		}
 		if (n.label && n.kind === "image" && h >= 100) {
 			parts.push(
-				`<text x="${x + 8}" y="${y + h - 8}" font-size="${FONT.xs}" fill="${MUTED}">${svgEsc(this.ellipsize(n.label, w - 16, FONT.xs ?? 11))}</text>`,
+				`<text x="${x + 8}" y="${y + h - 8}" font-size="${FONT.xs}" fill="${COLOR_UI_MUTED}">${svgEsc(this.ellipsize(n.label, w - 16, FONT.xs ?? 11))}</text>`,
 			);
 		}
 		return parts.join("\n");
@@ -1566,19 +1567,19 @@ export class UiFrameEngine {
 		h: number,
 	): string {
 		const parts: string[] = [
-			`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${CONTROL_RADIUS}" fill="${WHITE}" stroke="${LINE}"/>`,
-			`<path d="M ${x} ${y + CONTROL_HEIGHT} H ${x + w}" stroke="${LINE}"/>`,
-			`<path d="M ${x + CONTROL_RADIUS} ${y} H ${x + w - CONTROL_RADIUS} A ${CONTROL_RADIUS} ${CONTROL_RADIUS} 0 0 1 ${x + w} ${y + CONTROL_RADIUS} V ${y + CONTROL_HEIGHT} H ${x} V ${y + CONTROL_RADIUS} A ${CONTROL_RADIUS} ${CONTROL_RADIUS} 0 0 1 ${x + CONTROL_RADIUS} ${y} Z" fill="${SURFACE}"/>`,
+			`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${CONTROL_RADIUS}" fill="${COLOR_MAIN_BKG}" stroke="${COLOR_UI_LINE}"/>`,
+			`<path d="M ${x} ${y + CONTROL_HEIGHT} H ${x + w}" stroke="${COLOR_UI_LINE}"/>`,
+			`<path d="M ${x + CONTROL_RADIUS} ${y} H ${x + w - CONTROL_RADIUS} A ${CONTROL_RADIUS} ${CONTROL_RADIUS} 0 0 1 ${x + w} ${y + CONTROL_RADIUS} V ${y + CONTROL_HEIGHT} H ${x} V ${y + CONTROL_RADIUS} A ${CONTROL_RADIUS} ${CONTROL_RADIUS} 0 0 1 ${x + CONTROL_RADIUS} ${y} Z" fill="${COLOR_CLUSTER_BKG}"/>`,
 		];
 		const columns = this.tableColumns(n);
 		const colW = w / columns.length;
 		columns.forEach((col, i) => {
 			parts.push(
-				`<text x="${round(x + i * colW + 12)}" y="${round(y + CONTROL_HEIGHT / 2 + 4)}" font-size="${FONT.sm}" font-weight="600" fill="${INK_SOFT}">${svgEsc(this.ellipsize(col, colW - 20, FONT.sm ?? 12, 600))}</text>`,
+				`<text x="${round(x + i * colW + 12)}" y="${round(y + CONTROL_HEIGHT / 2 + 4)}" font-size="${FONT.sm}" font-weight="600" fill="${COLOR_UI_INK_SOFT}">${svgEsc(this.ellipsize(col, colW - 20, FONT.sm ?? 12, 600))}</text>`,
 			);
 			if (i > 0) {
 				parts.push(
-					`<line x1="${round(x + i * colW)}" y1="${y}" x2="${round(x + i * colW)}" y2="${y + h}" stroke="${LINE}"/>`,
+					`<line x1="${round(x + i * colW)}" y1="${y}" x2="${round(x + i * colW)}" y2="${y + h}" stroke="${COLOR_UI_LINE}"/>`,
 				);
 			}
 		});
@@ -1600,7 +1601,7 @@ export class UiFrameEngine {
 				cy += s.h + pad;
 				if (i < n.children.length - 1) {
 					parts.push(
-						`<line x1="${x}" y1="${round(cy - pad / 2)}" x2="${x + w}" y2="${round(cy - pad / 2)}" stroke="${SURFACE}"/>`,
+						`<line x1="${x}" y1="${round(cy - pad / 2)}" x2="${x + w}" y2="${round(cy - pad / 2)}" stroke="${COLOR_CLUSTER_BKG}"/>`,
 					);
 				}
 			});
@@ -1612,12 +1613,12 @@ export class UiFrameEngine {
 			const ry = y + CONTROL_HEIGHT + r * 32;
 			if (r > 0)
 				parts.push(
-					`<line x1="${x}" y1="${ry}" x2="${x + w}" y2="${ry}" stroke="${SURFACE}"/>`,
+					`<line x1="${x}" y1="${ry}" x2="${x + w}" y2="${ry}" stroke="${COLOR_CLUSTER_BKG}"/>`,
 				);
 			columns.forEach((_, i) => {
 				const barW = Math.max(colW * (0.45 + ((r * 7 + i * 3) % 4) * 0.1), 16);
 				parts.push(
-					`<rect x="${round(x + i * colW + 12)}" y="${ry + 12}" width="${round(barW)}" height="8" rx="${CONTROL_RADIUS}" fill="${SURFACE}"/>`,
+					`<rect x="${round(x + i * colW + 12)}" y="${ry + 12}" width="${round(barW)}" height="8" rx="${CONTROL_RADIUS}" fill="${COLOR_CLUSTER_BKG}"/>`,
 				);
 			});
 		}
@@ -1633,13 +1634,13 @@ export class UiFrameEngine {
 	): string {
 		const pad = SPACE.lg ?? 16;
 		const parts: string[] = [
-			`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${CONTROL_RADIUS}" fill="${WHITE}" stroke="${this.ink}" stroke-width="1.2"/>`,
+			`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${CONTROL_RADIUS}" fill="${COLOR_MAIN_BKG}" stroke="${COLOR_UI_INK}" stroke-width="1.2"/>`,
 		];
 		let cy = y + pad;
 		if (n.label) {
 			const size = FONT.lg ?? 18;
 			parts.push(
-				`<text x="${x + pad}" y="${round(cy + size * 1.05)}" font-size="${size}" font-weight="700" fill="${n.placeholder ? MUTED : this.ink}">${svgEsc(this.ellipsize(n.label, w - pad * 2, size, 700))}</text>`,
+				`<text x="${x + pad}" y="${round(cy + size * 1.05)}" font-size="${size}" font-weight="700" fill="${n.placeholder ? COLOR_UI_MUTED : COLOR_UI_INK}">${svgEsc(this.ellipsize(n.label, w - pad * 2, size, 700))}</text>`,
 			);
 			cy += Math.ceil(size * LINE_HEIGHT) + (SPACE.md ?? 12);
 		}
@@ -1669,17 +1670,17 @@ export class UiFrameEngine {
 	): string {
 		const label = this.boxLabel(n);
 		const parts: string[] = [
-			`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${CONTROL_RADIUS}" fill="${WHITE}" stroke="${MUTED}" stroke-dasharray="4,3"/>`,
+			`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${CONTROL_RADIUS}" fill="${COLOR_MAIN_BKG}" stroke="${COLOR_UI_MUTED}" stroke-dasharray="4,3"/>`,
 		];
 		if (n.children.length === 0) {
 			parts.push(
-				`<text x="${x + w / 2}" y="${round(y + h / 2 + 4)}" font-family="${FONT_MONO}" font-size="${FONT.sm}" fill="${INK_SOFT}" text-anchor="middle">${svgEsc(this.ellipsize(label, w - 16, FONT.sm ?? 12))}</text>`,
+				`<text x="${x + w / 2}" y="${round(y + h / 2 + 4)}" font-family="${FONT_MONO}" font-size="${FONT.sm}" fill="${COLOR_UI_INK_SOFT}" text-anchor="middle">${svgEsc(this.ellipsize(label, w - 16, FONT.sm ?? 12))}</text>`,
 			);
 			return parts.join("\n");
 		}
 		const pad = 12;
 		parts.push(
-			`<text x="${x + pad}" y="${y + 13}" font-family="${FONT_MONO}" font-size="${FONT.xs}" fill="${MUTED}">${svgEsc(this.ellipsize(label, w - pad * 2, FONT.xs ?? 11))}</text>`,
+			`<text x="${x + pad}" y="${y + 13}" font-family="${FONT_MONO}" font-size="${FONT.xs}" fill="${COLOR_UI_MUTED}">${svgEsc(this.ellipsize(label, w - pad * 2, FONT.xs ?? 11))}</text>`,
 		);
 		const innerW = w - pad * 2;
 		const { sizes } = this.columnSizes(

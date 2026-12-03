@@ -1,5 +1,6 @@
 import { FONT_SIZE_BODY } from "./style.ts";
 import { estimateTextWidth, svgEsc } from "./svg.ts";
+import { yamlText } from "./yaml.ts";
 
 /**
  * Label text as Mermaid writes it, for every diagram: entity codes, line
@@ -237,12 +238,9 @@ export function encodeText(text: string): string {
 		.replace(/\n/g, "<br/>");
 }
 
-/** The front matter that gives a diagram its title, as source lines. A
- * title in quotes of its own is quoted again, so the reader's unquoting
- * gives it back. */
+/** The front matter that gives a diagram its title, as source lines. */
 export function titleFrontMatter(title: string): string[] {
-	const quoted = /^(".*"|'.*')$/.test(title);
-	return ["---", `title: ${quoted ? `"${title}"` : title}`, "---"];
+	return ["---", `title: ${yamlText(title)}`, "---"];
 }
 
 /** `accTitle` and `accDescr` as source lines, each indented by `indent`.

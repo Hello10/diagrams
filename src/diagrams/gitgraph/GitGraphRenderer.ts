@@ -7,7 +7,7 @@ import {
 	COLOR_CHROME_MID,
 	COLOR_EDGE_DASHED,
 	COLOR_LABEL,
-	COLOR_NODE_FILL,
+	COLOR_MAIN_BKG,
 	COLOR_TEXT,
 	FONT_SIZE_LABEL,
 	FONT_SIZE_TITLE,
@@ -552,7 +552,7 @@ function drawTag(text: string, rect: Rect): string {
 		`${x + TAG_POINT - 2},${y + h}`,
 	].join(" ");
 	return [
-		`<polygon points="${outline}" fill="${COLOR_NODE_FILL}" stroke="${COLOR_CHROME_MID}" stroke-width="${STROKE_DEFAULT}" stroke-linejoin="round"/>`,
+		`<polygon points="${outline}" fill="${COLOR_MAIN_BKG}" stroke="${COLOR_CHROME_MID}" stroke-width="${STROKE_DEFAULT}" stroke-linejoin="round"/>`,
 		`<circle cx="${x + TAG_POINT - 2}" cy="${middle}" r="1.5" fill="${COLOR_CHROME_MID}"/>`,
 		`<text x="${x + TAG_POINT + 2}" y="${middle + 4}" font-size="${FONT_SIZE_LABEL}" fill="${COLOR_TEXT}">${svgEsc(text)}</text>`,
 	].join("");
@@ -570,7 +570,7 @@ function commitSymbol(
 ): string {
 	const r = COMMIT_RADIUS;
 	const ink = readableOn(color);
-	const paper = `stroke="${COLOR_NODE_FILL}" stroke-width="${STROKE_EMPHASIZED}"`;
+	const paper = `stroke="${COLOR_MAIN_BKG}" stroke-width="${STROKE_EMPHASIZED}"`;
 	const pen = `fill="none" stroke="${ink}" stroke-width="${STROKE_EMPHASIZED}"`;
 	const disc = `<circle cx="${x}" cy="${y}" r="${r}" fill="${color}" ${paper}/>`;
 	switch (symbol) {

@@ -1,15 +1,18 @@
 import { DiagramRenderer } from "../../DiagramRenderer.ts";
 import {
-	COLOR_ACTIVATION_FILL,
-	COLOR_ACTIVATION_STROKE,
+	COLOR_ACTIVATION_BKG,
+	COLOR_ACTIVATION_BORDER,
 	COLOR_CHROME_MID,
-	COLOR_COMPOUND_HEADER_FILL,
-	COLOR_EDGE,
+	COLOR_PRIMARY,
+	COLOR_LINE,
 	COLOR_EDGE_DASHED,
 	COLOR_LABEL,
-	COLOR_NODE_FILL,
-	COLOR_SUBGRAPH_BORDER,
+	COLOR_MAIN_BKG,
+	COLOR_BACKGROUND,
+	COLOR_RECT_BKG,
+	COLOR_CLUSTER_BORDER,
 	COLOR_TEXT,
+	COLOR_PRIMARY_TEXT,
 	FONT_SIZE_BODY,
 	FONT_SIZE_LABEL,
 } from "../../style.ts";
@@ -324,7 +327,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 				STMT_HEIGHT / 2,
 			);
 			out.push(
-				`<rect x="${column.x - ACTIVATION_WIDTH / 2 + offset}" y="${bar.startY}" width="${ACTIVATION_WIDTH}" height="${barHeight}" fill="${COLOR_ACTIVATION_FILL}" stroke="${COLOR_ACTIVATION_STROKE}" stroke-width="1"/>`,
+				`<rect x="${column.x - ACTIVATION_WIDTH / 2 + offset}" y="${bar.startY}" width="${ACTIVATION_WIDTH}" height="${barHeight}" fill="${COLOR_ACTIVATION_BKG}" stroke="${COLOR_ACTIVATION_BORDER}" stroke-width="1"/>`,
 			);
 		}
 
@@ -339,7 +342,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 			if (endY !== undefined) {
 				const x = column.x;
 				out.push(
-					`<path d="M ${x - 7} ${endY - 7} L ${x + 7} ${endY + 7} M ${x + 7} ${endY - 7} L ${x - 7} ${endY + 7}" fill="none" stroke="${COLOR_EDGE}" stroke-width="2"/>`,
+					`<path d="M ${x - 7} ${endY - 7} L ${x + 7} ${endY + 7} M ${x + 7} ${endY - 7} L ${x - 7} ${endY + 7}" fill="none" stroke="${COLOR_LINE}" stroke-width="2"/>`,
 				);
 			} else if (mirrored) {
 				out.push(this.renderSymbol(column, lifelineBottom));
@@ -831,7 +834,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 		ctx.counter = Math.round((ctx.counter + ctx.step) * 100) / 100;
 
 		const attrs = [
-			`stroke="${COLOR_EDGE}"`,
+			`stroke="${COLOR_LINE}"`,
 			'stroke-width="1"',
 			...(style.dashed ? ['stroke-dasharray="6,3"'] : []),
 			...(style.start
@@ -902,7 +905,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 					lines,
 					midX,
 					arrowY - 9 - more / 2,
-					` font-size="${FONT_SIZE_LABEL}" fill="${COLOR_EDGE}"`,
+					` font-size="${FONT_SIZE_LABEL}" fill="${COLOR_LINE}"`,
 				),
 			);
 			if (centralFrom) ctx.parts.push(centralDot(x1, arrowY));
@@ -1010,9 +1013,9 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 				);
 			}
 			ctx.parts.push(
-				`<rect x="${x}" y="${innerY}" width="${tag}" height="18" fill="${first ? COLOR_CHROME_MID : COLOR_SUBGRAPH_BORDER}"/>`,
-				`<text x="${x + tag / 2}" y="${innerY + 13}" text-anchor="middle" font-size="10" fill="white" font-weight="bold">${svgEsc(word)}</text>`,
-				`<text x="${x + tag + 8}" y="${innerY + 13}" font-size="${FONT_SIZE_LABEL}" font-weight="bold" fill="${COLOR_EDGE}">${svgEsc(plainLabel(section.label))}</text>`,
+				`<rect x="${x}" y="${innerY}" width="${tag}" height="18" fill="${first ? COLOR_CHROME_MID : COLOR_CLUSTER_BORDER}"/>`,
+				`<text x="${x + tag / 2}" y="${innerY + 13}" text-anchor="middle" font-size="10" fill="${COLOR_PRIMARY_TEXT}" font-weight="bold">${svgEsc(word)}</text>`,
+				`<text x="${x + tag + 8}" y="${innerY + 13}" font-size="${FONT_SIZE_LABEL}" font-weight="bold" fill="${COLOR_LINE}">${svgEsc(plainLabel(section.label))}</text>`,
 			);
 			innerY += first ? GROUP_HEADER : BRANCH_HEADER;
 			innerY = this.renderList(section.statements, ctx, innerY);
@@ -1038,9 +1041,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 		const innerY = this.renderList(stmt.statements, ctx, y + GROUP_HEADER / 2);
 		const bottom = innerY + GROUP_BOTTOM_PAD;
 		ctx.anchorY = bottom;
-		const fill = isCssColor(stmt.color)
-			? stmt.color.trim()
-			: "rgba(220, 235, 250, 0.5)";
+		const fill = isCssColor(stmt.color) ? stmt.color.trim() : COLOR_RECT_BKG;
 		ctx.backgroundParts[slot] =
 			`<rect x="${x}" y="${y}" width="${width}" height="${bottom - y}" fill="${svgEsc(fill)}" stroke="none"/>`;
 		return bottom;
@@ -1059,7 +1060,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 			const bottom =
 				this.lifelineBottom + (mirrored ? this.actorHeight : 0) + BOX_PAD;
 			out.push(
-				`<rect x="${span.lo}" y="${top}" width="${span.hi - span.lo}" height="${bottom - top}" ${boxFill(box.color)} stroke="${COLOR_SUBGRAPH_BORDER}" stroke-width="1"/>`,
+				`<rect x="${span.lo}" y="${top}" width="${span.hi - span.lo}" height="${bottom - top}" ${boxFill(box.color)} stroke="${COLOR_CLUSTER_BORDER}" stroke-width="1"/>`,
 			);
 			if (box.label) {
 				out.push(
@@ -1074,10 +1075,15 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 	private renderSymbol(column: Column, top: number): string {
 		const { x, width, lines, symbol } = column;
 		const h = this.actorHeight;
-		const dark = COLOR_COMPOUND_HEADER_FILL;
+		const dark = COLOR_PRIMARY;
 		const left = x - width / 2;
 		const inside = (cy: number) =>
-			renderLines(lines, x, cy, ' fill="white" font-weight="600"');
+			renderLines(
+				lines,
+				x,
+				cy,
+				` fill="${COLOR_PRIMARY_TEXT}" font-weight="600"`,
+			);
 		const below = () =>
 			renderLines(
 				lines,
@@ -1086,7 +1092,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 				` fill="${COLOR_TEXT}" font-weight="600"`,
 			);
 		const line = `fill="none" stroke="${dark}" stroke-width="1.5"`;
-		const shape = `fill="${COLOR_NODE_FILL}" stroke="${dark}" stroke-width="1.5"`;
+		const shape = `fill="${COLOR_MAIN_BKG}" stroke="${dark}" stroke-width="1.5"`;
 		switch (symbol) {
 			case "actor":
 				// A stick figure: head, body, arms, legs.
@@ -1127,12 +1133,12 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 				// Two boxes, one behind the other.
 				return [
 					`<rect x="${left + 6}" y="${top}" width="${width - 6}" height="${h - 6}" fill="${dark}" stroke="${dark}" stroke-width="1"/>`,
-					`<rect x="${left}" y="${top + 6}" width="${width - 6}" height="${h - 6}" fill="${dark}" stroke="white" stroke-width="1"/>`,
+					`<rect x="${left}" y="${top + 6}" width="${width - 6}" height="${h - 6}" fill="${dark}" stroke="${COLOR_BACKGROUND}" stroke-width="1"/>`,
 					renderLines(
 						lines,
 						x - 3,
 						top + 6 + (h - 6) / 2,
-						' fill="white" font-weight="600"',
+						` fill="${COLOR_PRIMARY_TEXT}" font-weight="600"`,
 					),
 				].join("");
 			case "queue": {
@@ -1140,7 +1146,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 				const r = 6;
 				return [
 					`<path d="M ${left + r} ${top} L ${left + width - r} ${top} A ${r} ${h / 2} 0 0 1 ${left + width - r} ${top + h} L ${left + r} ${top + h} A ${r} ${h / 2} 0 0 1 ${left + r} ${top} Z" fill="${dark}" stroke="${dark}" stroke-width="1"/>`,
-					`<path d="M ${left + width - r} ${top} A ${r} ${h / 2} 0 0 0 ${left + width - r} ${top + h}" fill="none" stroke="${COLOR_SUBGRAPH_BORDER}" stroke-width="1"/>`,
+					`<path d="M ${left + width - r} ${top} A ${r} ${h / 2} 0 0 0 ${left + width - r} ${top + h}" fill="none" stroke="${COLOR_CLUSTER_BORDER}" stroke-width="1"/>`,
 					inside(top + h / 2),
 				].join("");
 			}
@@ -1251,14 +1257,14 @@ function autonumberBadge(cx: number, cy: number, num: number): string {
 	const [size, drop] =
 		text.length > 3 ? [6.5, 2.5] : text.length > 2 ? [8, 3] : [11, 4];
 	return [
-		`<circle cx="${cx}" cy="${cy}" r="${AUTONUMBER_RADIUS}" fill="${COLOR_COMPOUND_HEADER_FILL}" stroke="white" stroke-width="2"/>`,
-		`<text x="${cx}" y="${cy + drop}" text-anchor="middle" font-size="${size}" fill="white" font-weight="bold">${text}</text>`,
+		`<circle cx="${cx}" cy="${cy}" r="${AUTONUMBER_RADIUS}" fill="${COLOR_PRIMARY}" stroke="${COLOR_BACKGROUND}" stroke-width="2"/>`,
+		`<text x="${cx}" y="${cy + drop}" text-anchor="middle" font-size="${size}" fill="${COLOR_PRIMARY_TEXT}" font-weight="bold">${text}</text>`,
 	].join("\n");
 }
 
 /** The dot of a central connection, on a lifeline. */
 function centralDot(cx: number, cy: number): string {
-	return `<circle cx="${cx}" cy="${cy}" r="${CENTRAL_RADIUS}" fill="${COLOR_NODE_FILL}" stroke="${COLOR_EDGE}" stroke-width="1.2"/>`;
+	return `<circle cx="${cx}" cy="${cy}" r="${CENTRAL_RADIUS}" fill="${COLOR_MAIN_BKG}" stroke="${COLOR_LINE}" stroke-width="1.2"/>`;
 }
 
 /** Lines of small text starting at `x`, centred on `cy`. */

@@ -295,7 +295,7 @@ describe("styling", () => {
 		const light = draw("  classDef c fill:white\n  a:::c");
 		const dark = draw("  classDef c fill:#123\n  a:::c");
 		expect(light).toMatch(/<text [^>]*fill="#333"[^>]*>a</);
-		expect(dark).toMatch(/<text [^>]*fill="white"[^>]*>a</);
+		expect(dark).toMatch(/<text [^>]*fill="#ffffff"[^>]*>a</);
 		// A state with a fill of its own gets an outline, as Mermaid's have.
 		expect(light).toMatch(/<rect [^>]*fill="white" stroke="#1f2937"/);
 	});
@@ -315,7 +315,7 @@ describe("styling", () => {
 	test("a state no class names is the plain dark box", () => {
 		const svg = draw("  classDef unused fill:#f00\n  a");
 		expect(svg).toMatch(
-			/<rect [^>]*rx="6" ry="6" fill="#1f2937"\/>\s*<text [^>]*fill="white" font-weight="600">a</,
+			/<rect [^>]*rx="6" ry="6" fill="#1f2937"\/>\s*<text [^>]*fill="#ffffff" font-weight="600">a</,
 		);
 	});
 });

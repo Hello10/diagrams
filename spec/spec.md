@@ -32,6 +32,7 @@ The first line of a source names its diagram type. The Mermaid types take the he
 | Sankey | `sankey` | `sankey-beta` | as written |
 | Git graph | `gitGraph` | | as written |
 | UI | `ui` | | any |
+| Story | none: opens with `persona:` | | as written |
 
 A flowchart header may carry a direction (`flowchart LR`) and, after a `;`, statements. A sequence or state header may share its line with the first statement. A class or Sankey header is alone on its line. A journey, XY chart, or git graph header may share its line with the first statement; an XY chart header may carry an orientation (`xychart horizontal`) and a git graph header a direction (`gitGraph TB:`). Whichever header is written, the AST's `type` is the diagram's type key: `sequenceDiagram`, `stateDiagram`, `flowchart`, `classDiagram`, `journey`, `xychart`, `sankey`, `gitGraph`, or `ui`.
 
@@ -40,7 +41,7 @@ A flowchart header may carry a direction (`flowchart LR`) and, after a `;`, stat
 - **Arrow vocabulary.** Sequence: all 26 Mermaid 12 arrows (§5.2). State: `-->`. Flowchart: every link form, with text written `-->|label|` or `-- label -->` (§5.3). Class: every relationship form (§5.5).
 - **Block keywords closed by `end`.** `loop`/`end`, `alt`/`else`/`end`, `par`/`and`/`end`, `break`/`end`, `rect`/`end`, `subgraph`/`end`.
 - **Comments.** `%% ...`.
-- **Directives.** `%%{...}%%`. The sequence diagram reads `wrap` and two `init` settings, the UI diagram reads `theme`, and the rest pass over them (§4.7).
+- **Directives.** `%%{...}%%`. Every diagram reads the `themeVariables` of an `init` directive, the sequence diagram reads `wrap` and two more `init` settings, and the rest is passed over (§4.7).
 - **Front matter.** A `---` block before the header gives the diagram its `title`; its `config` is passed over (§4.7).
 - **Title and accessibility.** `accTitle` and `accDescr` in every diagram. `title` as a statement where Mermaid has one (sequence), and from front matter in every diagram (§4.5).
 - **Styling and links.** `classDef`, `class`, `:::`, `style`, `linkStyle`, and `click`, in the diagrams Mermaid has them in (§5.1, §5.3, §5.5).
@@ -118,6 +119,7 @@ The library's purpose is to support **living specifications** — documentation 
 | 4 | XY chart | `xychart` (also `xychart-beta`) | Implemented to the Mermaid 12.4.0 grammar (§5.7) |
 | 4 | Sankey | `sankey` (also `sankey-beta`) | Implemented to the Mermaid 12.4.0 grammar (§5.8) |
 | 4 | Git graph | `gitGraph` | Implemented to the Mermaid 12.4.0 grammar (§5.9) |
+| 5 | Story | `story` (no header; opens with `persona:`) | Implemented to §5.10: parser, three-column renderer, links |
 
 ### Further diagram types
 
@@ -309,7 +311,7 @@ The registry is a single global `Map<string, Diagram>`. `detectDiagram(firstLine
 
 ```ts
 parse(source: string): ParseResult<AST>
-render(ast: DiagramAST): string
+render(ast: DiagramAST, options?: RenderOptions): string
 toJSON(ast: DiagramAST): string
 fromJSON(json: string): DiagramAST
 toPlaintext(ast: DiagramAST): string
@@ -319,17 +321,49 @@ highlight(source: string): HighlightSpan[]
 - `parse()` takes any front matter off (§4.7), finds the first line that is not blank and not a `%%` comment or directive, routes through `detectDiagram()`, and runs the matched diagram's parser. It never throws: an empty source, and a first line no registered diagram detects, are each a failed `ParseResult` with one error.
 - `highlight()` finds the diagram the same way and returns its highlighting as spans (§4.9). It never throws.
 - `render()` and `toPlaintext()` look up the diagram by `ast.type` and dispatch. They throw if the type is unregistered, since the AST should not exist without a corresponding registration.
+- `render()` takes two options. `link` says where a drawn thing leads (§5.10, "Links"). `themeVariables` is the faces and colours to draw in.
 - `toJSON` / `fromJSON` are thin `JSON.stringify` / `JSON.parse` wrappers. The AST is plain data and survives serialization without ceremony.
+
+**Theme variables.** Every diagram type draws in the theme variables: the faces and colours of `ThemeVariables` in `src/style.ts`. One has Mermaid's name wherever Mermaid's `themeVariables` name the same thing, and a name of ours only where Mermaid has none:
+
+| Variable | What it paints |
+|---|---|
+| `fontFamily`, `fontMono` | The face of text, and of code and identifiers |
+| `background` | The page the drawing sits on |
+| `textColor` | Text, and anything that names no colour of its own |
+| `primaryColor`, `primaryTextColor` | The fill of what stands out (a participant, a state, the header strip of a class or a group, a badge), and the text on it |
+| `lineColor`, `edgeThick`, `edgeDashed` | Edges and their arrowheads; emphasized edges; lifelines and separators |
+| `mainBkg`, `nodeBorder` | A node's fill and border |
+| `clusterBkg`, `clusterBorder`, `titleColor` | A subgraph's fill, border, and label |
+| `noteBkgColor`, `noteBorderColor`, `noteFold` | A sticky note |
+| `activationBkgColor`, `activationBorderColor`, `rectBkgColor` | A sequence diagram's activation bars and `rect` regions |
+| `label`, `subdued`, `textDim`, `chromeMid`, `chromeLight` | Edge labels, quiet text, and the borders of panels and groups |
+| `uiInk`, `uiAccent`, `uiInkSoft`, `uiMuted`, `uiLine`, `uiScrim`, `uiShadow` | The ui diagram (§5.4) |
+| `series` | The ordered colours that tell actors, series, flows, and branches apart |
+
+A drawing takes its variables from three places, a later one laid over an earlier, each naming only what it changes:
+
+1. `DEFAULT_THEME_VARIABLES`.
+2. The `themeVariables` given to `render`: the one theme whoever draws the diagrams has.
+3. The document's own, from its front matter or an `init` directive (§4.7), kept on the AST as `themeVariables`.
+
+A colour a document gives one of its things (a `classDef`, a `style`, a `rect` region) comes before all three. This is Mermaid's order.
+
+```ts
+render(ast, { themeVariables: { background: "#0d1117", textColor: "#e6edf3", mainBkg: "#161b22" } })
+```
+
+`background` is the page the drawing sits on, which the host paints: a drawing has no background of its own, and uses `background` to lift a label or a mark off the lines behind it. Mermaid's variables are taken by name only: none is derived from another, a variable of Mermaid's that names nothing drawn here is passed over, and Mermaid's named themes are not drawn. A renderer writes no colour of its own: each is a theme variable or the document's (`src/theme.test.ts` draws every example in variables none of which is the default's and fails on any other colour).
 
 The UI diagram adds a set form, for an app kept as several documents that import each other (§5.4.1, "Modules"). Each takes one argument:
 
 ```ts
 parseUiApp({ documents: Record<string, string>, resolve?: (module: string) => string | undefined }): ParseResult<UiAppAST>
-renderUiApp(app: UiAppAST): string
+renderUiApp(app: UiAppAST, options?: RenderOptions): string
 ```
 
 - `parseUiApp` parses every document syntactically first, then checks each against the others' declarations, so documents may import each other in cycles. The keys of `documents` are the module strings the documents name each other by. `resolve` supplies documents the set refers to but does not draw: their declarations are checked against, and their screens draw as stubs. Every error carries the `module` it is in. The set must have exactly one screen at `/`.
-- `renderUiApp` draws the storyboard of the set: the flow across every document, then each document's layouts, screens, and components under its module name, in its own theme.
+- `renderUiApp` draws the storyboard of the set: the flow across every document, then each document's layouts, screens, and components under its module name, in its own theme variables. The flow is drawn in those of the document that holds the screen at `/`.
 - A `ParseResult` that is `ok` may carry `warnings`: a `use` of a module that is neither an adapter nor a document in reach is one.
 
 ### 4.5 AST shape
@@ -388,13 +422,15 @@ type ParseResult<T> =
 
 ### 4.7 Front matter & directives
 
-**Front matter.** A Mermaid front matter block, from `---` to `---`, may open a source; only whitespace may come before it. `parse()` in `src/api.ts` handles it for every diagram type. The block's `title` becomes the AST's `title`, unless the diagram has a title statement of its own that names it. Its `config` (Mermaid's theme, look, and layout settings) is ignored. The block is blanked out rather than removed before the diagram's parser sees the source, so every error and every highlight span keeps its line number. `highlight()` marks each line of the block as `directive`.
+**Front matter.** A Mermaid front matter block, from `---` to `---`, may open a source; only whitespace may come before it. `readDocumentSettings` in `src/documentSettings.ts` reads it for every diagram type, and for each document of a ui app. The block's `title` becomes the AST's `title`, unless the diagram has a title statement of its own that names it. Its `config.themeVariables` become the AST's `themeVariables` (§4.4). The rest of its `config` (Mermaid's theme name, look, and layout settings) is passed over. The block is blanked out rather than removed before the diagram's parser sees the source, so every error and every highlight span keeps its line number. `highlight()` marks each line of the block as `directive`.
 
 ```
 ---
 title: Checkout
 config:
-  look: handDrawn
+  themeVariables:
+    primaryColor: "#002676"
+    lineColor: "#FDB515"
 ---
 stateDiagram-v2
   [*] --> Cart
@@ -402,7 +438,11 @@ stateDiagram-v2
   Payment --> [*]
 ```
 
-**Directives.** `%%{...}%%`. `SourceParser` blanks directives out of what a Mermaid parser scans and marks them `directive` for highlighting. The sequence parser reads `%%{wrap}%%`, and the `sequence.mirrorActors` and `wrap` settings of an `init` directive (§5.2). Any other directive, and any other `init` setting, configures Mermaid's own renderer and has no effect here. The UI diagram consumes one directive, `%%{theme ink=… accent=…}%%` (§5.4.1), and rejects any other. Future use: render hints.
+The block is YAML, read by `src/yaml.ts`: keys nested by indentation, lists of `- ` items, plain or quoted values, and `#` comments. That is the part of YAML a title and theme variables are written in, and the library depends on nothing to read it. A `{…}` or `[…]` on one line, a `|` or `>` block of text, and an anchor are left unread; where one could hold theme variables it is a warning.
+
+A theme variable is a colour (a name, a hex colour, or an `rgb()`, `rgba()`, `hsl()`, or `hsla()` call), `fontFamily` and `fontMono` are lists of font names, and `series` is a list of colours. A value that is none of these is left out with a warning. A colour that starts with `#` goes in quotes, since YAML reads a bare `#` as the start of a comment; one written bare is a warning. `toPlaintext()` writes a document's theme variables back into its front matter.
+
+**Directives.** `%%{...}%%`. `SourceParser` blanks directives out of what a Mermaid parser scans and marks them `directive` for highlighting. An `init` or `initialize` directive holds the same `config` as front matter, as JSON, with single quotes read as double. Its `themeVariables` are laid over the front matter's for every diagram type, as Mermaid lays them. The sequence parser reads `%%{wrap}%%`, and the `sequence.mirrorActors` and `wrap` settings of an `init` directive (§5.2). Any other directive, and any other `init` setting, configures Mermaid's own renderer and has no effect here. In a UI diagram any directive but `init` is an error.
 
 ### 4.8 Library adapters (extension point)
 
@@ -436,6 +476,8 @@ What the diagrams have in common lives in `src/`, outside any one diagram's fold
 |--------|---------------|
 | `SourceParser.ts` | The base of every Mermaid parser (§4.2) |
 | `DiagramRenderer.ts` | The base of every renderer: the SVG envelope, with `accTitle` and `accDescr` as `<title>` and `<desc>`, and the room a title takes |
+| `documentSettings.ts` | What a document says of itself before its diagram: front matter and `init` directives, read once for every diagram type into a title, theme variables, and warnings (§4.7). Writes theme variables back into canonical source |
+| `yaml.ts` | The part of YAML front matter is written in (§4.7) |
 | `text.ts` | Label text as Mermaid writes it: entity codes (`#quot;`, `#9829;`), `<br>` and `\n` line breaks (and the decoding for diagrams where `\n` is not a break), quoted and markdown strings, the bold and italic runs of a markdown string, a `<text>` element of several lines, word wrap, and the encoding that writes text back as source |
 | `styling.ts` | `classDef`, `class`, `:::`, `style`, and `linkStyle` resolved to the declarations that apply to one node or line, later ones winning; the link, tooltip, and callback a `click` statement gives; the check that a word is a CSS colour; the guard that keeps a script URL out of the SVG |
 | `ScopedRenderer.ts` | The base of the flowchart, state, and class renderers: the tree of nested scopes, each scope's flow direction, the recursive layout of a scope, where a thing sits in the whole drawing, and the walks that draw compounds, nodes, and edges. A renderer supplies its node sizes, its compound padding, and how it draws each thing |
@@ -444,7 +486,7 @@ What the diagrams have in common lives in `src/`, outside any one diagram's fold
 | `edgeRouter.ts` | Paths and label positions for the edges of a layered graph: straight drops, jogs, chains through virtual nodes, twin arcs for a two-way pair, a branching fork, back edges up a channel, self loops |
 | `svg.ts` | SVG primitives: the root element, escaping, text-width estimates, the diagram title, edge labels, end markers (arrowheads, circles, crosses), the frame of a compound container, the sticky note |
 | `numbers.ts` | `clamp`, and the one-decimal format coordinates are written in |
-| `style.ts` | The design tokens every renderer draws with: fonts, sizes, inks, strokes, and the series colors that tell actors, series, flows, and branches apart, in a fixed order whose neighbours stay distinct to color-blind readers |
+| `style.ts` | The design tokens every renderer draws with. The faces and colours are the theme variables (§4.4), `DEFAULT_THEME_VARIABLES` their default values, and `withThemeVariables` what sets them for one drawing; sizes, strokes, and radii are fixed. A renderer reads a token when it draws, never when its module loads |
 | `legend.ts` | A legend's entries wrapped into rows |
 
 The flowchart, state, and class renderers lay out nested scopes (subgraphs, composite states, namespaces) the same way, through `ScopedRenderer.ts`: a scope is laid out on its own with `layout.ts`, takes part in its parent's layout as one box of that size, and is turned onto its direction with `orientation.ts`. The flowchart and state renderers and the UI flow route their edges with `edgeRouter.ts`.
@@ -765,7 +807,7 @@ type SequenceStatement =
 | `autonumber` with a start, a step, and `off` | Drawn |
 | Title / accTitle / accDescr | Supported |
 | `link`, `links`, `properties`, `details` | Parsed onto the participant; not drawn |
-| `init` directive settings other than `sequence.mirrorActors` and `wrap` | Ignored |
+| `init` directive settings other than `sequence.mirrorActors`, `wrap`, and `themeVariables` | Ignored |
 
 #### Known issues
 
@@ -964,7 +1006,7 @@ Renderer-side concepts that aren't AST-level:
 | accTitle / accDescr | Supported |
 | Title | From front matter; Mermaid has no title statement here |
 | Curves: `@{ curve: … }`, `linkStyle … interpolate …` | Parsed; not drawn |
-| Front matter `config` and `init` directives (theme, look, layout) | Ignored |
+| Front matter `config` and `init` directives: theme name, look, layout | Ignored; `themeVariables` are read (§4.7) |
 
 #### Future enhancements
 
@@ -1099,7 +1141,7 @@ A condition is a data path (true when it holds a value), a mode `@name`, or an i
 
 **Where the app opens.** The screen whose `route=/`. A document on its own need not have one; a set rendered together must have exactly one across its documents.
 
-**Theme.** `%%{theme ink=#002676 accent=#FDB515}%%` anywhere at document level sets the rendering colors, in the language's own `key=value` form. `ink` is the interface's own color: frame borders, buttons, headings, text, the flow's screen outlines. `accent` is the callout badges, which draw as an accent disc with a numeral in white or in the ink, whichever contrasts with the accent, so a badge is distinct from any control it sits on. Both are hex colors; either may be left out. The defaults are `ink=#1f2937 accent=#3299f6`. Grays for secondary text, lines, and surfaces are the renderer's and are not themed.
+**Theme.** A ui document is drawn in the theme variables like every other diagram (§4.4), and sets its own in its front matter (§4.7). `uiInk` is the interface's own color: frame borders, buttons, headings, text, the flow's screen outlines. `uiAccent` is the callout badges, which draw as an accent disc with a numeral in `primaryTextColor` or in the ink, whichever contrasts with the accent, so a badge is distinct from any control it sits on. They are `#1f2937` and `#3299f6` by default. The grays for secondary text, lines, and surfaces are `uiInkSoft`, `uiMuted`, `uiLine`, and `clusterBkg`.
 
 **Title.** `title Text`, `accTitle Text`, and `accDescr Text`, each on a line of its own at document level. The text is the rest of the line as written, trimmed. A `:` after the keyword is optional and is not part of the text: `title: Sign-in flow` and `title Sign-in flow` are the same. What each is for is in §4.5.
 
@@ -1589,7 +1631,7 @@ type XyPoint = { value: number; label?: string };
 | A chart with no `line` or `bar` | Error; Mermaid reads it and fails when it draws |
 | A second header | Error; Mermaid's grammar reads any number of headers before the first statement |
 | Front matter `config.xyChart`: `width`, `height`, `showDataLabel`, `showDataLabelOutsideBar`, `showTitle`, `showLegend`, `chartOrientation`, font sizes, paddings, and the `xAxis` / `yAxis` settings | Ignored (§4.7) |
-| Front matter `config.themeVariables.xyChart`: `plotColorPalette`, `titleColor`, and the other colours | Ignored (§4.7) |
+| Front matter `config.themeVariables.xyChart`: `plotColorPalette`, `titleColor`, and the other colours | Ignored. The shared theme variables are read (§4.7) |
 
 #### Known issues
 
@@ -1893,7 +1935,7 @@ type GitProblem = { statement: number; message: string; severity: 'error' | 'war
 | A commit id used twice | Warning; the later commit replaces the earlier, as in Mermaid |
 | Title / accTitle / accDescr | Supported |
 | Ids of commits written without one | Seven hex digits from the commit's place in the sequence; Mermaid's are random |
-| `config` in front matter and `init` directives (`showBranches`, `showCommitLabel`, `rotateCommitLabel`, `mainBranchName`, `mainBranchOrder`, `parallelCommits`, themes, theme variables) | Ignored: the defaults apply |
+| `config` in front matter and `init` directives (`showBranches`, `showCommitLabel`, `rotateCommitLabel`, `mainBranchName`, `mainBranchOrder`, `parallelCommits`, theme names, the `git0` to `git7` variables) | Ignored: the defaults apply. The shared theme variables are read (§4.7) |
 
 Of the 35 examples in Mermaid's `gitgraph.md`, 34 parse, draw, highlight, and write back to an equal AST. The one that does not sets `mainBranchName: 'MetroLine1'` and checks that branch out.
 
@@ -1904,6 +1946,109 @@ Of the 35 examples in Mermaid's `gitgraph.md`, 34 parse, draw, highlight, and wr
 - A line to a commit that a later commit of the same id replaced is not drawn.
 - Text after `accTitle:` or `accDescr:` runs to the end of its line: a `%%` there is part of the text, where Mermaid ends the text at it.
 - `%%{…}%%` is blanked wherever it stands, inside a string too.
+
+### 5.10 Story
+
+**Type key:** `story`
+**Detection:** a story has no header. Its first line opens with `persona:`.
+
+A story says who wants a behavior, what they do, and what they get, and gives the behavior as scenarios. It is not a Mermaid type. `StoryParser` is the one reader of the format: the drawing, the errors, and the highlighting all come from it.
+
+#### Grammar
+
+```
+persona: Visitor
+action: sign up and create a first project
+benefit: start using it within a minute
+
+scenario: From sign-up to first project
+  given: a person who does NOT have an account
+  when: they enter an email and a password, then (press Enter OR click &&app(SignUp #submit))
+  then: an account exists that is NOT confirmed AND a confirmation link is sent to its address
+  emits: account.created(account)
+  when: they open the link &&app(Confirm #open)
+  then: the account is confirmed AND they are on &&app(Dashboard)
+
+scenario: @manual Welcome email reads well
+  given: an account that is confirmed
+  when: the welcome email arrives
+  then: it names the person AND it links to &&docs(GettingStarted)@now
+```
+
+- **Fields.** Every line is a keyword, a colon, and its text. A line that starts with no keyword carries on the text of the field before it. Indentation means nothing.
+- **Story.** `persona:`, `action:`, and `benefit:`, each once, before the scenarios.
+- **Scenario.** `scenario: [@automated|@manual] Name`. The tag is the scenario's verification and defaults to `@automated`. Names are unique within a story.
+- **Steps.** One `given:`, then one or more `when:` and `then:` pairs in order.
+- **Events.** `emits: name(field, field)` after the `then:` the event happens at. A `then:` may have several.
+- **Logic.** A step's text holds AND, OR, NOT, and parens with their ordinary meaning: NOT binds first, then AND, then OR. Only the capitals are operators. Parens around text that holds no AND or OR are text. An operator stands on its own: `OR,` is text, and is reported as a warning.
+- **Literal text.** Text in double quotes or in a code span is text whatever it holds.
+- **References.** `&&interface(element)` names an element of an interface's definition, and `&type(id)` names an entity. Either may carry a qualifier: `@now`, `@next`, `@2`, `@1.4.0`. The parens balance, so an element may hold them. A reference may appear in any text but a scenario's name and an event.
+
+#### AST
+
+```ts
+type StoryAST = DiagramAST & {
+  type: 'story';
+  persona: StoryPart[];
+  action: StoryPart[];
+  benefit: StoryPart[];
+  scenarios: StoryScenario[];
+};
+
+type StoryScenario = {
+  name: string;
+  verification: 'automated' | 'manual';
+  given: StoryExpr;
+  acts: StoryAct[];                       // each when with its then
+};
+
+type StoryAct = { when: StoryExpr; then: StoryExpr; emits: StoryEvent[] };
+type StoryEvent = { name: string; fields: string[] };
+
+type StoryExpr =
+  | { kind: 'or'; items: StoryExpr[] }
+  | { kind: 'and'; items: StoryExpr[] }
+  | { kind: 'condition'; parts: StoryPart[] };
+
+type StoryPart =
+  | { kind: 'text'; text: string }
+  | { kind: 'not' }                       // what follows it does not hold
+  | { kind: 'group'; expr: StoryExpr }    // parens holding AND or OR
+  | { kind: 'element'; interface: string; element: string; qualifier?: string }
+  | { kind: 'reference'; type: string; id: string; qualifier?: string };
+```
+
+`storyRuns(scenario)` is how many times the scenario's test runs: once for every combination of the alternatives its `given` and its `when`s offer. An OR in a `then` is one check that passes when either outcome holds. A group NOT applies to is one state.
+
+#### Rendering
+
+- The story is a band across the top: persona, action, and benefit, each over the column it leads to.
+- Each scenario has its name, its verification, and its number of runs when that is more than one.
+- Given, when, and then are three columns, the same for every scenario, so each can be read down the page. A further act is drawn below the last, joined from the `then` before it.
+- Each box has a dark bar across its top with the step's name in it, the frame the state and flowchart diagrams give a compound.
+- Conditions joined by AND are stacked, with a rule across the whole box between them and AND as a badge in the middle of it. Alternatives joined by OR are stacked the same way on a dashed rule. A group is a frame of its own inside its condition, and its rules cross the frame. An alternative that is several conditions joined by AND is framed the same way, since AND binds tighter than OR. NOT is a badge where it is written.
+- One space sets a box: between its edge and what it holds, and between a line of text and a rule, above it or below. The rule over a box's events is spaced as a rule between conditions is.
+- Every colour is one of the shared tokens in `style.ts`.
+- A reference is a chip naming its interface and element, or its type and id. Events are listed in the box of the `then` they follow.
+- A column widens to fit a reference too long to wrap.
+
+#### Links
+
+`render(ast, { link })` takes a function from what a drawn thing is to where it leads. The renderer wraps the drawn thing in that link; it never decides an address itself. A story asks for these identities:
+
+| Kind | Fields | Drawn as |
+|------|--------|----------|
+| `element` | `interface`, `element`, `qualifier` | a chip |
+| `reference` | `type`, `id`, `qualifier` | a chip |
+| `scenario` | `name` | the scenario's name |
+| `event` | `name` | an `emits` line |
+
+Each is also marked in the SVG whether linked or not: `data-element`, `data-reference`, `data-scenario`, `data-event`.
+
+#### Known issues
+
+- Text is measured by estimate. Words with a chip or a badge after them are held to their measured width with `textLength`, which a renderer that ignores it draws with a looser or tighter gap.
+- `link` is read by the story renderer only. The other diagram types take the option and ignore it.
 
 ## 6. Examples viewer
 
@@ -1987,7 +2132,13 @@ Diagram, SourceParser, DiagramRenderer
 
 // The built-in diagrams
 FlowchartDiagram, SequenceDiagram, StateDiagram, ClassDiagram, UiDiagram
-JourneyDiagram, XyChartDiagram, SankeyDiagram, GitGraphDiagram
+JourneyDiagram, XyChartDiagram, SankeyDiagram, GitGraphDiagram, StoryDiagram
+
+// Story
+storyRuns
+
+// Theme variables
+DEFAULT_THEME_VARIABLES
 
 // UI diagram
 renderUiStoryboard, renderUiFlow, renderUiAscii
@@ -2000,13 +2151,15 @@ renderValue, attributeText
 
 // Types
 BaseElementNode, DiagramAST, ParseError, ParseResult
+RenderOptions, Identity, Link, ThemeVariables
 HighlightKind, HighlightRange, HighlightSpan
-UiAST, UiAppAST, UiComponent, UiImportedDecl, UiNode, UiTheme
+UiAST, UiAppAST, UiComponent, UiImportedDecl, UiNode
 UiLibraryAdapter, UiElementAdapter, UiRenderType, UiElementContract
 UiSvgRenderContext, UiAsciiRenderContext
 UiValue, UiCall, UiArgs, UiContent, UiData, UiHandleRef
 FlowchartAST, StateDiagramAST, SequenceDiagramAST, ClassDiagramAST
 JourneyDiagramAST, XyChartAST, SankeyAST, GitGraphAST
+StoryAST, StoryScenario, StoryAct, StoryEvent, StoryExpr, StoryPart
 ```
 
 The package has one entry point; there are no subpath exports.

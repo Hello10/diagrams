@@ -5,7 +5,7 @@ import {
 	segmentIntersectsRect,
 	segmentRect,
 } from "../../geometry.ts";
-import { COLOR_SERIES } from "../../style.ts";
+import { COLOR_SERIES, seriesColor } from "../../style.ts";
 import { XyChartParser } from "./XyChartParser.ts";
 import { XyChartRenderer } from "./XyChartRenderer.ts";
 
@@ -45,7 +45,9 @@ const coordinates = (d: string) => {
 	);
 };
 
-const [BLUE, ORANGE, GREEN] = COLOR_SERIES;
+const BLUE = seriesColor(0);
+const ORANGE = seriesColor(1);
+const GREEN = seriesColor(2);
 
 const SALES = `xychart
   title "Sales Revenue"
@@ -155,7 +157,7 @@ describe("series", () => {
 		);
 		const inSeriesColor = [...drawing.matchAll(/<text[^>]*fill="([^"]+)"/g)]
 			.map((m) => m[1] ?? "")
-			.filter((fill) => (COLOR_SERIES as readonly string[]).includes(fill));
+			.filter((fill) => COLOR_SERIES.includes(fill));
 		expect(inSeriesColor).toEqual([]);
 		expect(drawing).toContain(GREEN);
 	});

@@ -1,10 +1,14 @@
 import { DiagramRenderer } from "../../DiagramRenderer.ts";
+import {
+	COLOR_UI_INK,
+	COLOR_UI_LINE,
+	withThemeVariables,
+} from "../../style.ts";
 import { svgEsc } from "../../svg.ts";
 import { UiFlowRenderer } from "./UiFlowRenderer.ts";
 import {
 	CANVAS_PAD,
 	FONT,
-	INK,
 	SECTION_GAP,
 	TIER_GAP,
 	TIER_HEADING_H,
@@ -25,7 +29,11 @@ const DOCUMENT_HEADING_H = 56;
 export class UiAppRenderer extends DiagramRenderer<UiAppAST> {
 	private built?: { width: number; height: number; body: string };
 	private readonly lead: UiAST | undefined;
-	private readonly boards: { module: string; board: UiStoryboardRenderer }[];
+	private readonly boards: {
+		module: string;
+		ast: UiAST;
+		board: UiStoryboardRenderer;
+	}[];
 
 	constructor(app: UiAppAST) {
 		super(app);
@@ -35,7 +43,7 @@ export class UiAppRenderer extends DiagramRenderer<UiAppAST> {
 		this.boards = app.order.flatMap((module) => {
 			const ast = app.documents[module];
 			return ast
-				? [{ module, board: new UiStoryboardRenderer({ ast, app }) }]
+				? [{ module, ast, board: new UiStoryboardRenderer({ ast, app }) }]
 				: [];
 		});
 	}
@@ -83,10 +91,10 @@ export class UiAppRenderer extends DiagramRenderer<UiAppAST> {
 		let right = 0;
 
 		if (this.lead) {
-			const flow = new UiFlowRenderer({
-				ast: this.lead,
-				app: this.ast,
-			}).inline();
+			const lead = this.lead;
+			const flow = withThemeVariables([lead.themeVariables], () =>
+				new UiFlowRenderer({ ast: lead, app: this.ast }).inline(),
+			);
 			if (flow.svg) {
 				parts.push(tierHeading("Flow", CANVAS_PAD, cy));
 				cy += TIER_HEADING_H;
@@ -98,11 +106,15 @@ export class UiAppRenderer extends DiagramRenderer<UiAppAST> {
 			}
 		}
 
-		for (const { module, board } of this.boards) {
+		for (const { module, ast, board } of this.boards) {
 			if (cy > CANVAS_PAD) cy += TIER_GAP - SECTION_GAP;
 			parts.push(documentHeading(module, CANVAS_PAD, cy));
 			cy += DOCUMENT_HEADING_H;
-			const tiers = board.tiers({ y0: cy, first: true });
+			// Each document is drawn in its own theme variables.
+			const y0 = cy;
+			const tiers = withThemeVariables([ast.themeVariables], () =>
+				board.tiers({ y0, first: true }),
+			);
 			parts.push(tiers.svg);
 			cy = tiers.bottom;
 			right = Math.max(right, tiers.right);
@@ -121,8 +133,8 @@ export class UiAppRenderer extends DiagramRenderer<UiAppAST> {
 
 function tierHeading(text: string, x: number, y: number): string {
 	return [
-		`<text x="${x}" y="${y + 20}" font-size="${FONT.xl}" font-weight="700" fill="${INK}">${svgEsc(text)}</text>`,
-		`<line x1="${x}" y1="${y + 32}" x2="${TIER_RULE_END}" y2="${y + 32}" stroke="#d1d5db" stroke-width="1"/>`,
+		`<text x="${x}" y="${y + 20}" font-size="${FONT.xl}" font-weight="700" fill="${COLOR_UI_INK}">${svgEsc(text)}</text>`,
+		`<line x1="${x}" y1="${y + 32}" x2="${TIER_RULE_END}" y2="${y + 32}" stroke="${COLOR_UI_LINE}" stroke-width="1"/>`,
 	].join("\n");
 }
 
@@ -131,8 +143,8 @@ function tierHeading(text: string, x: number, y: number): string {
 function documentHeading(module: string, x: number, y: number): string {
 	return [
 		`<g data-document="${svgEsc(module)}">`,
-		`<text x="${x}" y="${y + 24}" font-size="${FONT.xxl}" font-weight="700" fill="${INK}">${svgEsc(module)}</text>`,
-		`<line x1="${x}" y1="${y + 38}" x2="${TIER_RULE_END}" y2="${y + 38}" stroke="${INK}" stroke-width="2"/>`,
+		`<text x="${x}" y="${y + 24}" font-size="${FONT.xxl}" font-weight="700" fill="${COLOR_UI_INK}">${svgEsc(module)}</text>`,
+		`<line x1="${x}" y1="${y + 38}" x2="${TIER_RULE_END}" y2="${y + 38}" stroke="${COLOR_UI_INK}" stroke-width="2"/>`,
 		"</g>",
 	].join("\n");
 }

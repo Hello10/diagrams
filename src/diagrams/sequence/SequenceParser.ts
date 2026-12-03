@@ -1,3 +1,4 @@
+import { readInitDirective } from "../../documentSettings.ts";
 import type { HighlightKind } from "../../highlight.ts";
 import { SourceParser } from "../../SourceParser.ts";
 import { isCssColor } from "../../styling.ts";
@@ -126,15 +127,8 @@ export class SequenceParser extends SourceParser<SequenceDiagramAST> {
 			this.wrap = true;
 			return;
 		}
-		const init = /^(?:init|initialize)\s*:([\s\S]*)$/i.exec(text);
-		if (!init?.[1]) return;
-		let config: unknown;
-		try {
-			config = JSON.parse(init[1].replace(/'/g, '"'));
-		} catch {
-			return;
-		}
-		if (!isRecord(config)) return;
+		const config = readInitDirective(text);
+		if (!config) return;
 		const sequence = isRecord(config.sequence) ? config.sequence : {};
 		if (typeof sequence.mirrorActors === "boolean") {
 			this.mirrorActors = sequence.mirrorActors;

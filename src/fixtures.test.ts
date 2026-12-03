@@ -71,6 +71,7 @@ describe("canonical example fixtures", () => {
 		["state", "stateDiagram"],
 		["class", "classDiagram"],
 		["journey", "journey"],
+		["story", "story"],
 		["sankey", "sankey"],
 		["xychart", "xychart"],
 		["gitgraph", "gitGraph"],

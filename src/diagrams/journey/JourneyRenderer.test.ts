@@ -5,8 +5,8 @@
  */
 
 import {
-	COLOR_COMPOUND_HEADER_FILL,
-	COLOR_NODE_STROKE,
+	COLOR_PRIMARY,
+	COLOR_NODE_BORDER,
 	COLOR_SERIES,
 	RADIUS_COMPOUND,
 	RADIUS_NODE,
@@ -62,7 +62,7 @@ const num = (e: Element | undefined, name: string) => Number(e?.attrs[name]);
 
 /** The faces, left to right: the circles drawn in outline. */
 const faces = (src: string) =>
-	of(src, "circle").filter((e) => e.attrs.stroke === COLOR_NODE_STROKE);
+	of(src, "circle").filter((e) => e.attrs.stroke === COLOR_NODE_BORDER);
 
 /** The mouths, left to right: how far each bends down in the middle. */
 function mouths(src: string): number[] {
@@ -76,9 +76,7 @@ function mouths(src: string): number[] {
 
 /** The actors' dots, in the order drawn: the legend's, then each task's. */
 const dots = (src: string) =>
-	of(src, "circle").filter((e) =>
-		(COLOR_SERIES as readonly string[]).includes(e.attrs.fill ?? ""),
-	);
+	of(src, "circle").filter((e) => COLOR_SERIES.includes(e.attrs.fill ?? ""));
 
 const taskBoxes = (src: string) =>
 	of(src, "rect").filter((e) => e.attrs.rx === String(RADIUS_NODE));
@@ -117,7 +115,7 @@ describe("sections", () => {
 	test("each is a frame with its name in a strip across the top", () => {
 		expect(frames(DOC)).toHaveLength(2);
 		const strips = of(DOC, "path").filter(
-			(e) => e.attrs.fill === COLOR_COMPOUND_HEADER_FILL,
+			(e) => e.attrs.fill === COLOR_PRIMARY,
 		);
 		expect(strips).toHaveLength(2);
 		expect(texts(DOC)).toEqual(
@@ -155,9 +153,7 @@ describe("sections", () => {
 		const [loose, named] = frames(src);
 		expect(num(loose, "y")).toBeGreaterThan(num(named, "y"));
 		expect(
-			of(src, "path").filter(
-				(e) => e.attrs.fill === COLOR_COMPOUND_HEADER_FILL,
-			),
+			of(src, "path").filter((e) => e.attrs.fill === COLOR_PRIMARY),
 		).toHaveLength(1);
 		const [a, b] = taskBoxes(src);
 		expect(a?.attrs.y).toBe(b?.attrs.y);
@@ -366,7 +362,7 @@ describe("actors", () => {
 	test("no text is drawn in a series colour", () => {
 		const src = d("A: 3: a, b, c, d, e, f, g, h, i");
 		for (const text of of(src, "text")) {
-			expect(COLOR_SERIES as readonly string[]).not.toContain(text.attrs.fill);
+			expect(COLOR_SERIES).not.toContain(text.attrs.fill);
 		}
 	});
 
