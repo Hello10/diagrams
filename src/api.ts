@@ -6,11 +6,12 @@ import { JourneyDiagram } from "./diagrams/journey/index.ts";
 import { SankeyDiagram } from "./diagrams/sankey/index.ts";
 import { SequenceDiagram } from "./diagrams/sequence/index.ts";
 import { StateDiagram } from "./diagrams/state/index.ts";
+import { StoryDiagram } from "./diagrams/story/index.ts";
 import { UiDiagram } from "./diagrams/ui/index.ts";
 import { XyChartDiagram } from "./diagrams/xychart/index.ts";
 import { type HighlightSpan, highlightSpans } from "./highlight.ts";
 import { detectDiagram, getDiagram, registerDiagram } from "./registry.ts";
-import type { DiagramAST, ParseResult } from "./types.ts";
+import type { DiagramAST, ParseResult, RenderOptions } from "./types.ts";
 
 registerDiagram(new FlowchartDiagram());
 registerDiagram(new SequenceDiagram());
@@ -21,6 +22,7 @@ registerDiagram(new GitGraphDiagram());
 registerDiagram(new XyChartDiagram());
 registerDiagram(new SankeyDiagram());
 registerDiagram(new JourneyDiagram());
+registerDiagram(new StoryDiagram());
 
 /**
  * Parse a plaintext diagram source string into a JSON AST.
@@ -95,7 +97,7 @@ export function highlight(source: string): HighlightSpan[] {
 /**
  * Render a parsed diagram AST to an SVG string.
  */
-export function render(ast: DiagramAST): string {
+export function render(ast: DiagramAST, options?: RenderOptions): string {
 	const diagram = getDiagram(ast.type);
 	if (!diagram) {
 		throw new Error(
@@ -103,7 +105,7 @@ export function render(ast: DiagramAST): string {
 				`Ensure the diagram type is registered with registerDiagram() before rendering.`,
 		);
 	}
-	return diagram.render(ast);
+	return diagram.render(ast, options);
 }
 
 /**

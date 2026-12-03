@@ -1,6 +1,6 @@
 import type { RenderDiagnostics } from "./diagnostics.ts";
 import type { HighlightRange } from "./highlight.ts";
-import type { DiagramAST, ParseResult } from "./types.ts";
+import type { DiagramAST, ParseResult, RenderOptions } from "./types.ts";
 
 /** True when a source's first line opens with one of `headers`: the
  * header alone, or followed by a space or a `;` and more. Case matters, as
@@ -38,7 +38,7 @@ export abstract class Diagram<AST extends DiagramAST = DiagramAST> {
 	abstract parse(source: string): ParseResult<AST>;
 
 	/** Render the AST to an SVG string. */
-	abstract render(ast: AST): string;
+	abstract render(ast: AST, options?: RenderOptions): string;
 
 	/** Convert the AST back to canonical plaintext. Used for display, editing,
 	 * and round-trip validation. */

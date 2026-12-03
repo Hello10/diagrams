@@ -24,6 +24,7 @@ for (const name of [
 	"sequence",
 	"ui",
 	"journey",
+	"story",
 	"sankey",
 	"xychart",
 	"gitgraph",

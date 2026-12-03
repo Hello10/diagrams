@@ -4,7 +4,7 @@ Plaintext diagram grammar, parser, and SVG renderer. Parse Mermaid-flavored text
 
 - ESM-only, fully typed (TypeScript)
 - Zero runtime dependencies — no DOM, no canvas, runs in Node, Workers, and the browser
-- Nine diagram types: sequence, state, flowchart, class, user journey, XY chart, Sankey, git graph, and ui
+- Ten diagram types: sequence, state, flowchart, class, user journey, XY chart, Sankey, git graph, ui, and story
 - Errors are data, not exceptions; partial ASTs on failure
 - Extensible: register new diagram types against the `Diagram` contract
 
@@ -48,6 +48,7 @@ if (result.ok) {
 | Sankey | `sankey` | `sankey-beta` |
 | Git graph | `gitGraph` | — |
 | UI | `ui` | — |
+| Story | none: opens with `persona:` | — |
 
 Every type but UI reads the Mermaid 12.4.0 grammar. Anything a diagram does not recognise is an error with a line and column. A Mermaid front matter block (`---` … `---`) before the keyword gives the diagram its `title`; its `config` is ignored.
 

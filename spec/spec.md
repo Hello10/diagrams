@@ -32,6 +32,7 @@ The first line of a source names its diagram type. The Mermaid types take the he
 | Sankey | `sankey` | `sankey-beta` | as written |
 | Git graph | `gitGraph` | | as written |
 | UI | `ui` | | any |
+| Story | none: opens with `persona:` | | as written |
 
 A flowchart header may carry a direction (`flowchart LR`) and, after a `;`, statements. A sequence or state header may share its line with the first statement. A class or Sankey header is alone on its line. A journey, XY chart, or git graph header may share its line with the first statement; an XY chart header may carry an orientation (`xychart horizontal`) and a git graph header a direction (`gitGraph TB:`). Whichever header is written, the AST's `type` is the diagram's type key: `sequenceDiagram`, `stateDiagram`, `flowchart`, `classDiagram`, `journey`, `xychart`, `sankey`, `gitGraph`, or `ui`.
 
@@ -118,6 +119,7 @@ The library's purpose is to support **living specifications** — documentation 
 | 4 | XY chart | `xychart` (also `xychart-beta`) | Implemented to the Mermaid 12.4.0 grammar (§5.7) |
 | 4 | Sankey | `sankey` (also `sankey-beta`) | Implemented to the Mermaid 12.4.0 grammar (§5.8) |
 | 4 | Git graph | `gitGraph` | Implemented to the Mermaid 12.4.0 grammar (§5.9) |
+| 5 | Story | `story` (no header; opens with `persona:`) | Implemented to §5.10: parser, three-column renderer, links |
 
 ### Further diagram types
 
@@ -1905,6 +1907,106 @@ Of the 35 examples in Mermaid's `gitgraph.md`, 34 parse, draw, highlight, and wr
 - Text after `accTitle:` or `accDescr:` runs to the end of its line: a `%%` there is part of the text, where Mermaid ends the text at it.
 - `%%{…}%%` is blanked wherever it stands, inside a string too.
 
+### 5.10 Story
+
+**Type key:** `story`
+**Detection:** a story has no header. Its first line opens with `persona:`.
+
+A story says who wants a behavior, what they do, and what they get, and gives the behavior as scenarios. It is not a Mermaid type. `StoryParser` is the one reader of the format: the drawing, the errors, and the highlighting all come from it.
+
+#### Grammar
+
+```
+persona: Visitor
+action: sign up and create a first project
+benefit: start using it within a minute
+
+scenario: From sign-up to first project
+  given: a person who does NOT have an account
+  when: they enter an email and a password, then (press Enter OR click &&app(SignUp #submit))
+  then: an account exists that is NOT confirmed AND a confirmation link is sent to its address
+  emits: account.created(account)
+  when: they open the link &&app(Confirm #open)
+  then: the account is confirmed AND they are on &&app(Dashboard)
+
+scenario: @manual Welcome email reads well
+  given: an account that is confirmed
+  when: the welcome email arrives
+  then: it names the person AND it links to &&docs(GettingStarted)@now
+```
+
+- **Fields.** Every line is a keyword, a colon, and its text. A line that starts with no keyword carries on the text of the field before it. Indentation means nothing.
+- **Story.** `persona:`, `action:`, and `benefit:`, each once, before the scenarios.
+- **Scenario.** `scenario: [@automated|@manual] Name`. The tag is the scenario's verification and defaults to `@automated`. Names are unique within a story.
+- **Steps.** One `given:`, then one or more `when:` and `then:` pairs in order.
+- **Events.** `emits: name(field, field)` after the `then:` the event happens at. A `then:` may have several.
+- **Logic.** A step's text holds AND, OR, NOT, and parens with their ordinary meaning: NOT binds first, then AND, then OR. Only the capitals are operators. Parens around text that holds no AND or OR are text.
+- **Literal text.** Text in double quotes or in a code span is text whatever it holds.
+- **References.** `&&interface(element)` names an element of an interface's definition, and `&type(id)` names an entity. Either may carry a qualifier: `@now`, `@next`, `@2`, `@1.4.0`. The parens balance, so an element may hold them. A reference may appear in any text but a scenario's name and an event.
+
+#### AST
+
+```ts
+type StoryAST = DiagramAST & {
+  type: 'story';
+  persona: StoryPart[];
+  action: StoryPart[];
+  benefit: StoryPart[];
+  scenarios: StoryScenario[];
+};
+
+type StoryScenario = {
+  name: string;
+  verification: 'automated' | 'manual';
+  given: StoryExpr;
+  acts: StoryAct[];                       // each when with its then
+};
+
+type StoryAct = { when: StoryExpr; then: StoryExpr; emits: StoryEvent[] };
+type StoryEvent = { name: string; fields: string[] };
+
+type StoryExpr =
+  | { kind: 'or'; items: StoryExpr[] }
+  | { kind: 'and'; items: StoryExpr[] }
+  | { kind: 'condition'; parts: StoryPart[] };
+
+type StoryPart =
+  | { kind: 'text'; text: string }
+  | { kind: 'not' }                       // what follows it does not hold
+  | { kind: 'group'; expr: StoryExpr }    // parens holding AND or OR
+  | { kind: 'element'; interface: string; element: string; qualifier?: string }
+  | { kind: 'reference'; type: string; id: string; qualifier?: string };
+```
+
+`storyRuns(scenario)` is how many times the scenario's test runs: once for every combination of the alternatives its `given` and its `when`s offer. An OR in a `then` is one check that passes when either outcome holds. A group NOT applies to is one state.
+
+#### Rendering
+
+- The story is a band across the top: persona, action, and benefit, each over the column it leads to.
+- Each scenario has its name, its verification, and its number of runs when that is more than one.
+- Given, when, and then are three columns, the same for every scenario, so each can be read down the page. A further act is drawn below the last, joined from the `then` before it.
+- Conditions joined by AND are stacked with a rule between them. Alternatives joined by OR are stacked with a dashed rule in the branch colour. A group is a frame of its own inside its condition. NOT is a badge where it is written.
+- A reference is a chip naming its interface and element, or its type and id. Events are listed in the box of the `then` they follow.
+- A column widens to fit a reference too long to wrap.
+
+#### Links
+
+`render(ast, { link })` takes a function from what a drawn thing is to where it leads. The renderer wraps the drawn thing in that link; it never decides an address itself. A story asks for these identities:
+
+| Kind | Fields | Drawn as |
+|------|--------|----------|
+| `element` | `interface`, `element`, `qualifier` | a chip |
+| `reference` | `type`, `id`, `qualifier` | a chip |
+| `scenario` | `name` | the scenario's name |
+| `event` | `name` | an `emits` line |
+
+Each is also marked in the SVG whether linked or not: `data-element`, `data-reference`, `data-scenario`, `data-event`.
+
+#### Known issues
+
+- Text is measured by estimate. Words with a chip or a badge after them are held to their measured width with `textLength`, which a renderer that ignores it draws with a looser or tighter gap.
+- `link` is read by the story renderer only. The other diagram types take the option and ignore it.
+
 ## 6. Examples viewer
 
 `examples/` contains a Vite-based live preview app:
@@ -1987,7 +2089,10 @@ Diagram, SourceParser, DiagramRenderer
 
 // The built-in diagrams
 FlowchartDiagram, SequenceDiagram, StateDiagram, ClassDiagram, UiDiagram
-JourneyDiagram, XyChartDiagram, SankeyDiagram, GitGraphDiagram
+JourneyDiagram, XyChartDiagram, SankeyDiagram, GitGraphDiagram, StoryDiagram
+
+// Story
+storyRuns
 
 // UI diagram
 renderUiStoryboard, renderUiFlow, renderUiAscii
@@ -2000,6 +2105,7 @@ renderValue, attributeText
 
 // Types
 BaseElementNode, DiagramAST, ParseError, ParseResult
+RenderOptions, Identity, Link
 HighlightKind, HighlightRange, HighlightSpan
 UiAST, UiAppAST, UiComponent, UiImportedDecl, UiNode, UiTheme
 UiLibraryAdapter, UiElementAdapter, UiRenderType, UiElementContract
@@ -2007,6 +2113,7 @@ UiSvgRenderContext, UiAsciiRenderContext
 UiValue, UiCall, UiArgs, UiContent, UiData, UiHandleRef
 FlowchartAST, StateDiagramAST, SequenceDiagramAST, ClassDiagramAST
 JourneyDiagramAST, XyChartAST, SankeyAST, GitGraphAST
+StoryAST, StoryScenario, StoryAct, StoryEvent, StoryExpr, StoryPart
 ```
 
 The package has one entry point; there are no subpath exports.

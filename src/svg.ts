@@ -39,6 +39,22 @@ export function estimateTextWidth(
 	return text.length * fontSize * 0.6;
 }
 
+/** The width of words set in the sans face, closer than
+ * `estimateTextWidth`: for a line that places something after its text. */
+export function proseWidth(
+	text: string,
+	fontSize: number = FONT_SIZE_BODY,
+): number {
+	let em = 0;
+	for (const c of text) {
+		if (/[iljtfrI.,;:'|!()[\] ]/.test(c)) em += 0.29;
+		else if (/[mwMW@%]/.test(c)) em += 0.8;
+		else if (/[A-Z0-9#&]/.test(c)) em += 0.62;
+		else em += 0.5;
+	}
+	return em * fontSize;
+}
+
 // ─── End markers ─────────────────────────────────────────────────────────────
 
 /** The shape on the end of a line, drawn pointing right in a box `width`

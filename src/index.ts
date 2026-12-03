@@ -24,6 +24,15 @@ export type { GitGraphAST } from "./diagrams/gitgraph/gitGraphTypes.ts";
 export { SequenceDiagram } from "./diagrams/sequence/index.ts";
 export type { SequenceDiagramAST } from "./diagrams/sequence/sequenceTypes.ts";
 export { StateDiagram } from "./diagrams/state/index.ts";
+export { StoryDiagram, storyRuns } from "./diagrams/story/index.ts";
+export type {
+	StoryAct,
+	StoryAST,
+	StoryEvent,
+	StoryExpr,
+	StoryPart,
+	StoryScenario,
+} from "./diagrams/story/storyTypes.ts";
 export type { StateDiagramAST } from "./diagrams/state/stateTypes.ts";
 export {
 	clearUiLibraryAdapters,
@@ -70,6 +79,9 @@ export { registerDiagram } from "./registry.ts";
 export type {
 	BaseElementNode,
 	DiagramAST,
+	Identity,
+	Link,
 	ParseError,
 	ParseResult,
+	RenderOptions,
 } from "./types.ts";
