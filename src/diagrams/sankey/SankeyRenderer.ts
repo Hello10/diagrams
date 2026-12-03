@@ -1,6 +1,6 @@
 import type { RenderDiagnostics } from "../../diagnostics.ts";
 import { DiagramRenderer } from "../../DiagramRenderer.ts";
-import type { Rect } from "../../geometry.ts";
+import type { Pt, Rect } from "../../geometry.ts";
 import { tenths } from "../../numbers.ts";
 import {
 	COLOR_SUBDUED,
@@ -166,28 +166,43 @@ export class SankeyRenderer extends DiagramRenderer<SankeyAST> {
 	}
 
 	/** A band from the right edge of its source to the left edge of its
-	 * target, in its source's color. Its two edges are one curve, one band
-	 * width apart, so it is as thick as its value all the way along. */
+	 * target, in its source's color: a curve from each column to the next,
+	 * and level across each column it passes. Its two edges are one line,
+	 * one band width apart, so it is as thick as its value all the way
+	 * along. */
 	private renderBand(band: SankeyBand): string {
 		const color = seriesColor(band.source.index);
-		const x0 = (this.columnX[band.source.column] ?? 0) + NODE_WIDTH;
-		const x1 = this.columnX[band.target.column] ?? 0;
-		const mid = tenths((x0 + x1) / 2);
-		const curve = (fromY: number, toY: number, toX: number) =>
-			`C ${mid} ${tenths(fromY)}, ${mid} ${tenths(toY)}, ${tenths(toX)} ${tenths(toY)}`;
 		if (band.width < HAIRLINE) {
-			const from = band.sourceY + band.width / 2;
-			const to = band.targetY + band.width / 2;
-			return `<path d="M ${tenths(x0)} ${tenths(from)} ${curve(from, to, x1)}" fill="none" stroke="${color}" stroke-width="${HAIRLINE}" stroke-opacity="${BAND_OPACITY}"/>`;
+			return `<path d="M ${this.bandEdge(band, band.width / 2)}" fill="none" stroke="${color}" stroke-width="${HAIRLINE}" stroke-opacity="${BAND_OPACITY}"/>`;
 		}
-		const d = [
-			`M ${tenths(x0)} ${tenths(band.sourceY)}`,
-			curve(band.sourceY, band.targetY, x1),
-			`L ${tenths(x1)} ${tenths(band.targetY + band.width)}`,
-			curve(band.targetY + band.width, band.sourceY + band.width, x0),
-			"Z",
-		].join(" ");
+		const d = `M ${this.bandEdge(band, 0)} L ${this.bandEdge(band, band.width, true)} Z`;
 		return `<path d="${d}" fill="${color}" fill-opacity="${BAND_OPACITY}"/>`;
+	}
+
+	/** The line a band follows, `below` its top edge, as path data from
+	 * its first point on: left to right, or `back` from right to left. */
+	private bandEdge(band: SankeyBand, below: number, back = false): string {
+		// Where the line meets the edges of the columns it is in: out of the
+		// right of one and into the left of the next.
+		const points: Pt[] = [];
+		for (const [i, top] of band.tops.entries()) {
+			const x = this.columnX[band.source.column + i] ?? 0;
+			const y = top + below;
+			if (i > 0) points.push({ x, y });
+			if (i < band.tops.length - 1) points.push({ x: x + NODE_WIDTH, y });
+		}
+		if (back) points.reverse();
+		return points
+			.map((to, i) => {
+				const end = `${tenths(to.x)} ${tenths(to.y)}`;
+				const from = points[i - 1];
+				if (!from) return end;
+				// Every second step is across a column.
+				if (i % 2 === 0) return `L ${end}`;
+				const mid = tenths((from.x + to.x) / 2);
+				return `C ${mid} ${tenths(from.y)}, ${mid} ${tenths(to.y)}, ${end}`;
+			})
+			.join(" ");
 	}
 
 	private renderNode(node: SankeyNodeBox): string {
@@ -216,9 +231,11 @@ export class SankeyRenderer extends DiagramRenderer<SankeyAST> {
 
 	// ─── Diagnostics ─────────────────────────────────────────────────────────
 
-	/** The nodes and their labels, for the check that no label sits on a
-	 * node or on another label. Bands are left out: they cross nodes and
-	 * each other by design. */
+	/** The bars, their labels, and each band where it crosses a column: a
+	 * line down the middle of the column, from the band's top to its
+	 * bottom. So the check that finds a label on a bar or on another label
+	 * also finds a band that runs through a bar. Bands cross each other by
+	 * design, and between columns they are left out. */
 	diagnostics(): RenderDiagnostics {
 		return {
 			boxes: this.layout.nodes.map((node) => ({
@@ -226,7 +243,18 @@ export class SankeyRenderer extends DiagramRenderer<SankeyAST> {
 				rect: this.nodeRect(node),
 				solid: true,
 			})),
-			segments: [],
+			segments: this.layout.bands.flatMap((band) =>
+				band.tops.slice(1, -1).map((top, i) => {
+					const column = band.source.column + 1 + i;
+					const x = (this.columnX[column] ?? 0) + NODE_WIDTH / 2;
+					return {
+						edge: `${band.source.name} to ${band.target.name}`,
+						ends: [band.source.name, band.target.name],
+						a: { x, y: top },
+						b: { x, y: top + band.width },
+					};
+				}),
+			),
 			labels: [...this.labels.values()].map((label) => ({
 				text: label.name,
 				rect: label.rect,

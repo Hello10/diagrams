@@ -1680,19 +1680,25 @@ type SankeyLink = { source: string; target: string; value: number };
 `layoutSankey(links)` (`sankeyLayout.ts`) places the nodes and bands down the page; the renderer places the columns across it.
 
 - **Columns.** A node's column is the longest run of links that reaches it. A node nothing flows out of goes in the last column, whatever its depth, so the ends of the flow line up (Mermaid's default `justify` alignment).
-- **One scale.** Every value becomes a height at one scale for the whole diagram. A node is as tall as the larger of what flows into it and what flows out. A band is as thick as its link's value. The column that needs the most room for its values and gaps fills the height: 240, or 42 for each node of the fullest column when that is more.
-- **Gaps.** Two nodes in a column are at least 18 apart, which is room for a line of label text.
-- **Order.** Nodes start in a column in the order they first appear. Over 16 rounds each node is moved toward where its bands would run level, each band counting for its value times the columns it spans, first against the columns to its right and then against those to its left, and nodes that would overlap are parted. A node passes its neighbours as it moves, which reorders a column. Then two neighbours in a column change places wherever that leaves their bands crossing less, pass after pass until nothing more is gained. The same links always give the same layout.
-- **Bands at a node.** The bands that leave a node are stacked from its top in the order of their targets, top down; the bands that arrive, in the order of their sources. A band's ends lie within its nodes, and no two share room there.
+- **Passing bands.** A band whose target is more than one column on takes a place in every column it crosses, as tall as the band is thick. A column is a stack of slots, its nodes and the bands that pass it together, and what orders and spaces a column does so for both. No band is where a node is. Each band carries its top in every column from its source's to its target's (`tops`).
+- **One scale.** Every value becomes a height at one scale for the whole diagram. A node is as tall as the larger of what flows into it and what flows out. A band is as thick as its link's value, in every column it is in. The column that needs the most room for its values and gaps fills the height: 240, or 42 for each node of the fullest column and 10 for each band that passes it, when that is more.
+- **Gaps.** Two nodes in a column are at least 18 apart, which is room for a line of label text. Two passing bands are at least 4 apart, and a node and a passing band 11.
+- **Order.** Nodes start in a column in the order they first appear, and a passing band starts on the straight line between its two ends. Three steps follow.
+  1. *Ordering*, 8 rounds. A round takes each column from the right, against the column after it, and then each column from the left, against the column before it. Each slot goes to where its bands on that side would run level, each band counting for its value, and the column is sorted by where that leaves its slots.
+  2. *Untangling*, up to 4 passes over every column, until nothing moves. Each slot is tried in every other place of its column and left where its bands cross the others least. A crossing costs 1 and the thickness of the thinner band.
+  3. *Settling*, 16 rounds over the columns as in step 1, the order kept. Each slot goes to where the bands on both its sides would run level. Between two columns it passes, a band counts four times its value, so it runs level through the columns it crosses and turns at its ends.
+
+  Whenever slots move, those that would overlap are parted: each is moved as little as keeps the column in its order, every slot its gap clear of the next, and all of them inside the height, a taller slot giving way less. The same links always give the same layout.
+- **Bands at a node.** The bands that leave a node are stacked from its top in the order they are in at the next column, top down; the bands that arrive, in the order they are in at the column before. A band's ends lie within its nodes, and no two share room there.
 - **Across.** A column is a bar 12 wide. Two columns stand at least 110 apart and as far apart as the labels between them need: every label ends short of the next column, and where a label from either side sits at one height the two fit end to end.
 
 #### Drawing
 
 - **Nodes**: a bar in a series colour (`seriesColor` in `src/style.ts`), by the order the nodes first appear. A node with nothing through it is drawn 1 tall.
-- **Bands**: a filled shape from the right edge of its source to the left edge of its target, in its source's colour at 38% opacity, so crossings stay legible. Its two edges are the same curve one band width apart, so it is as thick as its value all the way along. A band thinner than 1 is drawn as a line 1 wide. Thick bands are drawn first, so a thin one is never buried.
+- **Bands**: one filled shape from the right edge of its source to the left edge of its target, in its source's colour at 38% opacity, so crossings stay legible. It curves from each column to the next and runs level across each column it passes, clear of the bars there. Its two edges are the same line one band width apart, so it is as thick as its value all the way along. A band thinner than 1 is drawn as a line 1 wide. Thick bands are drawn first, so a thin one is never buried.
 - **Labels**: each node's name, and after it the node's total to two decimals, on one line level with the middle of its bar. The name is in text ink and the total is smaller and subdued; neither is in a series colour. A white edge keeps both readable over the bands. A label reads to the right of its bar; in the last column it reads to the left, so nothing is drawn past the last bars.
 - **Title**: drawn above the diagram. Under a title wider than the columns, the columns are centred.
-- **Diagnostics**: `diagnostics()` gives the bars and the label boxes, so the overlap check (§6) covers a Sankey's labels. Bands are left out of it: they cross bars and each other by design.
+- **Diagnostics**: `diagnostics()` gives the bars, the label boxes, and each band where it crosses a column: a segment down the middle of the column, from the band's top to its bottom. So the overlap check (§6) covers a Sankey's labels and finds a band that runs through a bar. Between columns the bands are left out of it: they cross each other by design.
 
 #### Mermaid coverage
 
@@ -1719,9 +1725,10 @@ Of the eight examples in Mermaid's Sankey documentation, eight parse, draw, high
 
 #### Known issues
 
-- A band that spans several columns runs straight through the columns between, and can pass behind a bar there. The bar is drawn over it.
+- Bands cross each other where the flow cannot be drawn without it, and sometimes where it can. Untangling moves one slot at a time, so several long bands that would have to change sides of a node together stay where they are.
+- A band that passes a column makes the diagram taller when that column is the fullest: 10 for each.
 - Labels are sized by an estimate of their text's width, which runs wide, so columns stand a little further apart than the text strictly needs.
-- The layout compares bands pair by pair, so its time grows with the square of the links: about a tenth of a second for 300 links and a second for 1,000.
+- Untangling compares the bands of a column pair by pair, so its time grows with the square of what a column holds. 300 links take under a tenth of a second. 1,000 links take about a fifth of a second, and close to a second when most of them cross several columns.
 - More than eight nodes share the eight series colours, in turn, so two neighbours in a column can have the same colour.
 - A name with a line break in it is drawn on one line, as Mermaid draws it.
 

@@ -1,7 +1,7 @@
 /**
  * What the layout promises of any flow: one scale, nodes as tall as what
  * passes through them, columns that follow the flow, nothing overlapping,
- * and every band ending inside its nodes.
+ * every band ending inside its nodes, and no band where a node is.
  */
 
 import { parse } from "../../api.ts";
@@ -11,6 +11,7 @@ import { SankeyDiagram } from "./SankeyDiagram.ts";
 import {
 	layoutSankey,
 	NODE_GAP,
+	PASS_GAP,
 	type SankeyBand,
 	type SankeyLayout,
 } from "./sankeyLayout.ts";
@@ -62,6 +63,27 @@ const flows: [string, SankeyLink[]][] = [
 		"a link that skips a column",
 		[link("a", "b", 4), link("b", "c", 4), link("a", "c", 6)],
 	],
+	[
+		"a long link over a tall middle node",
+		[link("a", "b", 10), link("b", "c", 10), link("a", "c", 1)],
+	],
+	[
+		"a thick long link past a thin node",
+		[link("a", "b", 1), link("b", "c", 1), link("a", "c", 10)],
+	],
+	[
+		"long links over several columns",
+		[
+			link("a", "b", 10),
+			link("b", "c", 10),
+			link("c", "d", 10),
+			link("a", "d", 3),
+			link("a", "c", 2),
+			link("b", "d", 2),
+			link("e", "c", 4),
+			link("e", "d", 1),
+		],
+	],
 	["the same pair twice", [link("a", "b", 1), link("a", "b", 2)]],
 	[
 		"values far apart",
@@ -78,6 +100,20 @@ const flows: [string, SankeyLink[]][] = [
 
 const sum = (bands: SankeyBand[]) =>
 	bands.reduce((n, band) => n + band.value, 0);
+
+/** Each place a band crosses a column that is neither its source's nor its
+ * target's: the band, the column, and the band's top there. */
+function crossed(layout: SankeyLayout): [SankeyBand, number, number][] {
+	return layout.bands.flatMap((band) =>
+		band.tops
+			.slice(1, -1)
+			.map((top, i): [SankeyBand, number, number] => [
+				band,
+				band.source.column + 1 + i,
+				top,
+			]),
+	);
+}
 
 describe.each(flows)("%s", (_, links) => {
 	const layout = layoutSankey(links);
@@ -135,12 +171,50 @@ describe.each(flows)("%s", (_, links) => {
 		}
 	});
 
-	test("every node is inside the drawing, which starts at its top", () => {
+	test("every node and band is inside the drawing, which starts at its top", () => {
+		const tops: number[] = [];
 		for (const node of layout.nodes) {
-			expect(node.y).toBeGreaterThanOrEqual(0);
+			tops.push(node.y);
 			expect(node.y + node.height).toBeLessThanOrEqual(layout.height + 1e-6);
 		}
-		expect(Math.min(...layout.nodes.map((node) => node.y))).toBeCloseTo(0, 9);
+		for (const band of layout.bands) {
+			for (const top of band.tops) {
+				tops.push(top);
+				expect(top + band.width).toBeLessThanOrEqual(layout.height + 1e-6);
+			}
+		}
+		expect(Math.min(...tops)).toBeCloseTo(0, 9);
+	});
+
+	test("a band has a place in every column from its source's to its target's", () => {
+		for (const band of layout.bands) {
+			expect(band.tops).toHaveLength(
+				band.target.column - band.source.column + 1,
+			);
+			expect(band.tops.every(Number.isFinite)).toBe(true);
+		}
+	});
+
+	test("no band is where a node is: in a column it crosses, it is clear of every node", () => {
+		const clear = (NODE_GAP + PASS_GAP) / 2;
+		for (const [band, column, top] of crossed(layout)) {
+			for (const node of layout.columns[column] ?? []) {
+				const above = node.y - (top + band.width);
+				const below = top - (node.y + node.height);
+				expect(Math.max(above, below)).toBeGreaterThanOrEqual(clear - 1e-6);
+			}
+		}
+	});
+
+	test("bands that cross a column side by side keep apart", () => {
+		for (const [a, column, top] of crossed(layout)) {
+			for (const [b, other, otherTop] of crossed(layout)) {
+				if (a === b || column !== other) continue;
+				const above = otherTop - (top + a.width);
+				const below = top - (otherTop + b.width);
+				expect(Math.max(above, below)).toBeGreaterThanOrEqual(PASS_GAP - 1e-6);
+			}
+		}
 	});
 
 	test("every band's ends lie within its nodes, and no two share room there", () => {
@@ -151,15 +225,17 @@ describe.each(flows)("%s", (_, links) => {
 		for (const node of layout.nodes) {
 			let floor = node.y;
 			for (const band of node.outgoing) {
-				within(band.sourceY, band.width, node.y, node.height);
-				expect(band.sourceY).toBeGreaterThanOrEqual(floor - 1e-6);
-				floor = band.sourceY + band.width;
+				const top = band.tops[0] as number;
+				within(top, band.width, node.y, node.height);
+				expect(top).toBeGreaterThanOrEqual(floor - 1e-6);
+				floor = top + band.width;
 			}
 			floor = node.y;
 			for (const band of node.incoming) {
-				within(band.targetY, band.width, node.y, node.height);
-				expect(band.targetY).toBeGreaterThanOrEqual(floor - 1e-6);
-				floor = band.targetY + band.width;
+				const top = band.tops.at(-1) as number;
+				within(top, band.width, node.y, node.height);
+				expect(top).toBeGreaterThanOrEqual(floor - 1e-6);
+				floor = top + band.width;
 			}
 		}
 	});
@@ -191,24 +267,25 @@ describe("columns", () => {
 	});
 });
 
-/** How many pairs of bands change sides between the columns both pass,
- * taking each band as straight between its ends. */
+/** How many pairs of bands change sides between one column and the next. */
 function crossings(layout: SankeyLayout): number {
-	const middleAt = (band: SankeyBand, column: number) => {
-		const from = band.sourceY + band.width / 2;
-		const to = band.targetY + band.width / 2;
-		const span = band.target.column - band.source.column;
-		return from + ((to - from) * (column - band.source.column)) / span;
+	/** The middle of a band at a column and at the next, if it is at both. */
+	const between = (band: SankeyBand, column: number) => {
+		const from = band.tops[column - band.source.column];
+		const to = band.tops[column + 1 - band.source.column];
+		if (from === undefined || to === undefined) return undefined;
+		return [from + band.width / 2, to + band.width / 2] as const;
 	};
 	let count = 0;
-	for (const [i, a] of layout.bands.entries()) {
-		for (const b of layout.bands.slice(i + 1)) {
-			const from = Math.max(a.source.column, b.source.column);
-			const to = Math.min(a.target.column, b.target.column);
-			if (from >= to) continue;
-			const apart = (column: number) =>
-				middleAt(a, column) - middleAt(b, column);
-			if (apart(from) * apart(to) < -1e-9) count += 1;
+	for (const column of layout.columns.keys()) {
+		for (const [i, a] of layout.bands.entries()) {
+			const one = between(a, column);
+			if (!one) continue;
+			for (const b of layout.bands.slice(i + 1)) {
+				const other = between(b, column);
+				if (!other) continue;
+				if ((one[0] - other[0]) * (one[1] - other[1]) < -1e-9) count += 1;
+			}
 		}
 	}
 	return count;
@@ -232,6 +309,15 @@ describe("order within a column", () => {
 				link("z", "r", 1),
 				link("y", "q", 2),
 			],
+			// Two long links that pass the middle node on different sides.
+			[
+				link("a", "m", 5),
+				link("m", "z", 5),
+				link("a", "z", 1),
+				link("a", "y", 1),
+				link("m", "y", 2),
+			],
+			[link("a", "b", 10), link("b", "c", 10), link("a", "c", 1)],
 			[
 				link("in", "c", 1),
 				link("in", "b", 1),
@@ -265,10 +351,11 @@ describe("order within a column", () => {
 	test("the bands at a node are stacked in the order of their other ends", () => {
 		const layout = layoutSankey(randomFlow(40, 7));
 		for (const node of layout.nodes) {
-			const tops = node.outgoing.map((band) => band.target.y);
-			expect(tops).toEqual([...tops].sort((a, b) => a - b));
-			const from = node.incoming.map((band) => band.source.y);
-			expect(from).toEqual([...from].sort((a, b) => a - b));
+			// Where each band is in the column after, and in the column before.
+			const to = node.outgoing.map((band) => band.tops[1]);
+			expect(to).toEqual([...to].sort((a, b) => Number(a) - Number(b)));
+			const from = node.incoming.map((band) => band.tops.at(-2));
+			expect(from).toEqual([...from].sort((a, b) => Number(a) - Number(b)));
 		}
 	});
 
@@ -277,6 +364,9 @@ describe("order within a column", () => {
 		const b = layoutSankey(randomFlow(40, 7));
 		expect(a.nodes.map((n) => [n.name, n.y])).toEqual(
 			b.nodes.map((n) => [n.name, n.y]),
+		);
+		expect(a.bands.map((band) => band.tops)).toEqual(
+			b.bands.map((band) => band.tops),
 		);
 	});
 });
