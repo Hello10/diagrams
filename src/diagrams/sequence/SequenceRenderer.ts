@@ -8,8 +8,11 @@ import {
 	COLOR_EDGE_DASHED,
 	COLOR_LABEL,
 	COLOR_NODE_FILL,
+	COLOR_PAPER,
+	COLOR_REGION_FILL,
 	COLOR_SUBGRAPH_BORDER,
 	COLOR_TEXT,
+	COLOR_TEXT_ON_DARK,
 	FONT_SIZE_BODY,
 	FONT_SIZE_LABEL,
 } from "../../style.ts";
@@ -1011,7 +1014,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 			}
 			ctx.parts.push(
 				`<rect x="${x}" y="${innerY}" width="${tag}" height="18" fill="${first ? COLOR_CHROME_MID : COLOR_SUBGRAPH_BORDER}"/>`,
-				`<text x="${x + tag / 2}" y="${innerY + 13}" text-anchor="middle" font-size="10" fill="white" font-weight="bold">${svgEsc(word)}</text>`,
+				`<text x="${x + tag / 2}" y="${innerY + 13}" text-anchor="middle" font-size="10" fill="${COLOR_TEXT_ON_DARK}" font-weight="bold">${svgEsc(word)}</text>`,
 				`<text x="${x + tag + 8}" y="${innerY + 13}" font-size="${FONT_SIZE_LABEL}" font-weight="bold" fill="${COLOR_EDGE}">${svgEsc(plainLabel(section.label))}</text>`,
 			);
 			innerY += first ? GROUP_HEADER : BRANCH_HEADER;
@@ -1038,9 +1041,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 		const innerY = this.renderList(stmt.statements, ctx, y + GROUP_HEADER / 2);
 		const bottom = innerY + GROUP_BOTTOM_PAD;
 		ctx.anchorY = bottom;
-		const fill = isCssColor(stmt.color)
-			? stmt.color.trim()
-			: "rgba(220, 235, 250, 0.5)";
+		const fill = isCssColor(stmt.color) ? stmt.color.trim() : COLOR_REGION_FILL;
 		ctx.backgroundParts[slot] =
 			`<rect x="${x}" y="${y}" width="${width}" height="${bottom - y}" fill="${svgEsc(fill)}" stroke="none"/>`;
 		return bottom;
@@ -1077,7 +1078,12 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 		const dark = COLOR_COMPOUND_HEADER_FILL;
 		const left = x - width / 2;
 		const inside = (cy: number) =>
-			renderLines(lines, x, cy, ' fill="white" font-weight="600"');
+			renderLines(
+				lines,
+				x,
+				cy,
+				` fill="${COLOR_TEXT_ON_DARK}" font-weight="600"`,
+			);
 		const below = () =>
 			renderLines(
 				lines,
@@ -1127,12 +1133,12 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 				// Two boxes, one behind the other.
 				return [
 					`<rect x="${left + 6}" y="${top}" width="${width - 6}" height="${h - 6}" fill="${dark}" stroke="${dark}" stroke-width="1"/>`,
-					`<rect x="${left}" y="${top + 6}" width="${width - 6}" height="${h - 6}" fill="${dark}" stroke="white" stroke-width="1"/>`,
+					`<rect x="${left}" y="${top + 6}" width="${width - 6}" height="${h - 6}" fill="${dark}" stroke="${COLOR_PAPER}" stroke-width="1"/>`,
 					renderLines(
 						lines,
 						x - 3,
 						top + 6 + (h - 6) / 2,
-						' fill="white" font-weight="600"',
+						` fill="${COLOR_TEXT_ON_DARK}" font-weight="600"`,
 					),
 				].join("");
 			case "queue": {
@@ -1251,8 +1257,8 @@ function autonumberBadge(cx: number, cy: number, num: number): string {
 	const [size, drop] =
 		text.length > 3 ? [6.5, 2.5] : text.length > 2 ? [8, 3] : [11, 4];
 	return [
-		`<circle cx="${cx}" cy="${cy}" r="${AUTONUMBER_RADIUS}" fill="${COLOR_COMPOUND_HEADER_FILL}" stroke="white" stroke-width="2"/>`,
-		`<text x="${cx}" y="${cy + drop}" text-anchor="middle" font-size="${size}" fill="white" font-weight="bold">${text}</text>`,
+		`<circle cx="${cx}" cy="${cy}" r="${AUTONUMBER_RADIUS}" fill="${COLOR_COMPOUND_HEADER_FILL}" stroke="${COLOR_PAPER}" stroke-width="2"/>`,
+		`<text x="${cx}" y="${cy + drop}" text-anchor="middle" font-size="${size}" fill="${COLOR_TEXT_ON_DARK}" font-weight="bold">${text}</text>`,
 	].join("\n");
 }
 

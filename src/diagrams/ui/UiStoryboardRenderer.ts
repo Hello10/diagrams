@@ -1,5 +1,11 @@
 import { DiagramRenderer } from "../../DiagramRenderer.ts";
-import { FONT_MONO } from "../../style.ts";
+import {
+	COLOR_UI_INK,
+	COLOR_UI_INK_SOFT,
+	COLOR_UI_LINE,
+	COLOR_UI_MUTED,
+	FONT_MONO,
+} from "../../style.ts";
 import { estimateTextWidth, svgEsc } from "../../svg.ts";
 import { renderUiAsciiText } from "./uiAscii.ts";
 import { walkTree } from "./uiCallouts.ts";
@@ -14,10 +20,6 @@ import {
 	FRAME_GAP,
 	frameViews,
 	GRAPH_GAP,
-	INK,
-	INK_SOFT,
-	LINE,
-	MUTED,
 	rowCallouts,
 	SCREEN_WIDTH,
 	SECTION_GAP,
@@ -120,7 +122,7 @@ export class UiStoryboardRenderer extends DiagramRenderer<UiAST> {
 		const title = this.ast.title;
 		if (title) {
 			parts.push(
-				`<text x="${CANVAS_PAD}" y="${cy + 24}" font-size="${FONT.xxl}" font-weight="700" fill="${INK}">${svgEsc(title)}</text>`,
+				`<text x="${CANVAS_PAD}" y="${cy + 24}" font-size="${FONT.xxl}" font-weight="700" fill="${COLOR_UI_INK}">${svgEsc(title)}</text>`,
 			);
 			cy += TITLE_H;
 			right = CANVAS_PAD + estimateTextWidth(title, FONT.xxl);
@@ -271,8 +273,8 @@ export class UiStoryboardRenderer extends DiagramRenderer<UiAST> {
 	 * heading, with a rule under it spanning the drawing. */
 	private tierHeading(text: string, x: number, y: number): string {
 		return [
-			`<text x="${x}" y="${y + 20}" font-size="${FONT.xl}" font-weight="700" fill="${INK}">${svgEsc(text)}</text>`,
-			`<line x1="${x}" y1="${y + 32}" x2="${TIER_RULE_END}" y2="${y + 32}" stroke="${LINE}" stroke-width="1"/>`,
+			`<text x="${x}" y="${y + 20}" font-size="${FONT.xl}" font-weight="700" fill="${COLOR_UI_INK}">${svgEsc(text)}</text>`,
+			`<line x1="${x}" y1="${y + 32}" x2="${TIER_RULE_END}" y2="${y + 32}" stroke="${COLOR_UI_LINE}" stroke-width="1"/>`,
 		].join("\n");
 	}
 
@@ -283,11 +285,11 @@ export class UiStoryboardRenderer extends DiagramRenderer<UiAST> {
 		sub?: string,
 	): string {
 		const parts = [
-			`<text x="${x}" y="${y + 16}" font-size="${FONT.lg}" font-weight="700" fill="${INK}">${svgEsc(text)}</text>`,
+			`<text x="${x}" y="${y + 16}" font-size="${FONT.lg}" font-weight="700" fill="${COLOR_UI_INK}">${svgEsc(text)}</text>`,
 		];
 		if (sub) {
 			parts.push(
-				`<text x="${x + this.engine.textWidth(text, FONT.lg ?? 18, 700) + 12}" y="${y + 16}" font-family="${FONT_MONO}" font-size="${FONT.sm}" fill="${MUTED}">${svgEsc(sub)}</text>`,
+				`<text x="${x + this.engine.textWidth(text, FONT.lg ?? 18, 700) + 12}" y="${y + 16}" font-family="${FONT_MONO}" font-size="${FONT.sm}" fill="${COLOR_UI_MUTED}">${svgEsc(sub)}</text>`,
 			);
 		}
 		return parts.join("\n");
@@ -400,7 +402,7 @@ export class UiStoryboardRenderer extends DiagramRenderer<UiAST> {
 			const label = viewLabel(frame.view);
 			if (label) {
 				parts.push(
-					`<text x="${fx}" y="${frameTop - 9}" font-family="${FONT_MONO}" font-size="${FONT.sm}" fill="${INK_SOFT}">${svgEsc(label)}</text>`,
+					`<text x="${fx}" y="${frameTop - 9}" font-family="${FONT_MONO}" font-size="${FONT.sm}" fill="${COLOR_UI_INK_SOFT}">${svgEsc(label)}</text>`,
 				);
 			}
 			const list = callouts[i] ?? [];
@@ -413,7 +415,7 @@ export class UiStoryboardRenderer extends DiagramRenderer<UiAST> {
 				const ly = listTopOf(i) + 12 + k * EXIT_LINE_H;
 				parts.push(
 					this.engine.badge(fx + BADGE_R, ly - 4, k + 1),
-					`<text x="${fx + BADGE_R * 2 + 10}" y="${ly}" font-family="${FONT_MONO}" font-size="${FONT.sm}" fill="${INK_SOFT}">${svgEsc(c.event)} → ${svgEsc(c.action)}</text>`,
+					`<text x="${fx + BADGE_R * 2 + 10}" y="${ly}" font-family="${FONT_MONO}" font-size="${FONT.sm}" fill="${COLOR_UI_INK_SOFT}">${svgEsc(c.event)} → ${svgEsc(c.action)}</text>`,
 				);
 			}
 		});

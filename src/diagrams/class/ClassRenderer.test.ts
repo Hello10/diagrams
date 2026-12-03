@@ -281,7 +281,7 @@ describe("styling", () => {
 		);
 		expect(textElement(drawn, "+name")).toContain('fill="#402"');
 		// The name stays legible on the strip, which takes the outline's colour.
-		expect(textElement(drawn, "Animal")).toContain('fill="white"');
+		expect(textElement(drawn, "Animal")).toContain('fill="#ffffff"');
 	});
 
 	test("classDef styles reach a class through :::, cssClass, and default", () => {

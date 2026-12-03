@@ -2,14 +2,15 @@ import type { RenderDiagnostics } from "../../diagnostics.ts";
 import { DiagramRenderer } from "../../DiagramRenderer.ts";
 import {
 	COLOR_CHROME_LIGHT,
-	COLOR_EDGE,
 	COLOR_COMPOUND_HEADER_FILL,
+	COLOR_EDGE,
 	COLOR_EDGE_DASHED,
 	COLOR_NODE_FILL,
 	COLOR_SUBDUED,
 	COLOR_SUBGRAPH_BORDER,
 	COLOR_SUBGRAPH_FILL,
 	COLOR_TEXT,
+	COLOR_TEXT_ON_DARK,
 	FONT_MONO,
 	FONT_SIZE_LABEL,
 	PADDING_OUTER,
@@ -672,7 +673,7 @@ function badge(word: string, x: number, y: number): string {
 	const width = badgeWidth(word);
 	return [
 		`<rect x="${x}" y="${y}" width="${width}" height="${BADGE_HEIGHT}" rx="3" fill="${COLOR_COMPOUND_HEADER_FILL}"/>`,
-		`<text x="${x + width / 2}" y="${y + 10.5}" text-anchor="middle" style="font-size:${SMALL_CAPS}px" font-weight="bold" letter-spacing="0.5" fill="${COLOR_NODE_FILL}">${word}</text>`,
+		`<text x="${x + width / 2}" y="${y + 10.5}" text-anchor="middle" style="font-size:${SMALL_CAPS}px" font-weight="bold" letter-spacing="0.5" fill="${COLOR_TEXT_ON_DARK}">${word}</text>`,
 	].join("");
 }
 

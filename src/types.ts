@@ -1,3 +1,5 @@
+import type { Theme } from "./style.ts";
+
 // ─── Parse result ─────────────────────────────────────────────────────────────
 
 export type ParseError = {
@@ -55,6 +57,8 @@ export type Identity = { kind: string } & Record<string, string | undefined>;
 export type Link = { href: string; title?: string };
 
 export type RenderOptions = {
+	/** The faces and colours to draw in, laid over the default theme. */
+	theme?: Partial<Theme>;
 	/** The link for a drawn thing, when it has one. The library knows what
 	 * it drew, never where that lives: whoever shows the diagram says. */
 	link?: (identity: Identity) => Link | string | undefined;

@@ -19,6 +19,11 @@ import {
 import {
 	COLOR_EDGE,
 	COLOR_LABEL,
+	COLOR_NODE_FILL,
+	COLOR_SUBGRAPH_FILL,
+	COLOR_UI_INK,
+	COLOR_UI_LINE,
+	COLOR_UI_MUTED,
 	FONT_MONO,
 	FONT_SIZE_LABEL,
 	PADDING_OUTER,
@@ -28,12 +33,7 @@ import { allNodes, type Navigation, navigations } from "./uiCallouts.ts";
 import { UiFrameEngine } from "./uiFrame.ts";
 import { targetId, targetLabel, UiScope, type UiTarget } from "./uiScope.ts";
 import { uiToPlaintext } from "./uiToPlaintext.ts";
-import {
-	UI_DEFAULT_THEME,
-	type UiAppAST,
-	type UiAST,
-	type UiComponent,
-} from "./uiTypes.ts";
+import { type UiAppAST, type UiAST, type UiComponent } from "./uiTypes.ts";
 
 // ─── Layout constants ────────────────────────────────────────────────────────
 
@@ -54,10 +54,6 @@ const STUB_HEIGHT = 56;
 const RANK_GAP_Y = 72;
 const NODE_GAP_X = 56;
 const BACK_EDGE_OFFSET = 28;
-
-const MUTED = "#9ca3af";
-const LINE = "#d1d5db";
-const SURFACE = "#f3f4f6";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -110,7 +106,7 @@ export class UiFlowRenderer extends DiagramRenderer<UiAST> {
 	constructor({ ast, app }: { ast: UiAST; app?: UiAppAST }) {
 		super(ast);
 		this.scope = new UiScope({ ast, app });
-		this.ink = ast.theme?.ink ?? UI_DEFAULT_THEME.ink;
+		this.ink = ast.theme?.ink ?? COLOR_UI_INK;
 		const nodes = this.buildNodes();
 		this.embeddedDefs = nodes.some((n) => n.thumb !== undefined);
 		const edges = this.buildEdges(nodes);
@@ -495,9 +491,9 @@ export class UiFlowRenderer extends DiagramRenderer<UiAST> {
 		const boxH = n.height - LABEL_HEIGHT;
 		return [
 			`<g data-node="${svgEsc(n.id)}" data-stub="true">`,
-			`<rect x="${p.x}" y="${p.y}" width="${n.width}" height="${boxH}" rx="${THUMB_RADIUS}" fill="white" stroke="${MUTED}" stroke-width="1.2" stroke-dasharray="6,4"/>`,
-			`<text x="${p.cx}" y="${p.y + boxH / 2 + 5}" text-anchor="middle" fill="${MUTED}">${svgEsc(n.label ?? n.id)}</text>`,
-			`<text x="${p.cx}" y="${p.y + boxH + 15}" text-anchor="middle" font-family="${FONT_MONO}" font-size="${FONT_SIZE_LABEL}" fill="${MUTED}">${svgEsc(n.sublabel ?? "")}</text>`,
+			`<rect x="${p.x}" y="${p.y}" width="${n.width}" height="${boxH}" rx="${THUMB_RADIUS}" fill="${COLOR_NODE_FILL}" stroke="${COLOR_UI_MUTED}" stroke-width="1.2" stroke-dasharray="6,4"/>`,
+			`<text x="${p.cx}" y="${p.y + boxH / 2 + 5}" text-anchor="middle" fill="${COLOR_UI_MUTED}">${svgEsc(n.label ?? n.id)}</text>`,
+			`<text x="${p.cx}" y="${p.y + boxH + 15}" text-anchor="middle" font-family="${FONT_MONO}" font-size="${FONT_SIZE_LABEL}" fill="${COLOR_UI_MUTED}">${svgEsc(n.sublabel ?? "")}</text>`,
 			"</g>",
 		].join("\n");
 	}
@@ -518,23 +514,23 @@ export class UiFlowRenderer extends DiagramRenderer<UiAST> {
 			);
 		} else {
 			parts.push(
-				`<rect x="${p.x}" y="${p.y}" width="${n.width}" height="${thumbH}" rx="${THUMB_RADIUS}" fill="white" stroke="${this.ink}" stroke-width="${n.initial ? 2.5 : 1.2}"/>`,
+				`<rect x="${p.x}" y="${p.y}" width="${n.width}" height="${thumbH}" rx="${THUMB_RADIUS}" fill="${COLOR_NODE_FILL}" stroke="${this.ink}" stroke-width="${n.initial ? 2.5 : 1.2}"/>`,
 			);
 			// A few content bars so the placeholder reads as a screen.
 			const barX = p.x + 14;
 			const barW = n.width - 28;
 			parts.push(
 				`<rect x="${barX}" y="${p.y + 16}" width="${barW * 0.55}" height="10" rx="0" fill="${this.ink}" opacity="0.8"/>`,
-				`<rect x="${barX}" y="${p.y + 38}" width="${barW}" height="${thumbH * 0.3}" rx="0" fill="${SURFACE}" stroke="${LINE}"/>`,
-				`<rect x="${barX}" y="${p.y + 38 + thumbH * 0.3 + 12}" width="${barW * 0.8}" height="8" rx="0" fill="${SURFACE}"/>`,
-				`<rect x="${barX}" y="${p.y + 38 + thumbH * 0.3 + 28}" width="${barW * 0.6}" height="8" rx="0" fill="${SURFACE}"/>`,
-				`<rect x="${barX}" y="${p.y + thumbH - 40}" width="${barW}" height="26" rx="0" fill="white" stroke="${this.ink}"/>`,
+				`<rect x="${barX}" y="${p.y + 38}" width="${barW}" height="${thumbH * 0.3}" rx="0" fill="${COLOR_SUBGRAPH_FILL}" stroke="${COLOR_UI_LINE}"/>`,
+				`<rect x="${barX}" y="${p.y + 38 + thumbH * 0.3 + 12}" width="${barW * 0.8}" height="8" rx="0" fill="${COLOR_SUBGRAPH_FILL}"/>`,
+				`<rect x="${barX}" y="${p.y + 38 + thumbH * 0.3 + 28}" width="${barW * 0.6}" height="8" rx="0" fill="${COLOR_SUBGRAPH_FILL}"/>`,
+				`<rect x="${barX}" y="${p.y + thumbH - 40}" width="${barW}" height="26" rx="0" fill="${COLOR_NODE_FILL}" stroke="${this.ink}"/>`,
 			);
 		}
 		const labelY = p.y + thumbH + 15;
 		const label = n.label ?? n.id;
 		parts.push(
-			`<text x="${p.cx}" y="${labelY}" text-anchor="middle" font-weight="600" fill="${this.ink}">${svgEsc(label)}${n.sublabel ? `<tspan dx="8" font-family="${FONT_MONO}" font-weight="400" fill="${MUTED}">${svgEsc(n.sublabel)}</tspan>` : ""}</text>`,
+			`<text x="${p.cx}" y="${labelY}" text-anchor="middle" font-weight="600" fill="${this.ink}">${svgEsc(label)}${n.sublabel ? `<tspan dx="8" font-family="${FONT_MONO}" font-weight="400" fill="${COLOR_UI_MUTED}">${svgEsc(n.sublabel)}</tspan>` : ""}</text>`,
 			"</g>",
 		);
 		return parts.join("\n");

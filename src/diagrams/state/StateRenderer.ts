@@ -20,9 +20,11 @@ import {
 	COLOR_COMPOUND_HEADER_FILL,
 	COLOR_EDGE,
 	COLOR_LABEL,
+	COLOR_NODE_FILL,
 	COLOR_NODE_STROKE,
 	COLOR_SUBGRAPH_BORDER,
 	COLOR_TEXT_DIM,
+	COLOR_TEXT_ON_DARK,
 	FONT_SIZE_LABEL,
 	PADDING_OUTER,
 	RADIUS_COMPOUND,
@@ -587,7 +589,7 @@ export class StateRenderer extends ScopedRenderer<
 		}
 		if (n.kind === "marker-end") {
 			return [
-				`<circle cx="${p.cx}" cy="${p.cy}" r="${MARKER_RADIUS}" fill="white" stroke="${COLOR_COMPOUND_HEADER_FILL}" stroke-width="1.5"/>`,
+				`<circle cx="${p.cx}" cy="${p.cy}" r="${MARKER_RADIUS}" fill="${COLOR_NODE_FILL}" stroke="${COLOR_COMPOUND_HEADER_FILL}" stroke-width="1.5"/>`,
 				`<circle cx="${p.cx}" cy="${p.cy}" r="${MARKER_RADIUS - 4}" fill="${COLOR_COMPOUND_HEADER_FILL}"/>`,
 			];
 		}
@@ -611,7 +613,7 @@ export class StateRenderer extends ScopedRenderer<
 		if (styles.length === 0) return renderCompoundFrame(frame);
 		const set = declarations(styles);
 		const look = shapeLook(styles, {
-			fill: "white",
+			fill: COLOR_NODE_FILL,
 			stroke: COLOR_COMPOUND_HEADER_FILL,
 			strokeWidth: STROKE_EMPHASIZED,
 		});
@@ -647,9 +649,9 @@ export class StateRenderer extends ScopedRenderer<
 			return {
 				fill: COLOR_COMPOUND_HEADER_FILL,
 				outline: "",
-				ink: "white",
-				name: ' fill="white" font-weight="600"',
-				detail: ' fill="white"',
+				ink: COLOR_TEXT_ON_DARK,
+				name: ` fill="${COLOR_TEXT_ON_DARK}" font-weight="600"`,
+				detail: ` fill="${COLOR_TEXT_ON_DARK}"`,
 			};
 		}
 		const set = declarations(styles);
@@ -661,7 +663,7 @@ export class StateRenderer extends ScopedRenderer<
 		const ownFill = set.get("fill") ?? set.get("background");
 		const outlined = ownFill || set.has("stroke") || set.has("stroke-width");
 		const ink = svgEsc(
-			set.get("color") ?? (ownFill ? readableOn(ownFill) : "white"),
+			set.get("color") ?? (ownFill ? readableOn(ownFill) : COLOR_TEXT_ON_DARK),
 		);
 		// What the style says of the text replaces what a state has unstyled.
 		const detail = mergeAttributes(` fill="${ink}"`, look.text);

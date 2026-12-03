@@ -15,6 +15,7 @@ import {
 	COLOR_CHROME_LIGHT,
 	COLOR_EDGE_DASHED,
 	COLOR_LABEL,
+	COLOR_PAPER,
 	COLOR_TEXT,
 	FONT_SIZE_BODY,
 	FONT_SIZE_LABEL,
@@ -597,7 +598,7 @@ export class XyChartRenderer extends DiagramRenderer<XyChartAST> {
 			dotted
 				? places.map(
 						({ x, y }, i) =>
-							`<circle cx="${tenths(x)}" cy="${tenths(y)}" r="${DOT_RADIUS}" fill="${seriesColor(series)}" stroke="white" stroke-width="${DOT_RING}">${this.tooltip(series, i)}</circle>`,
+							`<circle cx="${tenths(x)}" cy="${tenths(y)}" r="${DOT_RADIUS}" fill="${seriesColor(series)}" stroke="${COLOR_PAPER}" stroke-width="${DOT_RING}">${this.tooltip(series, i)}</circle>`,
 					)
 				: [],
 		);
@@ -617,14 +618,14 @@ export class XyChartRenderer extends DiagramRenderer<XyChartAST> {
 			if (!leader) return [];
 			const ends = `x1="${tenths(leader.a.x)}" y1="${tenths(leader.a.y)}" x2="${tenths(leader.b.x)}" y2="${tenths(leader.b.y)}"`;
 			return [
-				`<line ${ends} stroke="white" stroke-width="3"/><line ${ends} stroke="${COLOR_EDGE_DASHED}" stroke-width="1"/>`,
+				`<line ${ends} stroke="${COLOR_PAPER}" stroke-width="3"/><line ${ends} stroke="${COLOR_EDGE_DASHED}" stroke-width="1"/>`,
 			];
 		});
 		const labels = this.pointLabels.map(({ text, x, y, anchor, clear }) => {
 			const label = this.label(text, x, y, anchor);
 			return clear
 				? label
-				: `<g stroke="white" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${label}</g>`;
+				: `<g stroke="${COLOR_PAPER}" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${label}</g>`;
 		});
 		return [...paths, ...leaders, ...dots, ...labels];
 	}

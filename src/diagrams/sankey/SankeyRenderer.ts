@@ -3,6 +3,7 @@ import { DiagramRenderer } from "../../DiagramRenderer.ts";
 import type { Pt, Rect } from "../../geometry.ts";
 import { tenths } from "../../numbers.ts";
 import {
+	COLOR_PAPER,
 	COLOR_SUBDUED,
 	COLOR_TEXT,
 	FONT_SIZE_BODY,
@@ -226,7 +227,7 @@ export class SankeyRenderer extends DiagramRenderer<SankeyAST> {
 		if (!label) return "";
 		const anchor = label.anchor === "end" ? ' text-anchor="end"' : "";
 		const total = `<tspan${label.name ? ` dx="${LABEL_GAP}"` : ""} font-size="${FONT_SIZE_LABEL}" fill="${COLOR_SUBDUED}">${svgEsc(label.total)}</tspan>`;
-		return `<text x="${tenths(label.x)}" y="${tenths(label.baseline)}"${anchor} fill="${COLOR_TEXT}" stroke="white" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${svgEsc(label.name)}${total}</text>`;
+		return `<text x="${tenths(label.x)}" y="${tenths(label.baseline)}"${anchor} fill="${COLOR_TEXT}" stroke="${COLOR_PAPER}" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${svgEsc(label.name)}${total}</text>`;
 	}
 
 	// ─── Diagnostics ─────────────────────────────────────────────────────────

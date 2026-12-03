@@ -21,6 +21,7 @@ import {
 	COLOR_EDGE,
 	COLOR_EDGE_THICK,
 	COLOR_LABEL,
+	COLOR_NODE_FILL,
 	FONT_SIZE_LABEL,
 	PADDING_OUTER,
 	STROKE_EMPHASIZED,
@@ -750,7 +751,7 @@ export class FlowchartRenderer extends ScopedRenderer<
 		const look =
 			styles.length > 0
 				? shapeLook(styles, {
-						fill: "white",
+						fill: COLOR_NODE_FILL,
 						stroke: COLOR_COMPOUND_HEADER_FILL,
 						strokeWidth: STROKE_EMPHASIZED,
 					})

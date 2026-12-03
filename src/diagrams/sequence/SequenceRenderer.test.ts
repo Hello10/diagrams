@@ -215,8 +215,8 @@ describe("participants", () => {
 		const boxes = of(src, "rect");
 		expect(boxes).toHaveLength(2);
 		expect(of(src, "text").map((t) => t.attrs.fill)).toEqual([
-			"white",
-			"white",
+			"#ffffff",
+			"#ffffff",
 		]);
 	});
 

@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="882" height="449" viewBox="0 0 882 449" role="img"><title>Monthly revenue against plan</title><desc>Two bars a month, subscriptions and services, in thousands of
+<svg xmlns="http://www.w3.org/2000/svg" width="882" height="449" viewBox="0 0 882 449" fill="#333" role="img"><title>Monthly revenue against plan</title><desc>Two bars a month, subscriptions and services, in thousands of
 dollars, with the plan for subscriptions as a line over them.</desc>
 <style>text { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 12px; }</style>
 
@@ -36,18 +36,18 @@ dollars, with the plan for subscriptions as a line over them.</desc>
 <path d="M 691 240 L 691 198.4 Q 691 194.4 695 194.4 L 705.5 194.4 Q 709.5 194.4 709.5 198.4 L 709.5 240 Z" fill="#f47230"><title>Services, Dec (est.): 19</title></path>
 <line x1="0" y1="240" x2="720" y2="240" stroke="#999" stroke-width="1"/>
 <path d="M 30 144 L 90 134.4 L 150 124.8 L 210 115.2 L 270 105.6 L 330 96 L 390 86.4 L 450 76.8 L 510 67.2 L 570 57.6 L 630 48 L 690 38.4" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-<circle cx="30" cy="144" r="3.5" fill="#00b894" stroke="white" stroke-width="1.5"><title>Plan, Jan: 40</title></circle>
-<circle cx="90" cy="134.4" r="3.5" fill="#00b894" stroke="white" stroke-width="1.5"><title>Plan, Feb: 44</title></circle>
-<circle cx="150" cy="124.8" r="3.5" fill="#00b894" stroke="white" stroke-width="1.5"><title>Plan, Mar: 48</title></circle>
-<circle cx="210" cy="115.2" r="3.5" fill="#00b894" stroke="white" stroke-width="1.5"><title>Plan, Apr: 52</title></circle>
-<circle cx="270" cy="105.6" r="3.5" fill="#00b894" stroke="white" stroke-width="1.5"><title>Plan, May: 56</title></circle>
-<circle cx="330" cy="96" r="3.5" fill="#00b894" stroke="white" stroke-width="1.5"><title>Plan, Jun: 60</title></circle>
-<circle cx="390" cy="86.4" r="3.5" fill="#00b894" stroke="white" stroke-width="1.5"><title>Plan, Jul: 64</title></circle>
-<circle cx="450" cy="76.8" r="3.5" fill="#00b894" stroke="white" stroke-width="1.5"><title>Plan, Aug: 68</title></circle>
-<circle cx="510" cy="67.2" r="3.5" fill="#00b894" stroke="white" stroke-width="1.5"><title>Plan, Sep: 72</title></circle>
-<circle cx="570" cy="57.6" r="3.5" fill="#00b894" stroke="white" stroke-width="1.5"><title>Plan, Oct: 76</title></circle>
-<circle cx="630" cy="48" r="3.5" fill="#00b894" stroke="white" stroke-width="1.5"><title>Plan, Nov: 80</title></circle>
-<circle cx="690" cy="38.4" r="3.5" fill="#00b894" stroke="white" stroke-width="1.5"><title>Plan, Dec (est.): 84</title></circle>
+<circle cx="30" cy="144" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>Plan, Jan: 40</title></circle>
+<circle cx="90" cy="134.4" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>Plan, Feb: 44</title></circle>
+<circle cx="150" cy="124.8" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>Plan, Mar: 48</title></circle>
+<circle cx="210" cy="115.2" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>Plan, Apr: 52</title></circle>
+<circle cx="270" cy="105.6" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>Plan, May: 56</title></circle>
+<circle cx="330" cy="96" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>Plan, Jun: 60</title></circle>
+<circle cx="390" cy="86.4" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>Plan, Jul: 64</title></circle>
+<circle cx="450" cy="76.8" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>Plan, Aug: 68</title></circle>
+<circle cx="510" cy="67.2" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>Plan, Sep: 72</title></circle>
+<circle cx="570" cy="57.6" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>Plan, Oct: 76</title></circle>
+<circle cx="630" cy="48" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>Plan, Nov: 80</title></circle>
+<circle cx="690" cy="38.4" r="3.5" fill="#00b894" stroke="#ffffff" stroke-width="1.5"><title>Plan, Dec (est.): 84</title></circle>
 <text x="30" y="133" text-anchor="middle" font-size="11" fill="#444">Plan set</text>
 <text x="699" y="42" font-size="11" fill="#444">Year end</text>
 <text x="-8" y="244" text-anchor="end" font-size="11" fill="#444">0</text>

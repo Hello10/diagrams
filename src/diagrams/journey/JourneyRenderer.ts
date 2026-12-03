@@ -9,6 +9,7 @@ import {
 	COLOR_NODE_STROKE,
 	COLOR_TEXT,
 	COLOR_TEXT_DIM,
+	COLOR_TEXT_ON_DARK,
 	FONT_SIZE_LABEL,
 	FONT_SIZE_TITLE,
 	PADDING_OUTER,
@@ -291,7 +292,7 @@ export class JourneyRenderer extends DiagramRenderer<JourneyDiagramAST> {
 				name,
 				x + width / 2,
 				this.bandTop + this.headerHeight / 2,
-				' fill="white" font-weight="600"',
+				` fill="${COLOR_TEXT_ON_DARK}" font-weight="600"`,
 			)
 		);
 	}

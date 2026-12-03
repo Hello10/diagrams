@@ -26,6 +26,7 @@ import {
 	COLOR_LABEL,
 	COLOR_NODE_FILL,
 	COLOR_NODE_STROKE,
+	COLOR_TEXT_ON_DARK,
 	FONT_SIZE_LABEL,
 	PADDING_OUTER,
 } from "../../style.ts";
@@ -1909,7 +1910,7 @@ function paintOf(ast: ClassDiagramAST, cls: ClassNode): ClassPaint {
 		look: shapeLook(styles),
 		filled: (map.get("fill") ?? map.get("background") ?? "none") !== "none",
 		// The header strip takes the stroke colour; the name must show on it.
-		titleFill: stroke ? readableOn(stroke) : "white",
+		titleFill: stroke ? readableOn(stroke) : COLOR_TEXT_ON_DARK,
 	};
 }
 

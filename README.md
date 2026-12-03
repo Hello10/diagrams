@@ -35,6 +35,14 @@ if (result.ok) {
 }
 ```
 
+Every diagram type draws in a theme. `render` takes the entries to change and keeps the rest of `DEFAULT_THEME`:
+
+```ts
+render(result.ast, {
+  theme: { paper: "#0d1117", text: "#e6edf3", edge: "#8b949e", nodeFill: "#161b22" },
+});
+```
+
 ## Diagram types
 
 | Type | Keyword | Also accepted |

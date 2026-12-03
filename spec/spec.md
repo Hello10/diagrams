@@ -311,7 +311,7 @@ The registry is a single global `Map<string, Diagram>`. `detectDiagram(firstLine
 
 ```ts
 parse(source: string): ParseResult<AST>
-render(ast: DiagramAST): string
+render(ast: DiagramAST, options?: RenderOptions): string
 toJSON(ast: DiagramAST): string
 fromJSON(json: string): DiagramAST
 toPlaintext(ast: DiagramAST): string
@@ -321,13 +321,22 @@ highlight(source: string): HighlightSpan[]
 - `parse()` takes any front matter off (§4.7), finds the first line that is not blank and not a `%%` comment or directive, routes through `detectDiagram()`, and runs the matched diagram's parser. It never throws: an empty source, and a first line no registered diagram detects, are each a failed `ParseResult` with one error.
 - `highlight()` finds the diagram the same way and returns its highlighting as spans (§4.9). It never throws.
 - `render()` and `toPlaintext()` look up the diagram by `ast.type` and dispatch. They throw if the type is unregistered, since the AST should not exist without a corresponding registration.
+- `render()` takes two options. `link` says where a drawn thing leads (§5.10, "Links"). `theme` is the faces and colours to draw in.
 - `toJSON` / `fromJSON` are thin `JSON.stringify` / `JSON.parse` wrappers. The AST is plain data and survives serialization without ceremony.
+
+**Theme.** Every diagram type draws in a theme: two faces (`fontSans`, `fontMono`), a colour for each role a renderer draws (`paper`, `text`, `textOnDark`, `edge`, `nodeFill`, `nodeStroke`, the note, subgraph, activation, and ui colours, and the rest of `Theme` in `src/style.ts`), and `series`, the ordered colours that tell actors, series, flows, and branches apart. `DEFAULT_THEME` is the theme a drawing has when it is given none. `render(ast, { theme })` lays the given entries over it, so a theme names only what it changes:
+
+```ts
+render(ast, { theme: { paper: "#0d1117", text: "#e6edf3", nodeFill: "#161b22" } })
+```
+
+Text that names no colour of its own is in `text`, which the root of the drawing carries. `paper` is the page the drawing sits on, which the host paints: a drawing has no background of its own, and uses `paper` to lift a label or a mark off the lines behind it. A colour a document gives one of its own things (a `classDef`, a `style`, a `rect` region, a ui document's `%%{theme}%%`) comes before the theme's. A renderer writes no colour of its own: each is a theme entry or the document's (`src/theme.test.ts` draws every example in a theme none of whose entries is the default's and fails on any other colour).
 
 The UI diagram adds a set form, for an app kept as several documents that import each other (§5.4.1, "Modules"). Each takes one argument:
 
 ```ts
 parseUiApp({ documents: Record<string, string>, resolve?: (module: string) => string | undefined }): ParseResult<UiAppAST>
-renderUiApp(app: UiAppAST): string
+renderUiApp(app: UiAppAST, options?: RenderOptions): string
 ```
 
 - `parseUiApp` parses every document syntactically first, then checks each against the others' declarations, so documents may import each other in cycles. The keys of `documents` are the module strings the documents name each other by. `resolve` supplies documents the set refers to but does not draw: their declarations are checked against, and their screens draw as stubs. Every error carries the `module` it is in. The set must have exactly one screen at `/`.
@@ -446,7 +455,7 @@ What the diagrams have in common lives in `src/`, outside any one diagram's fold
 | `edgeRouter.ts` | Paths and label positions for the edges of a layered graph: straight drops, jogs, chains through virtual nodes, twin arcs for a two-way pair, a branching fork, back edges up a channel, self loops |
 | `svg.ts` | SVG primitives: the root element, escaping, text-width estimates, the diagram title, edge labels, end markers (arrowheads, circles, crosses), the frame of a compound container, the sticky note |
 | `numbers.ts` | `clamp`, and the one-decimal format coordinates are written in |
-| `style.ts` | The design tokens every renderer draws with: fonts, sizes, inks, strokes, and the series colors that tell actors, series, flows, and branches apart, in a fixed order whose neighbours stay distinct to color-blind readers |
+| `style.ts` | The design tokens every renderer draws with. The faces and colours are the `Theme` (§4.4), `DEFAULT_THEME` its default values, and `withTheme` what sets it for one drawing; sizes, strokes, and radii are fixed. A renderer reads a token when it draws, never when its module loads |
 | `legend.ts` | A legend's entries wrapped into rows |
 
 The flowchart, state, and class renderers lay out nested scopes (subgraphs, composite states, namespaces) the same way, through `ScopedRenderer.ts`: a scope is laid out on its own with `layout.ts`, takes part in its parent's layout as one box of that size, and is turned onto its direction with `orientation.ts`. The flowchart and state renderers and the UI flow route their edges with `edgeRouter.ts`.
@@ -1101,7 +1110,7 @@ A condition is a data path (true when it holds a value), a mode `@name`, or an i
 
 **Where the app opens.** The screen whose `route=/`. A document on its own need not have one; a set rendered together must have exactly one across its documents.
 
-**Theme.** `%%{theme ink=#002676 accent=#FDB515}%%` anywhere at document level sets the rendering colors, in the language's own `key=value` form. `ink` is the interface's own color: frame borders, buttons, headings, text, the flow's screen outlines. `accent` is the callout badges, which draw as an accent disc with a numeral in white or in the ink, whichever contrasts with the accent, so a badge is distinct from any control it sits on. Both are hex colors; either may be left out. The defaults are `ink=#1f2937 accent=#3299f6`. Grays for secondary text, lines, and surfaces are the renderer's and are not themed.
+**Theme.** `%%{theme ink=#002676 accent=#FDB515}%%` anywhere at document level sets the rendering colors, in the language's own `key=value` form. `ink` is the interface's own color: frame borders, buttons, headings, text, the flow's screen outlines. `accent` is the callout badges, which draw as an accent disc with a numeral in white or in the ink, whichever contrasts with the accent, so a badge is distinct from any control it sits on. Both are hex colors; either may be left out. Left out, they are the theme's `uiInk` and `uiAccent` (§4.4), `#1f2937` and `#3299f6` by default. The grays for secondary text, lines, and surfaces are the theme's too (`uiInkSoft`, `uiMuted`, `uiLine`, `subgraphFill`).
 
 **Title.** `title Text`, `accTitle Text`, and `accDescr Text`, each on a line of its own at document level. The text is the rest of the line as written, trimmed. A `:` after the keyword is optional and is not part of the text: `title: Sign-in flow` and `title Sign-in flow` are the same. What each is for is in §4.5.
 
@@ -2097,6 +2106,9 @@ JourneyDiagram, XyChartDiagram, SankeyDiagram, GitGraphDiagram, StoryDiagram
 // Story
 storyRuns
 
+// Theme
+DEFAULT_THEME
+
 // UI diagram
 renderUiStoryboard, renderUiFlow, renderUiAscii
 parseUiApp, renderUiApp
@@ -2108,7 +2120,7 @@ renderValue, attributeText
 
 // Types
 BaseElementNode, DiagramAST, ParseError, ParseResult
-RenderOptions, Identity, Link
+RenderOptions, Identity, Link, Theme
 HighlightKind, HighlightRange, HighlightSpan
 UiAST, UiAppAST, UiComponent, UiImportedDecl, UiNode, UiTheme
 UiLibraryAdapter, UiElementAdapter, UiRenderType, UiElementContract

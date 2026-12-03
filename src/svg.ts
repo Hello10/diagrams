@@ -9,10 +9,12 @@ import {
 	COLOR_COMPOUND_HEADER_FILL,
 	COLOR_EDGE,
 	COLOR_LABEL,
+	COLOR_NODE_FILL,
 	COLOR_NOTE_BORDER,
 	COLOR_NOTE_FILL,
 	COLOR_NOTE_FOLD,
 	COLOR_TEXT,
+	COLOR_TEXT_ON_DARK,
 	FONT_SANS,
 	FONT_SIZE_BODY,
 	FONT_SIZE_LABEL,
@@ -129,7 +131,7 @@ export const markerHeads = {
 			14,
 			14,
 			"M 0 0 L 14 7 L 0 14 z",
-			`fill="white" stroke="${COLOR_EDGE}" stroke-width="1.2"`,
+			`fill="${COLOR_NODE_FILL}" stroke="${COLOR_EDGE}" stroke-width="1.2"`,
 		),
 	/** A diamond, filled with `fill`. */
 	diamond: (fill: string) =>
@@ -197,7 +199,9 @@ export interface SvgRootOptions {
 }
 
 /** Build the standard SVG document envelope. Every renderer uses the same
- * `<style>` defaults (FONT_SANS, FONT_SIZE_BODY); pass `extraTextStyles` to
+ * `<style>` defaults (FONT_SANS, FONT_SIZE_BODY), and the same fill for
+ * what names none: text is in the theme's text colour unless it says
+ * otherwise. Pass `extraTextStyles` to
  * append additional CSS to the `text` rule. Diagram-type-specific defs
  * (e.g. arrow markers) go in `defs`. */
 export function svgRoot(opts: SvgRootOptions): string {
@@ -208,7 +212,7 @@ export function svgRoot(opts: SvgRootOptions): string {
 	const described = accTitle || accDescr ? ' role="img"' : "";
 	const access = `${accTitle ? `<title>${svgEsc(accTitle)}</title>` : ""}${accDescr ? `<desc>${svgEsc(accDescr)}</desc>` : ""}`;
 	return [
-		`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"${described}>${access}`,
+		`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" fill="${COLOR_TEXT}"${described}>${access}`,
 		`<style>${textRule}</style>`,
 		defsBlock,
 		body,
@@ -289,9 +293,11 @@ export function renderCompoundFrame(opts: CompoundFrameOptions): string {
 	].join(" ");
 	const stroke = opts.stroke ?? COLOR_COMPOUND_HEADER_FILL;
 	const labelAttrs = opts.labelAttrs ?? "";
-	const labelFill = labelAttrs.includes(" fill=") ? "" : ' fill="white"';
+	const labelFill = labelAttrs.includes(" fill=")
+		? ""
+		: ` fill="${COLOR_TEXT_ON_DARK}"`;
 	return [
-		`<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${radius}" ry="${radius}" fill="${opts.fill ?? "white"}" stroke="${stroke}" stroke-width="${opts.strokeWidth ?? STROKE_EMPHASIZED}"${opts.extra ?? ""}/>`,
+		`<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${radius}" ry="${radius}" fill="${opts.fill ?? COLOR_NODE_FILL}" stroke="${stroke}" stroke-width="${opts.strokeWidth ?? STROKE_EMPHASIZED}"${opts.extra ?? ""}/>`,
 		`<path d="${header}" fill="${stroke}"/>`,
 		`<text x="${x + width / 2}" y="${y + headerHeight / 2 + 4}" text-anchor="middle"${labelFill} font-weight="600"${labelAttrs}>${svgEsc(label)}</text>`,
 	].join("");

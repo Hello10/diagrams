@@ -3,6 +3,7 @@ import {
 	COLOR_NODE_FILL,
 	COLOR_NODE_STROKE,
 	COLOR_TEXT,
+	COLOR_TEXT_ON_DARK,
 } from "./style.ts";
 import { svgEsc } from "./svg.ts";
 
@@ -308,7 +309,9 @@ export function readableOn(fill: string): string {
 	} else if (rgb) {
 		channels = [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
 	}
-	if (!channels) return DARK_NAMES.has(value) ? "white" : COLOR_TEXT;
+	if (!channels) return DARK_NAMES.has(value) ? COLOR_TEXT_ON_DARK : COLOR_TEXT;
 	const [r = 0, g = 0, b = 0] = channels;
-	return 0.299 * r + 0.587 * g + 0.114 * b < 128 ? "white" : COLOR_TEXT;
+	return 0.299 * r + 0.587 * g + 0.114 * b < 128
+		? COLOR_TEXT_ON_DARK
+		: COLOR_TEXT;
 }

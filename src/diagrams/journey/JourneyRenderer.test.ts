@@ -76,9 +76,7 @@ function mouths(src: string): number[] {
 
 /** The actors' dots, in the order drawn: the legend's, then each task's. */
 const dots = (src: string) =>
-	of(src, "circle").filter((e) =>
-		(COLOR_SERIES as readonly string[]).includes(e.attrs.fill ?? ""),
-	);
+	of(src, "circle").filter((e) => COLOR_SERIES.includes(e.attrs.fill ?? ""));
 
 const taskBoxes = (src: string) =>
 	of(src, "rect").filter((e) => e.attrs.rx === String(RADIUS_NODE));
@@ -366,7 +364,7 @@ describe("actors", () => {
 	test("no text is drawn in a series colour", () => {
 		const src = d("A: 3: a, b, c, d, e, f, g, h, i");
 		for (const text of of(src, "text")) {
-			expect(COLOR_SERIES as readonly string[]).not.toContain(text.attrs.fill);
+			expect(COLOR_SERIES).not.toContain(text.attrs.fill);
 		}
 	});
 

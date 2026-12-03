@@ -1,10 +1,10 @@
 import { DiagramRenderer } from "../../DiagramRenderer.ts";
+import { COLOR_UI_INK, COLOR_UI_LINE } from "../../style.ts";
 import { svgEsc } from "../../svg.ts";
 import { UiFlowRenderer } from "./UiFlowRenderer.ts";
 import {
 	CANVAS_PAD,
 	FONT,
-	INK,
 	SECTION_GAP,
 	TIER_GAP,
 	TIER_HEADING_H,
@@ -121,8 +121,8 @@ export class UiAppRenderer extends DiagramRenderer<UiAppAST> {
 
 function tierHeading(text: string, x: number, y: number): string {
 	return [
-		`<text x="${x}" y="${y + 20}" font-size="${FONT.xl}" font-weight="700" fill="${INK}">${svgEsc(text)}</text>`,
-		`<line x1="${x}" y1="${y + 32}" x2="${TIER_RULE_END}" y2="${y + 32}" stroke="#d1d5db" stroke-width="1"/>`,
+		`<text x="${x}" y="${y + 20}" font-size="${FONT.xl}" font-weight="700" fill="${COLOR_UI_INK}">${svgEsc(text)}</text>`,
+		`<line x1="${x}" y1="${y + 32}" x2="${TIER_RULE_END}" y2="${y + 32}" stroke="${COLOR_UI_LINE}" stroke-width="1"/>`,
 	].join("\n");
 }
 
@@ -131,8 +131,8 @@ function tierHeading(text: string, x: number, y: number): string {
 function documentHeading(module: string, x: number, y: number): string {
 	return [
 		`<g data-document="${svgEsc(module)}">`,
-		`<text x="${x}" y="${y + 24}" font-size="${FONT.xxl}" font-weight="700" fill="${INK}">${svgEsc(module)}</text>`,
-		`<line x1="${x}" y1="${y + 38}" x2="${TIER_RULE_END}" y2="${y + 38}" stroke="${INK}" stroke-width="2"/>`,
+		`<text x="${x}" y="${y + 24}" font-size="${FONT.xxl}" font-weight="700" fill="${COLOR_UI_INK}">${svgEsc(module)}</text>`,
+		`<line x1="${x}" y1="${y + 38}" x2="${TIER_RULE_END}" y2="${y + 38}" stroke="${COLOR_UI_INK}" stroke-width="2"/>`,
 		"</g>",
 	].join("\n");
 }
