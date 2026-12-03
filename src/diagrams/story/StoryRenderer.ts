@@ -42,10 +42,14 @@ const STORY_NAMES = ["PERSONA", "ACTION", "BENEFIT"] as const;
 
 /** The one space a box is set with: between its edge and what it holds,
  * and between a line of text and a rule, above it or below. */
-const BOX_PAD = 10;
+const BOX_PAD = 14;
 /** The bar across the top of a box, with the step's name in it. */
 const BOX_HEADER = 22;
-const LINE = 18;
+/** A line of text. It is taller than the text needs, so a chip on one
+ * line clears the line above it and the line below. */
+const LINE = 20;
+/** From the top of a line down to the baseline of its text. */
+const BASELINE = 14;
 /** Between two words, and either side of a chip or a badge. */
 const SPACE = 4;
 
@@ -263,7 +267,7 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 				`<line x1="${box.x}" y1="${ruleY}" x2="${box.x + box.width}" y2="${ruleY}" stroke="${COLOR_CHROME_LIGHT}"/>`,
 			);
 			emits.forEach((event, index) => {
-				const baseline = ruleY + BOX_PAD + 13 + index * LINE;
+				const baseline = ruleY + BOX_PAD + BASELINE + index * LINE;
 				const written = `${event.name}(${event.fields.join(", ")})`;
 				svg.push(
 					`<g data-event="${svgEsc(event.name)}">${this.linked(
@@ -462,7 +466,7 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 					? ` textLength="${round(x - wordsAt)}" lengthAdjust="spacingAndGlyphs"`
 					: "";
 				out.push(
-					`<text x="${round(wordsAt)}" y="${top + 13}"${length} fill="${COLOR_TEXT}">${svgEsc(words.join(""))}</text>`,
+					`<text x="${round(wordsAt)}" y="${top + BASELINE}"${length} fill="${COLOR_TEXT}">${svgEsc(words.join(""))}</text>`,
 				);
 			}
 			words = [];
@@ -485,7 +489,7 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 				const y = top + (LINE - CHIP_HEIGHT) / 2;
 				const chip = [
 					`<rect x="${round(x)}" y="${y}" width="${round(item.width)}" height="${CHIP_HEIGHT}" rx="${CHIP_HEIGHT / 2}" fill="${COLOR_NODE_FILL}" stroke="${COLOR_SUBGRAPH_BORDER}"/>`,
-					`<text x="${round(x + CHIP_PAD)}" y="${top + 12.5}" style="font-family:${FONT_MONO};font-size:${CHIP_FONT}px" textLength="${round(item.width - 2 * CHIP_PAD)}" lengthAdjust="spacingAndGlyphs" fill="${COLOR_TEXT}">${svgEsc(item.label)}</text>`,
+					`<text x="${round(x + CHIP_PAD)}" y="${top + BASELINE - 0.5}" style="font-family:${FONT_MONO};font-size:${CHIP_FONT}px" textLength="${round(item.width - 2 * CHIP_PAD)}" lengthAdjust="spacingAndGlyphs" fill="${COLOR_TEXT}">${svgEsc(item.label)}</text>`,
 				].join("");
 				out.push(
 					`<g data-${item.identity.kind}="${svgEsc(item.label)}">${this.linked(item.identity, chip)}</g>`,
