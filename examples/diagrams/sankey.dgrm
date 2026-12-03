@@ -1,0 +1,25 @@
+---
+title: Where a month's pay goes
+---
+sankey
+
+%% Each row is source,target,value
+Salary,Income,4200
+Freelance work,Income,650.5
+
+Income,Taxes,1050
+Income,Housing,1400
+Income,Living,1200.5
+Income,Savings,1200
+
+%% A name that holds a comma goes in double quotes
+Housing,"Rent, utilities",1250
+Housing,Insurance,150
+
+Living,Groceries,520
+Living,Transport,230.5
+%% and a quote inside the quotes is written twice
+Living,"""Fun"" money",450
+
+Savings,Pension,700
+Savings,Emergency fund,500

@@ -1,18 +1,33 @@
 // Explicit registration of built-in diagram types.
 import { ClassDiagram } from "./diagrams/class/index.ts";
 import { FlowchartDiagram } from "./diagrams/flowchart/index.ts";
+import { GitGraphDiagram } from "./diagrams/gitgraph/index.ts";
+import { JourneyDiagram } from "./diagrams/journey/index.ts";
+import { SankeyDiagram } from "./diagrams/sankey/index.ts";
 import { SequenceDiagram } from "./diagrams/sequence/index.ts";
 import { StateDiagram } from "./diagrams/state/index.ts";
+import { StoryDiagram } from "./diagrams/story/index.ts";
 import { UiDiagram } from "./diagrams/ui/index.ts";
+import { XyChartDiagram } from "./diagrams/xychart/index.ts";
+import {
+	readDocumentSettings,
+	withThemeVariablesWritten,
+} from "./documentSettings.ts";
 import { type HighlightSpan, highlightSpans } from "./highlight.ts";
 import { detectDiagram, getDiagram, registerDiagram } from "./registry.ts";
-import type { DiagramAST, ParseResult } from "./types.ts";
+import { withThemeVariables } from "./style.ts";
+import type { DiagramAST, ParseResult, RenderOptions } from "./types.ts";
 
 registerDiagram(new FlowchartDiagram());
 registerDiagram(new SequenceDiagram());
 registerDiagram(new StateDiagram());
 registerDiagram(new ClassDiagram());
 registerDiagram(new UiDiagram());
+registerDiagram(new GitGraphDiagram());
+registerDiagram(new XyChartDiagram());
+registerDiagram(new SankeyDiagram());
+registerDiagram(new JourneyDiagram());
+registerDiagram(new StoryDiagram());
 
 /**
  * Parse a plaintext diagram source string into a JSON AST.
@@ -23,8 +38,8 @@ registerDiagram(new UiDiagram());
 export function parse<AST extends DiagramAST = DiagramAST>(
 	original: string,
 ): ParseResult<AST> {
-	const { body, title } = splitFrontMatter(original);
-	const source = body;
+	const settings = readDocumentSettings(original);
+	const source = settings.body;
 	const firstLine = getFirstMeaningfulLine(source);
 	if (!firstLine) {
 		return {
@@ -51,9 +66,19 @@ export function parse<AST extends DiagramAST = DiagramAST>(
 	}
 
 	const result = diagram.parse(source) as ParseResult<AST>;
+	const ast = result.ok ? result.ast : result.partialAst;
 	// A front-matter title names the diagram unless the diagram names itself.
-	if (title && result.ok && !result.ast.title) result.ast.title = title;
-	return result;
+	if (ast && settings.title && !ast.title) ast.title = settings.title;
+	if (ast && settings.themeVariables) {
+		ast.themeVariables = settings.themeVariables;
+	}
+	if (settings.warnings.length === 0) return result;
+	return result.ok
+		? {
+				...result,
+				warnings: [...settings.warnings, ...(result.warnings ?? [])],
+			}
+		: { ...result, errors: [...settings.warnings, ...result.errors] };
 }
 
 /**
@@ -63,7 +88,7 @@ export function parse<AST extends DiagramAST = DiagramAST>(
  * with. Never throws. A source of no known type gets no spans.
  */
 export function highlight(source: string): HighlightSpan[] {
-	const { body, block } = splitFrontMatter(source);
+	const { body, block } = readDocumentSettings(source);
 	const firstLine = getFirstMeaningfulLine(body);
 	const diagram = firstLine ? detectDiagram(firstLine) : undefined;
 	if (!diagram) return [];
@@ -87,7 +112,7 @@ export function highlight(source: string): HighlightSpan[] {
 /**
  * Render a parsed diagram AST to an SVG string.
  */
-export function render(ast: DiagramAST): string {
+export function render(ast: DiagramAST, options?: RenderOptions): string {
 	const diagram = getDiagram(ast.type);
 	if (!diagram) {
 		throw new Error(
@@ -95,7 +120,9 @@ export function render(ast: DiagramAST): string {
 				`Ensure the diagram type is registered with registerDiagram() before rendering.`,
 		);
 	}
-	return diagram.render(ast);
+	return withThemeVariables([options?.themeVariables, ast.themeVariables], () =>
+		diagram.render(ast, options),
+	);
 }
 
 /**
@@ -123,29 +150,13 @@ export function toPlaintext(ast: DiagramAST): string {
 			`No toPlaintext implementation registered for diagram type "${ast.type}".`,
 		);
 	}
-	return diagram.toPlaintext(ast);
+	return withThemeVariablesWritten(
+		diagram.toPlaintext(ast),
+		ast.themeVariables,
+	);
 }
 
 // ─── Internal helpers ─────────────────────────────────────────────────────────
-
-/** Mermaid front matter: a `---` block before the diagram, holding a
- * `title` and `config`. The title is kept; the config is settings for
- * Mermaid's own renderer. The block is blanked, not removed, so every line
- * of the diagram keeps its number. */
-function splitFrontMatter(source: string): {
-	body: string;
-	title?: string;
-	/** Where the block ends in the source, when there is one. */
-	block?: number;
-} {
-	const m = /^(\s*)---[ \t]*\n([\s\S]*?)\n[ \t]*---[ \t]*(?=\n|$)/.exec(source);
-	if (!m) return { body: source };
-	const titleLine = /^[ \t]*title[ \t]*:[ \t]*(.*)$/m.exec(m[2] ?? "");
-	const raw = titleLine?.[1]?.trim();
-	const title = raw && /^(".*"|'.*')$/.test(raw) ? raw.slice(1, -1) : raw;
-	const body = m[0].replace(/[^\n]/g, " ") + source.slice(m[0].length);
-	return { body, title: title || undefined, block: m[0].length };
-}
 
 function getFirstMeaningfulLine(source: string): string | undefined {
 	for (const line of source.split("\n")) {

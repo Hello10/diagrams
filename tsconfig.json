@@ -13,5 +13,5 @@
 		"rootDir": ".",
 		"outDir": "dist"
 	},
-	"include": ["src", "examples"]
+	"include": ["src", "examples", "vscode"]
 }

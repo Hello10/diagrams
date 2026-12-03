@@ -4,7 +4,7 @@ Plaintext diagram grammar, parser, and SVG renderer. Parse Mermaid-flavored text
 
 - ESM-only, fully typed (TypeScript)
 - Zero runtime dependencies — no DOM, no canvas, runs in Node, Workers, and the browser
-- Five diagram types: sequence, state, flowchart, class, and ui
+- Ten diagram types: sequence, state, flowchart, class, user journey, XY chart, Sankey, git graph, ui, and story
 - Errors are data, not exceptions; partial ASTs on failure
 - Extensible: register new diagram types against the `Diagram` contract
 
@@ -35,6 +35,29 @@ if (result.ok) {
 }
 ```
 
+Every diagram type draws in the same theme variables, named as Mermaid names them where it has a name. `render` takes the ones to change and keeps the rest of `DEFAULT_THEME_VARIABLES`:
+
+```ts
+render(result.ast, {
+  themeVariables: { background: "#0d1117", textColor: "#e6edf3", lineColor: "#8b949e", mainBkg: "#161b22" },
+});
+```
+
+A document may carry its own, in Mermaid's front matter. They are laid over the ones it is drawn with:
+
+```
+---
+config:
+  themeVariables:
+    primaryColor: "#002676"
+    lineColor: "#FDB515"
+---
+sequenceDiagram
+  A->>B: Hello
+```
+
+Variables are taken by name. None is derived from another, and Mermaid's named themes are not drawn.
+
 ## Diagram types
 
 | Type | Keyword | Also accepted |
@@ -43,11 +66,16 @@ if (result.ok) {
 | State | `stateDiagram-v2` | `stateDiagram` |
 | Flowchart | `flowchart` | `graph`, `flowchart-elk` |
 | Class | `classDiagram` | `classDiagram-v2` |
+| User journey | `journey` | — |
+| XY chart | `xychart` | `xychart-beta` |
+| Sankey | `sankey` | `sankey-beta` |
+| Git graph | `gitGraph` | — |
 | UI | `ui` | — |
+| Story | none: opens with `persona:` | — |
 
-Sequence, state, flowchart, and class diagrams read the Mermaid 12.4.0 grammar. Anything a diagram does not recognise is an error with a line and column. A Mermaid front matter block (`---` … `---`) before the keyword gives the diagram its `title`; its `config` is ignored.
+Every type but UI reads the Mermaid 12.4.0 grammar. Anything a diagram does not recognise is an error with a line and column. A Mermaid front matter block (`---` … `---`) before the keyword gives the diagram its `title`; its `config` is ignored.
 
-The UI diagram has no Mermaid analog. It describes an app's interface as screens, layouts, and components: what each is made of, what it shows, what data it reads and writes, what a person can do in it, and how it looks in each of its modes. One document renders as a storyboard: the flow of screens, then each layout with its actions, each screen inside its layout, and each component in every view, with numbered callouts for what a person can do. The flow and a text rendering are also available on their own. See [spec/spec.md](spec/spec.md) §5.4 for the language and the standard library, and [examples/diagrams/ui.dgrm](examples/diagrams/ui.dgrm) for a worked example. A `%%{theme ink=… accent=…}%%` directive sets the interface color and the callout color; the defaults are neutral.
+The UI diagram has no Mermaid analog. It describes an app's interface as screens, layouts, and components: what each is made of, what it shows, what data it reads and writes, what a person can do in it, and how it looks in each of its modes. One document renders as a storyboard: the flow of screens, then each layout with its actions, each screen inside its layout, and each component in every view, with numbered callouts for what a person can do. The flow and a text rendering are also available on their own. See [spec/spec.md](spec/spec.md) §5.4 for the language and the standard library, and [examples/diagrams/ui.dgrm](examples/diagrams/ui.dgrm) for a worked example. The `uiInk` and `uiAccent` theme variables set the interface color and the callout color; the defaults are neutral.
 
 ```
 ui
@@ -154,19 +182,30 @@ vp run examples
 
 Live editor with the rendered SVG beside it. Pick a diagram type from the dropdown; the URL hash tracks the selection.
 
+## VS Code
+
+[vscode/](vscode/) is an extension for `.dgrm` files. It colors the source with `highlight`, marks the errors and warnings of `parse` as you type, and draws a preview beside the editor that follows the source, including changes made on disk. Open the preview with the button in the editor's title bar, `Cmd+K V`, or **Diagrams: Open Preview to the Side**. Click a drawing wider than its pane to see it full size.
+
+```sh
+vp pack
+ln -s "$PWD/vscode" ~/.vscode/extensions/hello10.diagrams-0.2.0
+```
+
+Reload the VS Code window after linking, and after each `vp pack`. A ui document is read alone, so what it imports draws as placeholders.
+
 ## Develop
 
 ```sh
 curl -fsSL https://vite.plus | bash   # once per machine; then `vp env on`
 vp install       # also installs the pre-commit hook (vp staged)
-vp pack          # dist/ (ESM + .d.ts)
+vp pack          # dist/ (ESM + .d.ts) and vscode/dist/ (the extension)
 vp test
 vp check         # format, lint, and type checks
 vp check --fix
 vp run verify    # build + check + test (the release gate)
 ```
 
-Tests are colocated with source (`src/**/*.test.ts`).
+Tests are colocated with source (`src/**/*.test.ts`, `vscode/src/**/*.test.ts`).
 
 The toolchain is [Vite+](https://viteplus.dev/guide/); all of its configuration is in `vite.config.ts`. Node and pnpm are pinned in `devEngines` in `package.json` and managed by the global `vp` CLI ([docs](https://viteplus.dev/guide/env)).
 

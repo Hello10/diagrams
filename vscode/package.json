@@ -1,0 +1,72 @@
+{
+	"name": "diagrams",
+	"displayName": "Diagrams",
+	"description": "Syntax colors, parse errors, and a live preview for .dgrm files",
+	"version": "0.2.0",
+	"publisher": "hello10",
+	"private": true,
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/Hello10/diagrams.git"
+	},
+	"engines": {
+		"vscode": "^1.100.0"
+	},
+	"categories": [
+		"Programming Languages",
+		"Visualization"
+	],
+	"main": "./dist/extension.cjs",
+	"contributes": {
+		"languages": [
+			{
+				"id": "dgrm",
+				"aliases": [
+					"Diagram"
+				],
+				"extensions": [
+					".dgrm",
+					".dgrm.txt"
+				],
+				"configuration": "./language-configuration.json"
+			}
+		],
+		"commands": [
+			{
+				"command": "diagrams.showPreview",
+				"title": "Open Preview to the Side",
+				"category": "Diagrams",
+				"icon": "$(open-preview)"
+			}
+		],
+		"menus": {
+			"editor/title": [
+				{
+					"command": "diagrams.showPreview",
+					"when": "editorLangId == dgrm",
+					"group": "navigation"
+				}
+			],
+			"commandPalette": [
+				{
+					"command": "diagrams.showPreview",
+					"when": "editorLangId == dgrm"
+				}
+			]
+		},
+		"keybindings": [
+			{
+				"command": "diagrams.showPreview",
+				"key": "ctrl+k v",
+				"mac": "cmd+k v",
+				"when": "editorLangId == dgrm"
+			}
+		],
+		"configurationDefaults": {
+			"[dgrm]": {
+				"editor.semanticHighlighting.enabled": true
+			}
+		}
+	}
+}

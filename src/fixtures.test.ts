@@ -70,6 +70,11 @@ describe("canonical example fixtures", () => {
 		["sequence", "sequenceDiagram"],
 		["state", "stateDiagram"],
 		["class", "classDiagram"],
+		["journey", "journey"],
+		["story", "story"],
+		["sankey", "sankey"],
+		["xychart", "xychart"],
+		["gitgraph", "gitGraph"],
 	];
 
 	for (const [fixtureName, expectedType] of cases) {
@@ -130,6 +135,10 @@ describe("canonical example fixtures", () => {
 					);
 				}
 				expect(result.ast.type).toBe(expectedType);
+			});
+
+			test("reads Windows line endings the same", () => {
+				expect(parse(src.replaceAll("\n", "\r\n"))).toEqual(parse(src));
 			});
 		});
 	}

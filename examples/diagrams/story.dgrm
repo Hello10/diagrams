@@ -1,0 +1,25 @@
+persona: Visitor
+action: sign up and create a first project
+benefit: start using it within a minute
+
+scenario: From sign-up to first project
+  given: a person who does NOT have an account
+  when: they enter an email and a password, then (press Enter OR click &&app(SignUp #submit))
+  then: an account exists that is NOT confirmed AND a confirmation link is sent to its address
+  emits: account.created(account)
+  when: they open the link &&app(Confirm #open)
+  then: the account is confirmed AND they are signed in AND they are on &&app(Dashboard)
+  emits: account.confirmed(account)
+  when: they name a project at &&app(Dashboard #new-project)
+  then: the project exists AND they are on &&app(Project)
+  emits: project.created(project)
+
+scenario: Expired link
+  given: an account that is NOT confirmed AND a confirmation link that is (expired OR already used)
+  when: the person opens the link &&app(Confirm #open)
+  then: the account is NOT confirmed AND they see "This link no longer works." AND a new link is sent
+
+scenario: @manual Welcome email reads well
+  given: an account that is confirmed
+  when: the welcome email arrives
+  then: it names the person AND it links to &&docs(GettingStarted)@now

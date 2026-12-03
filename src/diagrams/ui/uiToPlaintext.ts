@@ -19,10 +19,6 @@ import {
  * they were written, each component body as io, tree, then `when`. */
 export function uiToPlaintext(ast: UiAST): string {
 	const lines = ["ui"];
-	if (ast.theme) {
-		const pairs = Object.entries(ast.theme).map(([k, v]) => `${k}=${v}`);
-		lines.push(`  %%{theme ${pairs.join(" ")}}%%`);
-	}
 	// The text is the rest of the line. One that starts with `:` is written
 	// after the optional colon, so that colon is not read as its own.
 	const textLine = (keyword: string, text: string) =>

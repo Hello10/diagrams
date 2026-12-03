@@ -1,5 +1,6 @@
 import { FONT_SIZE_BODY } from "./style.ts";
 import { estimateTextWidth, svgEsc } from "./svg.ts";
+import { yamlText } from "./yaml.ts";
 
 /**
  * Label text as Mermaid writes it, for every diagram: entity codes, line
@@ -55,16 +56,29 @@ const NAMED_ENTITIES: Record<string, string> = {
 	ge: "≥",
 };
 
+/** `<br>` in any spelling. */
+const BREAK = /<br\s*\/?>/gi;
+
 /** Label text as it displays: `<br>` and `\n` become line breaks, and
  * entity codes (`#quot;`, `#9829;`) become their characters. */
 export function decodeText(raw: string): string {
-	return raw
-		.replace(/<br\s*\/?>/gi, "\n")
-		.replace(/\\n/g, "\n")
-		.replace(/#(\w+);/g, (whole, code: string) => {
-			if (/^\d+$/.test(code)) return String.fromCodePoint(Number(code));
-			return NAMED_ENTITIES[code] ?? whole;
-		});
+	return decodeEntities(raw.replace(BREAK, "\n").replace(/\\n/g, "\n"));
+}
+
+/** `decodeText` for the diagrams where Mermaid draws a backslash-n as the
+ * two characters it is: only `<br>` becomes a line break. */
+export function decodeMarkup(raw: string): string {
+	return decodeEntities(raw.replace(BREAK, "\n"));
+}
+
+/** Entity codes as their characters. A code that names no character stays
+ * as it is written. */
+function decodeEntities(text: string): string {
+	return text.replace(/#(\w+);/g, (whole, code: string) => {
+		if (!/^\d+$/.test(code)) return NAMED_ENTITIES[code] ?? whole;
+		const point = Number(code);
+		return point <= 0x10ffff ? String.fromCodePoint(point) : whole;
+	});
 }
 
 /** `"string"` or `` "`markdown`" `` starting at `at` in `src`, which may
@@ -224,12 +238,9 @@ export function encodeText(text: string): string {
 		.replace(/\n/g, "<br/>");
 }
 
-/** The front matter that gives a diagram its title, as source lines. A
- * title in quotes of its own is quoted again, so the reader's unquoting
- * gives it back. */
+/** The front matter that gives a diagram its title, as source lines. */
 export function titleFrontMatter(title: string): string[] {
-	const quoted = /^(".*"|'.*')$/.test(title);
-	return ["---", `title: ${quoted ? `"${title}"` : title}`, "---"];
+	return ["---", `title: ${yamlText(title)}`, "---"];
 }
 
 /** `accTitle` and `accDescr` as source lines, each indented by `indent`.

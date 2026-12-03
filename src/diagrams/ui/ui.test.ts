@@ -669,22 +669,27 @@ describe("ui checks", () => {
 });
 
 describe("ui theme", () => {
-	test("a theme directive sets the ink and the accent; defaults fill the rest", () => {
+	const HOME = `ui\n  ${STD} Button\n  screen Home route=/\n    Button "Go" $click => go Home\n  end\nend`;
+
+	test("a document's theme variables set its ink and its accent", () => {
 		const themed = assertOk<UiAST>(
 			parse(
-				`ui\n  %%{theme ink=#002676 accent=#FDB515}%%\n  ${STD} Button\n  screen Home route=/\n    Button "Go" $click => go Home\n  end\nend`,
+				`---\nconfig:\n  themeVariables:\n    uiInk: "#002676"\n    uiAccent: "#FDB515"\n---\n${HOME}`,
 			),
 		);
-		expect(themed.theme).toEqual({ ink: "#002676", accent: "#FDB515" });
+		expect(themed.themeVariables).toEqual({
+			uiInk: "#002676",
+			uiAccent: "#FDB515",
+		});
 		const svg = render(themed);
 		expect(svg).toContain('fill="#002676"');
 		expect(svg).toContain('fill="#FDB515"/><text');
 		const text = toPlaintext(themed);
-		expect(text).toContain("  %%{theme ink=#002676 accent=#FDB515}%%");
+		expect(text).toContain('    uiInk: "#002676"');
 		expect(toPlaintext(assertOk<UiAST>(parse(text)))).toBe(text);
-		// Without a directive the defaults apply, and a badge is still
+		// With none of its own the defaults apply, and a badge is still
 		// distinct from the ink it sits on.
-		const plain = render(assertOk<UiAST>(parse(BASIC)));
+		const plain = render(assertOk<UiAST>(parse(HOME)));
 		expect(plain).toContain('fill="#3299f6"/><text');
 		// The numeral contrasts with the accent: white on the dark default,
 		// the ink on a light accent.
@@ -692,20 +697,21 @@ describe("ui theme", () => {
 		expect(svg).toMatch(/fill="#FDB515"\/><text[^>]*fill="#002676">1</);
 	});
 
-	test("directive errors: unknown directive, unknown setting, bad color", () => {
-		expectError(
-			doc(`  %%{init: {}}%%\n  screen Home route=/\n    Text "x"\n  end`),
-			/Unknown directive "init:"/,
+	test("an init directive is the document's config; any other is an error", () => {
+		const themed = assertOk<UiAST>(
+			parse(
+				HOME.replace(
+					"ui\n",
+					`ui\n  %%{init: {"themeVariables": {"uiInk": "#002676"}}}%%\n`,
+				),
+			),
 		);
+		expect(themed.themeVariables).toEqual({ uiInk: "#002676" });
 		expectError(
 			doc(
-				`  %%{theme paper=#fff}%%\n  screen Home route=/\n    Text "x"\n  end`,
+				`  %%{theme ink=#002676}%%\n  screen Home route=/\n    Text "x"\n  end`,
 			),
-			/theme has no setting "paper"/,
-		);
-		expectError(
-			doc(`  %%{theme ink=blue}%%\n  screen Home route=/\n    Text "x"\n  end`),
-			/theme ink is a hex color/,
+			/Unknown directive "theme"; a document's colours go in its front matter/,
 		);
 	});
 });

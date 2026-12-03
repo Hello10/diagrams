@@ -1,0 +1,31 @@
+journey
+  title Seeing a band with the Gigs app
+  accTitle: A night out, from finding the gig to getting home
+  accDescr {
+    A user journey in four sections. Each task has a score from 1 to 5
+    and the people who take part in it.
+  }
+
+  %% A task before the first section stands in a frame with no name.
+  Hear a song on the radio: 4: Fan
+
+  section Find a gig
+    Search for the band: 5: Fan
+    Compare dates & venues: 3: Fan, Friend   # the list has no map yet
+    Pick a night<br/>that suits everyone: 2: Fan, Friend, Babysitter
+
+  section Buy tickets
+    Choose seats: 4: Fan
+    Pay #40;card declined once#41;: 1: Fan, Bank
+    Get the tickets by email: 4.5: Fan, Friend
+
+  section At the venue
+    Queue at the door: 2: Fan, Friend, Door staff
+    Scan the ticket: 5: Fan, Door staff
+    Watch the band: 5: Fan, Friend, Band
+    %% A task with a score and nobody named.
+    Encore: 5
+
+  section Afterwards
+    Find the way home: 3: Fan, Friend
+    Rate the night: 4: Fan

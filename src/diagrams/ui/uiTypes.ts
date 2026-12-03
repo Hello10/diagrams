@@ -1,3 +1,4 @@
+import { COLOR_PRIMARY_TEXT } from "../../style.ts";
 import type { DiagramAST } from "../../types.ts";
 
 // ─── Imports ─────────────────────────────────────────────────────────────────
@@ -369,14 +370,6 @@ export type UiComponent = {
 	scope: string[];
 };
 
-/** Rendering colors a document may set with `%%{theme ink=… accent=…}%%`.
- * `ink` is the interface's own color: frame borders, buttons, headings,
- * text. `accent` is the callout badges, kept distinct from the ink so a
- * badge never reads as part of the screen. */
-export type UiTheme = { ink: string; accent: string };
-
-export const UI_DEFAULT_THEME: UiTheme = { ink: "#1f2937", accent: "#3299f6" };
-
 /** The numeral color for a badge: white on a dark accent, the ink on a
  * light one, by the accent's relative luminance. */
 export function badgeInk(accent: string, ink: string): string {
@@ -395,7 +388,7 @@ export function badgeInk(accent: string, ink: string): string {
 	};
 	const luminance =
 		0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4);
-	return luminance < 0.4 ? "#ffffff" : ink;
+	return luminance < 0.4 ? COLOR_PRIMARY_TEXT : ink;
 }
 
 /** What an imported name resolved to: a declaration of another document,
@@ -416,8 +409,6 @@ export type UiAST = DiagramAST & {
 	/** The module string this document is known by, when parsed as part
 	 * of a set. */
 	module?: string;
-	/** From a `theme` directive; defaults fill what it leaves out. */
-	theme?: Partial<UiTheme>;
 	uses: UiImport[];
 	apis: UiApi[];
 	/** Document-level `in`: app data every component can read. */

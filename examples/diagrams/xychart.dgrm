@@ -1,0 +1,15 @@
+xychart vertical
+  title "Monthly revenue against plan"
+  accTitle: Monthly revenue against plan
+  accDescr {
+    Two bars a month, subscriptions and services, in thousands of
+    dollars, with the plan for subscriptions as a line over them.
+  }
+
+  %% A category is a bare word or a quoted string.
+  x-axis "Month (2026)" [Jan, Feb, Mar, Apr, May, Jun, Jul, Aug, Sep, Oct, Nov, "Dec (est.)"]
+  y-axis "Revenue ($K)" 0 --> 100
+
+  bar "Subscriptions" [42, 45, 51, 58, 60, 66, 71, 70, 78, 84, 90, 97]
+  bar "Services" [18, 16, 20, 15.5, 22, 19, 17, 21, 16, 18, 20, 19]
+  line "Plan" [40 "Plan set", 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84 "Year end"] %% a label follows its value

@@ -1,8 +1,9 @@
 import {
-	COLOR_EDGE,
-	COLOR_NODE_FILL,
-	COLOR_NODE_STROKE,
+	COLOR_LINE,
+	COLOR_MAIN_BKG,
+	COLOR_NODE_BORDER,
 	COLOR_TEXT,
+	COLOR_PRIMARY_TEXT,
 } from "./style.ts";
 import { svgEsc } from "./svg.ts";
 
@@ -121,8 +122,8 @@ function width(value: string | undefined, fallback: number): number {
 export function shapeLook(
 	styles: string[],
 	base: { fill: string; stroke: string; strokeWidth: number } = {
-		fill: COLOR_NODE_FILL,
-		stroke: COLOR_NODE_STROKE,
+		fill: COLOR_MAIN_BKG,
+		stroke: COLOR_NODE_BORDER,
 		strokeWidth: NODE_STROKE_WIDTH,
 	},
 ): ShapeLook {
@@ -141,7 +142,7 @@ export function shapeLook(
 export function lineLook(
 	styles: string[],
 	base: { stroke: string; strokeWidth: number } = {
-		stroke: COLOR_EDGE,
+		stroke: COLOR_LINE,
 		strokeWidth: 1,
 	},
 ): LineLook {
@@ -308,7 +309,9 @@ export function readableOn(fill: string): string {
 	} else if (rgb) {
 		channels = [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
 	}
-	if (!channels) return DARK_NAMES.has(value) ? "white" : COLOR_TEXT;
+	if (!channels) return DARK_NAMES.has(value) ? COLOR_PRIMARY_TEXT : COLOR_TEXT;
 	const [r = 0, g = 0, b = 0] = channels;
-	return 0.299 * r + 0.587 * g + 0.114 * b < 128 ? "white" : COLOR_TEXT;
+	return 0.299 * r + 0.587 * g + 0.114 * b < 128
+		? COLOR_PRIMARY_TEXT
+		: COLOR_TEXT;
 }

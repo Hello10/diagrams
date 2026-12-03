@@ -4,7 +4,7 @@
  * numbering, and text that takes more than one line.
  */
 
-import { COLOR_ACTIVATION_FILL, COLOR_NOTE_FILL } from "../../style.ts";
+import { COLOR_ACTIVATION_BKG, COLOR_NOTE_BKG } from "../../style.ts";
 import { SequenceParser } from "./SequenceParser.ts";
 import { SequenceRenderer } from "./SequenceRenderer.ts";
 
@@ -215,8 +215,8 @@ describe("participants", () => {
 		const boxes = of(src, "rect");
 		expect(boxes).toHaveLength(2);
 		expect(of(src, "text").map((t) => t.attrs.fill)).toEqual([
-			"white",
-			"white",
+			"#ffffff",
+			"#ffffff",
 		]);
 	});
 
@@ -549,7 +549,7 @@ describe("frames", () => {
 
 describe("activations", () => {
 	const bars = (src: string) =>
-		of(src, "rect").filter((r) => r.attrs.fill === COLOR_ACTIVATION_FILL);
+		of(src, "rect").filter((r) => r.attrs.fill === COLOR_ACTIVATION_BKG);
 	const shorthand = d(
 		"Alice->>+John: Hello John, how are you?",
 		"John-->>-Alice: Great!",
@@ -709,7 +709,7 @@ describe("text", () => {
 
 	test("a note grows with its lines", () => {
 		const note = (src: string) =>
-			of(src, "path").find((p) => p.attrs.fill === COLOR_NOTE_FILL)?.attrs.d ??
+			of(src, "path").find((p) => p.attrs.fill === COLOR_NOTE_BKG)?.attrs.d ??
 			"";
 		const bottom = (src: string) =>
 			Math.max(
@@ -784,7 +784,7 @@ describe("text", () => {
 			"Note right of A: a note with rather a lot to say for itself, all on one line",
 		);
 		const [, b] = lifelines(src).map((l) => num(l.attrs.x1));
-		const note = of(src, "path").find((p) => p.attrs.fill === COLOR_NOTE_FILL);
+		const note = of(src, "path").find((p) => p.attrs.fill === COLOR_NOTE_BKG);
 		const right = Math.max(
 			...[...(note?.attrs.d ?? "").matchAll(/[ML] ([\d.]+)/g)].map((m) =>
 				Number(m[1]),
@@ -796,9 +796,7 @@ describe("text", () => {
 	test("notes sit left of, right of, and over their participants", () => {
 		const x = (line: string) => {
 			const src = d("participant Alice", "participant John", line);
-			const note = of(src, "path").find(
-				(p) => p.attrs.fill === COLOR_NOTE_FILL,
-			);
+			const note = of(src, "path").find((p) => p.attrs.fill === COLOR_NOTE_BKG);
 			const xs = [...(note?.attrs.d ?? "").matchAll(/[ML] ([\d.]+)/g)].map(
 				(m) => Number(m[1]),
 			);

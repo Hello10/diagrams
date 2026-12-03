@@ -1,3 +1,7 @@
+import {
+	type DocumentSettings,
+	readDocumentSettings,
+} from "../../documentSettings.ts";
 import type { ParseError, ParseResult } from "../../types.ts";
 import { UiParser } from "./UiParser.ts";
 import { tokenize } from "./uiTokenizer.ts";
@@ -23,18 +27,20 @@ export function parseUiApp({
 	const errors: ParseError[] = [];
 	const parsed = new Map<string, { parser: UiParser; ast: UiAST }>();
 
-	const read = (module: string, source: string) => {
-		const parser = new UiParser(tokenize(source));
+	/** A document of the set or one it names: its settings read as
+	 * `parse()` reads them, then its diagram. */
+	const open = (module: string, settings: DocumentSettings) => {
+		const parser = new UiParser(tokenize(settings.body));
 		const ast = parser.parseDocument();
 		ast.module = module;
-		parsed.set(module, { parser, ast });
-		return ast;
+		if (settings.themeVariables) ast.themeVariables = settings.themeVariables;
+		return { parser, ast };
 	};
 	for (const module of order) {
-		const source = documents[module] ?? "";
-		if (!isUiDocument(source)) {
+		const settings = readDocumentSettings(documents[module] ?? "");
+		if (!isUiDocument(settings.body)) {
 			errors.push({
-				message: `"${module}" is not a ui document; its first line is "${firstLine(source) ?? ""}"`,
+				message: `"${module}" is not a ui document; its first line is "${firstLine(settings.body) ?? ""}"`,
 				line: 1,
 				col: 1,
 				severity: "error",
@@ -42,7 +48,10 @@ export function parseUiApp({
 			});
 			continue;
 		}
-		read(module, source);
+		errors.push(
+			...settings.warnings.map((warning) => ({ ...warning, module })),
+		);
+		parsed.set(module, open(module, settings));
 	}
 
 	// Documents the set names but does not hold, read once each. Nothing
@@ -57,12 +66,7 @@ export function parseUiApp({
 		const ast =
 			source === undefined
 				? undefined
-				: (() => {
-						const parser = new UiParser(tokenize(source));
-						const doc = parser.parseDocument();
-						doc.module = module;
-						return doc;
-					})();
+				: open(module, readDocumentSettings(source)).ast;
 		outside.set(module, ast);
 		return ast;
 	};
@@ -128,12 +132,12 @@ export function parseUiApp({
 	return { ok: true, ast: app };
 }
 
-/** The first line that is not blank, a comment, or a frontmatter rule. */
+/** The first line that is not blank or a comment, of a source whose
+ * front matter is blanked. */
 function firstLine(source: string): string | undefined {
 	for (const line of source.split("\n")) {
 		const trimmed = line.trim();
-		if (trimmed === "" || trimmed.startsWith("%%") || trimmed.startsWith("---"))
-			continue;
+		if (trimmed === "" || trimmed.startsWith("%%")) continue;
 		return trimmed;
 	}
 	return undefined;

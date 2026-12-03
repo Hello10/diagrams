@@ -18,15 +18,21 @@ import { assertOk } from "./testUtils.ts";
  */
 const here = dirname(fileURLToPath(import.meta.url));
 const cases: { name: string; path: string }[] = [
-	{
-		name: "class.dgrm",
-		path: resolve(here, "../examples/diagrams/class.dgrm"),
-	},
-];
-const classFixtures = resolve(here, "diagrams/class/fixtures");
-for (const file of readdirSync(classFixtures).sort()) {
-	if (isDiagramPath(file))
-		cases.push({ name: `class/${file}`, path: resolve(classFixtures, file) });
+	"class",
+	"sankey",
+	"gitgraph",
+	"xychart",
+	"story",
+].map((name) => ({
+	name: `${name}.dgrm`,
+	path: resolve(here, `../examples/diagrams/${name}.dgrm`),
+}));
+for (const type of ["class", "story"]) {
+	const fixtures = resolve(here, `diagrams/${type}/fixtures`);
+	for (const file of readdirSync(fixtures).sort()) {
+		if (isDiagramPath(file))
+			cases.push({ name: `${type}/${file}`, path: resolve(fixtures, file) });
+	}
 }
 
 describe("drawings are clean", () => {

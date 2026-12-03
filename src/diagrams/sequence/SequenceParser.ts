@@ -1,7 +1,8 @@
+import { readInitDirective } from "../../documentSettings.ts";
 import type { HighlightKind } from "../../highlight.ts";
 import { SourceParser } from "../../SourceParser.ts";
 import { isCssColor } from "../../styling.ts";
-import { decodeText, plainLabel } from "../../text.ts";
+import { decodeMarkup, plainLabel } from "../../text.ts";
 import {
 	ARROW_TYPES,
 	type ArrowType,
@@ -126,15 +127,8 @@ export class SequenceParser extends SourceParser<SequenceDiagramAST> {
 			this.wrap = true;
 			return;
 		}
-		const init = /^(?:init|initialize)\s*:([\s\S]*)$/i.exec(text);
-		if (!init?.[1]) return;
-		let config: unknown;
-		try {
-			config = JSON.parse(init[1].replace(/'/g, '"'));
-		} catch {
-			return;
-		}
-		if (!isRecord(config)) return;
+		const config = readInitDirective(text);
+		if (!config) return;
 		const sequence = isRecord(config.sequence) ? config.sequence : {};
 		if (typeof sequence.mirrorActors === "boolean") {
 			this.mirrorActors = sequence.mirrorActors;
@@ -408,7 +402,7 @@ export class SequenceParser extends SourceParser<SequenceDiagramAST> {
 				}
 				config.type = value as ParticipantKind;
 			} else if (key === "alias") {
-				config.alias = decode(value);
+				config.alias = decodeMarkup(value);
 			}
 		}
 		return config;
@@ -488,10 +482,10 @@ export class SequenceParser extends SourceParser<SequenceDiagramAST> {
 			this.mark(headerAt, headerAt + first.length, "data");
 			const labelAt = headerAt + first.length + (m[2] ?? "").length;
 			this.mark(labelAt, headerAt + header.length, "label");
-			if (m[3]) box.label = plainLabel(decode(m[3]));
+			if (m[3]) box.label = plainLabel(decodeMarkup(m[3]));
 		} else if (header) {
 			this.mark(headerAt, headerAt + header.length, "label");
-			box.label = plainLabel(decode(header));
+			box.label = plainLabel(decodeMarkup(header));
 		}
 		this.boxes.push(box);
 
@@ -717,13 +711,13 @@ export class SequenceParser extends SourceParser<SequenceDiagramAST> {
 		const raw = this.text("label", false).raw;
 		const participant = this.ensure(actor);
 		if (word === "details") {
-			if (raw) participant.details = decode(raw);
+			if (raw) participant.details = decodeMarkup(raw);
 			return;
 		}
 		if (word === "link") {
 			const sep = raw.indexOf("@");
-			const label = sep === -1 ? "" : decode(raw.slice(0, sep).trim());
-			const url = sep === -1 ? "" : decode(raw.slice(sep + 1).trim());
+			const label = sep === -1 ? "" : decodeMarkup(raw.slice(0, sep).trim());
+			const url = sep === -1 ? "" : decodeMarkup(raw.slice(sep + 1).trim());
 			if (!label || !url) {
 				this.fail("link needs a label and a URL: link A: Label @ URL.", start);
 				return;
@@ -944,7 +938,7 @@ export class SequenceParser extends SourceParser<SequenceDiagramAST> {
 			raw = raw.slice(prefix[0].length).trim();
 		}
 		this.markTrimmed(from, kind, end);
-		const text = decode(raw)
+		const text = decodeMarkup(raw)
 			.split("\n")
 			.map((line) => line.trim())
 			.join("\n");
@@ -965,14 +959,6 @@ export class SequenceParser extends SourceParser<SequenceDiagramAST> {
 	}
 }
 
-/** Sequence text as it displays: entity codes decoded, and a line break
- * for each `<br>`. Unlike a flowchart label it does not break at a
- * backslash-n, which Mermaid draws here as the two characters it is. */
-function decode(raw: string): string {
-	const KEEP = "\uE000";
-	return decodeText(raw.replace(/\\n/g, `\\${KEEP}n`)).replaceAll(KEEP, "");
-}
-
 /** The block a branch word belongs to, for error messages. */
 function blockOf(word: string): string {
 	return word === "else" ? "alt" : word === "and" ? "par" : "critical";
@@ -986,7 +972,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function decoded(data: Record<string, unknown>): Record<string, unknown> {
 	const out: Record<string, unknown> = {};
 	for (const [key, value] of Object.entries(data)) {
-		out[decode(key)] = typeof value === "string" ? decode(value) : value;
+		out[decodeMarkup(key)] =
+			typeof value === "string" ? decodeMarkup(value) : value;
 	}
 	return out;
 }

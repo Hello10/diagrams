@@ -33,6 +33,8 @@ export abstract class SourceParser<AST extends DiagramAST> {
 	constructor(source: string) {
 		const blank = (text: string) => text.replace(/[^\n]/g, " ");
 		this.src = source
+			// A Windows line ending reads as an ordinary one.
+			.replace(/\r\n/g, " \n")
 			.replace(/%%\{[\s\S]*?\}%%/g, (directive, offset: number) => {
 				this.mark(offset, offset + directive.length, "directive");
 				return blank(directive);

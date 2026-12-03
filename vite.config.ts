@@ -14,16 +14,27 @@ export default defineConfig({
 	},
 	test: {
 		globals: true,
-		include: ["src/**/*.test.ts"],
+		include: ["src/**/*.test.ts", "vscode/src/**/*.test.ts"],
 	},
-	pack: {
-		entry: ["src/index.ts"],
-		format: ["esm"],
-		dts: { generator: "tsgo" },
-		sourcemap: true,
-		target: "es2022",
-		// Keep dist/index.js and dist/index.d.ts, which package.json exports.
-		fixedExtension: false,
-		exports: true,
-	},
+	pack: [
+		{
+			entry: ["src/index.ts"],
+			format: ["esm"],
+			dts: { generator: "tsgo" },
+			sourcemap: true,
+			target: "es2022",
+			// Keep dist/index.js and dist/index.d.ts, which package.json exports.
+			fixedExtension: false,
+			exports: true,
+		},
+		// The VS Code extension: one file, with the library inside it.
+		{
+			entry: ["vscode/src/extension.ts"],
+			outDir: "vscode/dist",
+			format: ["cjs"],
+			dts: false,
+			target: "es2022",
+			deps: { neverBundle: ["vscode"] },
+		},
+	],
 });

@@ -35,7 +35,6 @@ import {
 	type UiMode,
 	type UiNode,
 	type UiOverride,
-	type UiTheme,
 	type UiValue,
 } from "./uiTypes.ts";
 
@@ -117,7 +116,6 @@ export class UiParser extends UiTokenParser<UiAST> {
 	private components: Record<string, UiComponent> = {};
 	private order: string[] = [];
 	private meta: { title?: string; accTitle?: string; accDescr?: string } = {};
-	private theme?: Partial<UiTheme>;
 	private keyCounter = 0;
 
 	private nodeTokens = new Map<UiNode, Token>();
@@ -185,7 +183,6 @@ export class UiParser extends UiTokenParser<UiAST> {
 			order: this.order,
 			imports: {},
 		};
-		if (this.theme) ast.theme = this.theme;
 		if (this.meta.title) ast.title = this.meta.title;
 		if (this.meta.accTitle) ast.accTitle = this.meta.accTitle;
 		if (this.meta.accDescr) ast.accDescr = this.meta.accDescr;
@@ -338,37 +335,16 @@ export class UiParser extends UiTokenParser<UiAST> {
 		this.skipToEndOfLine();
 	}
 
-	/** `%%{theme ink=#002676 accent=#FDB515}%%`: the directive name, then
-	 * key=value pairs in the language's own form. */
+	/** An `init` directive is the document's config, read with its front
+	 * matter before the diagram is. The ui diagram takes no other. */
 	private parseDirective(token: Token): void {
 		const inner = token.value.replace(/^%%\{/, "").replace(/\}%%$/, "").trim();
-		const [name, ...pairs] = inner.split(/\s+/).filter(Boolean);
-		if (name !== "theme") {
-			this.error(
-				`Unknown directive "${name ?? ""}"; the ui diagram takes \`%%{theme ink=… accent=…}%%\``,
-				token,
-			);
-			return;
-		}
-		const theme: Partial<UiTheme> = { ...this.theme };
-		for (const pair of pairs) {
-			const eq = pair.indexOf("=");
-			const key = eq === -1 ? pair : pair.slice(0, eq);
-			const value = eq === -1 ? "" : pair.slice(eq + 1);
-			if (key !== "ink" && key !== "accent") {
-				this.error(
-					`theme has no setting "${key}"; it takes ink and accent`,
-					token,
-				);
-				continue;
-			}
-			if (!/^#[0-9A-Fa-f]{3,8}$/.test(value)) {
-				this.error(`theme ${key} is a hex color, got "${value}"`, token);
-				continue;
-			}
-			theme[key] = value;
-		}
-		this.theme = theme;
+		if (/^(init|initialize)\s*:/i.test(inner)) return;
+		const name = /^[^\s:]*/.exec(inner)?.[0] ?? "";
+		this.error(
+			`Unknown directive "${name}"; a document's colours go in its front matter, under config.themeVariables`,
+			token,
+		);
 	}
 
 	/** `title Text`: the rest of the line is the text, as written. */
