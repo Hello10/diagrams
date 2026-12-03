@@ -1,14 +1,23 @@
+import type { RenderDiagnostics } from "../../diagnostics.ts";
+import {
+	inflate,
+	rectsOverlap,
+	segmentIntersectsRect,
+	segmentRect,
+} from "../../geometry.ts";
 import { COLOR_SERIES } from "../../style.ts";
 import { XyChartParser } from "./XyChartParser.ts";
 import { XyChartRenderer } from "./XyChartRenderer.ts";
 
-function svg(source: string): string {
+function chart(source: string): XyChartRenderer {
 	const result = new XyChartParser(source).parse();
 	if (!result.ok) {
 		throw new Error(result.errors.map((e) => e.message).join("; "));
 	}
-	return new XyChartRenderer(result.ast).render();
+	return new XyChartRenderer(result.ast);
 }
+
+const svg = (source: string) => chart(source).render();
 
 /** The text of every `<text>` element, in order. */
 const texts = (drawing: string) =>
@@ -312,6 +321,77 @@ describe("the legend", () => {
 	});
 });
 
+/** Every label of a point that is on something: a bar, a dot, a stretch
+ * of a line or of a leader, or another label. */
+function covered({ boxes, segments, labels }: RenderDiagnostics): string[] {
+	return labels.flatMap(({ text, rect }, i) => [
+		...boxes
+			.filter((box) => rectsOverlap(rect, box.rect))
+			.map((box) => `"${text}" is on ${box.id}`),
+		...segments
+			.filter(({ a, b }) => segmentIntersectsRect(a, b, rect))
+			.map(({ edge }) => `"${text}" is on ${edge}`),
+		...labels
+			.slice(i + 1)
+			.filter((other) => rectsOverlap(rect, other.rect))
+			.map((other) => `"${text}" is on "${other.text}"`),
+	]);
+}
+
+/** The labels written in a source, in order. */
+const written = (source: string) =>
+	[...source.matchAll(/\d "([^"]+)"/g)].map((m) => m[1] ?? "");
+
+/** How many labels have the white edge of one that is on something. */
+const edged = (drawing: string) =>
+	[...drawing.matchAll(/paint-order="stroke"><text/g)].length;
+
+const CROSSING = `xychart
+  x-axis [Mon, Tue, Wed, Thu, Fri]
+  line "Rising" [10, 30, 50 "rising passes", 70, 90]
+  line "Falling" [90, 70, 50 "falling passes", 30, 10]`;
+
+const BARS_ACROSS = `xychart horizontal
+  x-axis "Team" [Platform, "Developer experience", Billing, Search, Mobile]
+  y-axis "Tickets" 0 --> 120
+  bar "This quarter" [84, 61, 97, 40, 72]
+  bar "Last quarter" [70, 66, 80, 52, 58]
+  line "Target" [80 "target", 80, 80, 60, 60 "lower for Mobile"]`;
+
+const BARS_UP = `xychart
+  x-axis [North, South, East, West]
+  bar "2024" [30, 45, 28, 50]
+  bar "2025" [42, 48, 35, 46]
+  bar "2026" [38, 60, 44, 41]
+  line "Average" [25 "low start", 40 "catching up", 30 "dip", 44 "best yet"]`;
+
+const EVERY_POINT = `xychart
+  x-axis 1 --> 24
+  y-axis "Minutes" 0 --> 20
+  line "main" [12 "a1", 12.5 "a2", 13 "a3", 12 "a4", 11 "a5", 11.5 "a6", 14 "a7", 15 "a8", 14.5 "a9", 13 "b1", 12 "b2", 12.5 "b3", 9 "cache on", 8.5 "b5", 8 "b6", 8.2 "b7", 8.1 "b8", 9 "b9", 8 "c1", 7.5 "c2", 7 "c3", 7.2 "c4", 6.8 "c5", 6.5 "c6"]`;
+
+const TWO_BUSY_LINES = `xychart
+  x-axis [Jan, Feb, Mar, Apr, May, Jun, Jul, Aug, Sep, Oct, Nov, Dec]
+  line "Downloads" [12 "1.0", 14 "1.0.1", 15 "1.1", 19 "1.2", 18 "1.2.1", 24 "2.0", 26 "2.0.1", 25 "2.1", 31 "2.2", 30 "2.2.1", 36 "3.0", 41 "3.1"]
+  line "Active" [8, 9 "beta ends", 9 "first team", 12, 13 "pricing", 13, 17 "annual plans", 18, 18 "enterprise", 22, 24, 29 "record"]`;
+
+/** Ten lines through one point, each with a label there: more labels
+ * than there are clear places around the point. */
+const ONE_POINT = `xychart\n  x-axis [only]\n${[
+	"first",
+	"second",
+	"third",
+	"fourth",
+	"fifth",
+	"sixth",
+	"seventh",
+	"eighth",
+	"ninth",
+	"tenth",
+]
+	.map((name) => `  line [5 "${name}"]`)
+	.join("\n")}`;
+
 describe("point labels", () => {
 	test("a line's are drawn; a bar's are not", () => {
 		const drawing = svg(
@@ -331,17 +411,79 @@ describe("point labels", () => {
 		expect(width(labelled)).toBeGreaterThan(width(plain));
 	});
 
-	test("two labels that would overlap are kept apart", () => {
-		const drawing = svg(
-			'xychart\n  x-axis [a]\n  line [5 "first"]\n  line [5 "second"]',
+	test("one with room is right over its point, or under it in a dip", () => {
+		const { boxes, segments, labels } = chart(
+			'xychart\n  x-axis [a, b, c, d, e]\n  y-axis 0 --> 5\n  line [2, 4 "peak", 2, 4, 2 "dip"]',
+		).diagnostics();
+		const [, peak, , , dip] = boxes.map(({ rect }) => rect);
+		const [onPeak, onDip] = labels.map(({ rect }) => rect);
+		if (!peak || !dip || !onPeak || !onDip) throw new Error("not drawn");
+		expect(onPeak.x + onPeak.w / 2).toBeCloseTo(peak.x + peak.w / 2, 0);
+		expect(peak.y - (onPeak.y + onPeak.h)).toBeCloseTo(4, 0);
+		expect(onDip.x + onDip.w / 2).toBeCloseTo(dip.x + dip.w / 2, 0);
+		expect(onDip.y - (dip.y + dip.h)).toBeCloseTo(4, 0);
+		expect(segments.filter(({ edge }) => edge.startsWith("leader"))).toEqual(
+			[],
 		);
-		const y = (text: string) =>
-			new RegExp(`<text x="[\\d.-]+" y="([\\d.-]+)"[^>]*>${text}<`).exec(
-				drawing,
-			)?.[1];
-		expect(y("first")).toBeDefined();
-		expect(y("second")).toBeDefined();
-		expect(y("first")).not.toBe(y("second"));
+	});
+
+	describe.each([
+		["two lines that cross, both labelled at the crossing", CROSSING],
+		["bars across the chart under a labelled line", BARS_ACROSS],
+		["bars of three series under a labelled line", BARS_UP],
+		["a label on every one of many close points", EVERY_POINT],
+		["two lines close together, both full of labels", TWO_BUSY_LINES],
+	])("%s", (_, source) => {
+		test("every label written is drawn", () => {
+			expect(written(source).length).toBeGreaterThan(1);
+			expect(texts(svg(source))).toEqual(
+				expect.arrayContaining(written(source)),
+			);
+			expect(
+				chart(source)
+					.diagnostics()
+					.labels.map(({ text }) => text),
+			).toEqual(written(source));
+		});
+
+		test("no label is on a bar, a dot, a line, a leader or another label", () => {
+			expect(covered(chart(source).diagnostics())).toEqual([]);
+		});
+
+		test("no label needs a white edge", () => {
+			expect(edged(svg(source))).toBe(0);
+		});
+	});
+
+	test("a label away from its point has a leader from the point's dot to it", () => {
+		const { boxes, segments, labels } = chart(BARS_UP).diagnostics();
+		const dots = boxes.filter(({ id }) => id.startsWith("dot"));
+		const leaders = segments.filter(({ edge }) => edge.startsWith("leader"));
+		expect(leaders).toHaveLength(labels.length);
+		for (const [i, { a, b }] of leaders.entries()) {
+			const label = labels[i]?.rect ?? { x: 0, y: 0, w: 0, h: 0 };
+			const touches = (rect: typeof label, end: typeof a) =>
+				rectsOverlap(inflate(rect, 3), segmentRect(end, end, 0));
+			expect(touches(dots[i]?.rect ?? label, a)).toBe(true);
+			expect(touches(label, b)).toBe(true);
+			expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(8);
+		}
+	});
+
+	test("a label with no clear place is still drawn, with a white edge", () => {
+		const drawing = svg(ONE_POINT);
+		expect(texts(drawing)).toEqual(expect.arrayContaining(written(ONE_POINT)));
+		expect(edged(drawing)).toBeGreaterThan(0);
+		expect(edged(drawing)).toBeLessThan(written(ONE_POINT).length);
+		// Whatever else it is on, it is not on another label.
+		const { labels } = chart(ONE_POINT).diagnostics();
+		expect(covered({ boxes: [], segments: [], labels, markers: [] })).toEqual(
+			[],
+		);
+	});
+
+	test("the same source is always drawn the same", () => {
+		expect(svg(TWO_BUSY_LINES)).toBe(svg(TWO_BUSY_LINES));
 	});
 });
 

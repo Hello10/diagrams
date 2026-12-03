@@ -1,3 +1,4 @@
+import type { RenderDiagnostics } from "../../diagnostics.ts";
 import { Diagram, opensWith } from "../../Diagram.ts";
 import type { HighlightRange } from "../../highlight.ts";
 import type { ParseResult } from "../../types.ts";
@@ -29,5 +30,9 @@ export class XyChartDiagram extends Diagram<XyChartAST> {
 
 	toPlaintext(ast: XyChartAST): string {
 		return new XyChartRenderer(ast).toPlaintext();
+	}
+
+	override diagnostics(ast: XyChartAST): RenderDiagnostics {
+		return new XyChartRenderer(ast).diagnostics();
 	}
 }

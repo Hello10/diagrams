@@ -48,7 +48,8 @@ dollars, with the plan for subscriptions as a line over them.</desc>
 <circle cx="570" cy="57.6" r="3.5" fill="#00b894" stroke="white" stroke-width="1.5"><title>Plan, Oct: 76</title></circle>
 <circle cx="630" cy="48" r="3.5" fill="#00b894" stroke="white" stroke-width="1.5"><title>Plan, Nov: 80</title></circle>
 <circle cx="690" cy="38.4" r="3.5" fill="#00b894" stroke="white" stroke-width="1.5"><title>Plan, Dec (est.): 84</title></circle>
-<g stroke="white" stroke-width="3" stroke-linejoin="round" paint-order="stroke"><text x="30" y="133" text-anchor="middle" font-size="11" fill="#444">Plan set</text><text x="699" y="42.400000000000006" font-size="11" fill="#444">Year end</text></g>
+<text x="30" y="133" text-anchor="middle" font-size="11" fill="#444">Plan set</text>
+<text x="699" y="42" font-size="11" fill="#444">Year end</text>
 <text x="-8" y="244" text-anchor="end" font-size="11" fill="#444">0</text>
 <text x="-8" y="196" text-anchor="end" font-size="11" fill="#444">20</text>
 <text x="-8" y="148" text-anchor="end" font-size="11" fill="#444">40</text>

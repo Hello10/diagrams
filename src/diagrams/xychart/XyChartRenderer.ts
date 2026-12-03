@@ -1,5 +1,14 @@
+import type { RenderDiagnostics } from "../../diagnostics.ts";
 import { DiagramRenderer } from "../../DiagramRenderer.ts";
-import { inflate, labelRect, type Rect, rectsOverlap } from "../../geometry.ts";
+import {
+	inflate,
+	labelRect,
+	type Pt,
+	type Rect,
+	rectsOverlap,
+	segmentIntersectsRect,
+	segmentRect,
+} from "../../geometry.ts";
 import { legendRows } from "../../legend.ts";
 import { clamp, tenths } from "../../numbers.ts";
 import {
@@ -69,6 +78,25 @@ const DOT_RING = 1.5;
 /** Points closer together than this get no dots: the line is enough. */
 const DOT_SPACING = 12;
 
+/** Between a point's mark and its label, when the label is right beside
+ * it. */
+const LABEL_REACH = DOT_RADIUS + DOT_RING + 4;
+/** The places a label is tried in are in rings around its point: how many
+ * there are, and how much further out each is than the one before. */
+const LABEL_RINGS = 6;
+const LABEL_RING_STEP = 16;
+/** The air a label keeps between itself and everything else drawn. */
+const LABEL_CLEARANCE = 2;
+/** The air it keeps from the dot of a point that is not its own: more than
+ * a label right beside its point has from that point's dot, so that it is
+ * not taken for a neighbour's. */
+const DOT_CLEARANCE = LABEL_REACH - DOT_RADIUS - DOT_RING + 1;
+/** Between the end of a leader and the label it leads to. */
+const LEADER_GAP = 2;
+/** What text on text costs, against 1 for anything else a label could be
+ * on: more than all of those together. */
+const TEXT_ON_TEXT = 1_000_000;
+
 /** Between the plot and the labels of an axis. */
 const TICK_GAP = 8;
 /** Between tick labels and the axis title, and above the plot's legend. */
@@ -83,6 +111,35 @@ const LEGEND_ENTRY_GAP = 18;
 
 /** A label of an axis, and where along the axis it stands. */
 type Tick = { at: number; text: string };
+
+/** A line as drawn: its series, where its points are in the plot, and
+ * whether each point has a dot. */
+type DrawnLine = { series: number; places: Pt[]; dotted: boolean };
+
+/** Which side of its point a label is on. */
+type Side = "over" | "under" | "right" | "left";
+/** How a label on each side may be lined up with its point. Over or under
+ * it, the label is centred on the point or starts or ends at it. */
+const ANCHORS: Record<Side, [TextAnchor, ...TextAnchor[]]> = {
+	over: ["middle", "start", "end"],
+	under: ["middle", "start", "end"],
+	right: ["start"],
+	left: ["end"],
+};
+
+/** A place for a point's label: where its text is anchored, the box it
+ * fills, and the leader from its point when it sits away from it. */
+type LabelPlace = {
+	text: string;
+	x: number;
+	y: number;
+	anchor: TextAnchor;
+	rect: Rect;
+	leader?: { a: Pt; b: Pt };
+};
+/** A point's label in its place, and whether it is clear there of
+ * everything else drawn. */
+type PointLabel = LabelPlace & { clear: boolean };
 
 const labelWidth = (text: string) => estimateTextWidth(text, FONT_SIZE_LABEL);
 
@@ -122,10 +179,11 @@ export class XyChartRenderer extends DiagramRenderer<XyChartAST> {
 	private readonly h: number;
 	/** What is drawn, as a box around the plot at (0, 0). */
 	private readonly bounds: Rect;
-	/** Where the bars and the labels of points are, for the next label to
-	 * keep clear of. */
+	/** The bars, the lines and the labels of points where they are drawn:
+	 * what the next label keeps clear of. */
 	private readonly barRects: Rect[] = [];
-	private readonly labelRects: Rect[] = [];
+	private readonly lines: DrawnLine[];
+	private readonly pointLabels: PointLabel[] = [];
 
 	constructor(ast: XyChartAST) {
 		super(ast);
@@ -153,6 +211,7 @@ export class XyChartRenderer extends DiagramRenderer<XyChartAST> {
 			? [this.acrossLength, this.alongLength]
 			: [this.alongLength, this.acrossLength];
 		this.bounds = { x: 0, y: 0, w: this.w, h: this.h };
+		this.lines = this.layoutLines();
 
 		// Back to front. The legend goes on last, above whatever the plot
 		// put over its own top edge.
@@ -181,6 +240,41 @@ export class XyChartRenderer extends DiagramRenderer<XyChartAST> {
 
 	protected renderBody(): string {
 		return this.body;
+	}
+
+	/** What the plot holds, as geometry: the bars, the dots, the segments
+	 * of the lines and of the leaders, and the labels of points. A line or
+	 * a leader may cross any bar. */
+	diagnostics(): RenderDiagnostics {
+		const bars = this.barRects.map((rect, i) => ({
+			id: `bar ${i + 1}`,
+			rect,
+			solid: true,
+		}));
+		const ends = bars.map(({ id }) => id);
+		return {
+			boxes: [
+				...bars,
+				...this.dotRects().map((rect, i) => ({
+					id: `dot ${i + 1}`,
+					rect,
+					solid: false,
+				})),
+			],
+			segments: [
+				...this.lineSegments().map(({ series, a, b }) => ({
+					edge: `line ${series + 1}`,
+					ends,
+					a,
+					b,
+				})),
+				...this.pointLabels.flatMap(({ text, leader }) =>
+					leader ? [{ edge: `leader of "${text}"`, ends, ...leader }] : [],
+				),
+			],
+			labels: this.pointLabels.map(({ text, rect }) => ({ text, rect })),
+			markers: [],
+		};
 	}
 
 	toPlaintext(): string {
@@ -370,9 +464,14 @@ export class XyChartRenderer extends DiagramRenderer<XyChartAST> {
 	/** The line the bars stand on: zero, or the low end of an axis that
 	 * does not reach zero. */
 	private renderBaseline(): string {
+		return this.rule(this.foot(), COLOR_EDGE_DASHED);
+	}
+
+	/** Where on the value axis that line is. */
+	private foot(): number {
 		const low = this.valueTicks[0] ?? 0;
 		const high = this.valueTicks.at(-1) ?? 1;
-		return this.rule(this.along(clamp(0, low, high)), COLOR_EDGE_DASHED);
+		return this.along(clamp(0, low, high));
 	}
 
 	/** A line across the plot at one place on the value axis. */
@@ -445,110 +544,224 @@ export class XyChartRenderer extends DiagramRenderer<XyChartAST> {
 		].join(" ");
 	}
 
-	/** Lines, each with a dot on every point and the points' labels. */
-	private renderLines(): string[] {
-		const paths: string[] = [];
-		const dots: string[] = [];
-		const labels: string[] = [];
-		this.ast.series.forEach((series, s) => {
-			if (series.kind !== "line") return;
-			const color = seriesColor(s);
+	/** Where each line's points are in the plot. */
+	private layoutLines(): DrawnLine[] {
+		return this.ast.series.flatMap((series, s) => {
+			if (series.kind !== "line") return [];
 			const points = this.drawn[s] ?? [];
-			const places = points.map((point, i) =>
-				this.xy(
-					this.across(this.share(i, points.length)),
-					this.along(point.value),
-				),
-			);
-			const d = places
-				.map(([x, y], i) => `${i === 0 ? "M" : "L"} ${tenths(x)} ${tenths(y)}`)
-				.join(" ");
-			paths.push(
-				`<path d="${d}" fill="none" stroke="${color}" stroke-width="${STROKE_THICK}" stroke-linejoin="round" stroke-linecap="round"/>`,
-			);
-			const spacing =
-				Math.abs(
-					this.across(this.share(1, points.length)) -
-						this.across(this.share(0, points.length)),
-				) || Infinity;
-			places.forEach(([x, y], i) => {
-				if (spacing >= DOT_SPACING) {
-					dots.push(
-						`<circle cx="${tenths(x)}" cy="${tenths(y)}" r="${DOT_RADIUS}" fill="${color}" stroke="white" stroke-width="${DOT_RING}">${this.tooltip(s, i)}</circle>`,
-					);
-				}
-				const point = points[i];
-				if (point?.label) {
-					labels.push(
-						this.pointLabel(point, x, y, points[i - 1], points[i + 1]),
-					);
-				}
+			const at = (i: number) => this.across(this.share(i, points.length));
+			const places = points.map((point, i) => {
+				const [x, y] = this.xy(at(i), this.along(point.value));
+				return { x, y };
 			});
+			const spacing = Math.abs(at(1) - at(0)) || Infinity;
+			return [{ series: s, places, dotted: spacing >= DOT_SPACING }];
 		});
-		// A white edge keeps a label readable over the lines it crosses.
-		const haloed = labels.some(Boolean)
-			? [
-					`<g stroke="white" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${labels.join("")}</g>`,
-				]
-			: [];
-		return [...paths, ...dots, ...haloed];
 	}
 
-	/** The label of a point, beside it: over it in a vertical chart and to
-	 * its right in a horizontal one, or else on the opposite side, which is
-	 * tried first where the line climbs away from the point to both of its
-	 * neighbours, `before` and `after`. The first and last points of a line
-	 * can also take theirs past the line's end. A side is free when the
-	 * label there touches no other label and stays off the axis labels;
-	 * among free sides, one clear of the bars is taken first. A label with
-	 * no free side is left out. */
-	private pointLabel(
-		point: XyPoint,
-		x: number,
-		y: number,
-		before: XyPoint | undefined,
-		after: XyPoint | undefined,
-	): string {
-		const text = point.label ?? "";
-		const reach = DOT_RADIUS + DOT_RING + 4;
-		const side = (x: number, y: number, anchor: TextAnchor) => ({
+	/** Every stretch of every line, from one point to the next. */
+	private lineSegments(): { series: number; a: Pt; b: Pt }[] {
+		return this.lines.flatMap(({ series, places }) =>
+			places.flatMap((b, i) => {
+				const a = places[i - 1];
+				return a ? [{ series, a, b }] : [];
+			}),
+		);
+	}
+
+	/** The box of every dot with its ring, but for any dot at one place. */
+	private dotRects(but?: Pt): Rect[] {
+		return this.lines.flatMap(({ places, dotted }) =>
+			dotted
+				? places
+						.filter(({ x, y }) => x !== but?.x || y !== but.y)
+						.map((place) => segmentRect(place, place, DOT_RADIUS + DOT_RING))
+				: [],
+		);
+	}
+
+	/** Lines, each with a dot on every point, and the labels of the
+	 * points. A label that sits away from its point has a leader to it,
+	 * and one that could not be put clear of everything has a white edge
+	 * to stay readable over what it is on. */
+	private renderLines(): string[] {
+		const paths = this.lines.map(({ series, places }) => {
+			const d = places
+				.map(
+					({ x, y }, i) => `${i === 0 ? "M" : "L"} ${tenths(x)} ${tenths(y)}`,
+				)
+				.join(" ");
+			return `<path d="${d}" fill="none" stroke="${seriesColor(series)}" stroke-width="${STROKE_THICK}" stroke-linejoin="round" stroke-linecap="round"/>`;
+		});
+		const dots = this.lines.flatMap(({ series, places, dotted }) =>
+			dotted
+				? places.map(
+						({ x, y }, i) =>
+							`<circle cx="${tenths(x)}" cy="${tenths(y)}" r="${DOT_RADIUS}" fill="${seriesColor(series)}" stroke="white" stroke-width="${DOT_RING}">${this.tooltip(series, i)}</circle>`,
+					)
+				: [],
+		);
+		// Every line is in its place before the first label is, so that a
+		// label keeps clear of the lines of the series after its own too.
+		for (const line of this.lines) {
+			const points = this.drawn[line.series] ?? [];
+			line.places.forEach((place, i) => {
+				const text = points[i]?.label;
+				if (text) {
+					this.pointLabels.push(this.placeLabel(text, place, i, line));
+				}
+			});
+		}
+		// A leader has a white edge, like a dot's ring, to show on a bar.
+		const leaders = this.pointLabels.flatMap(({ leader }) => {
+			if (!leader) return [];
+			const ends = `x1="${tenths(leader.a.x)}" y1="${tenths(leader.a.y)}" x2="${tenths(leader.b.x)}" y2="${tenths(leader.b.y)}"`;
+			return [
+				`<line ${ends} stroke="white" stroke-width="3"/><line ${ends} stroke="${COLOR_EDGE_DASHED}" stroke-width="1"/>`,
+			];
+		});
+		const labels = this.pointLabels.map(({ text, x, y, anchor, clear }) => {
+			const label = this.label(text, x, y, anchor);
+			return clear
+				? label
+				: `<g stroke="white" stroke-width="3" stroke-linejoin="round" paint-order="stroke">${label}</g>`;
+		});
+		return [...paths, ...leaders, ...dots, ...labels];
+	}
+
+	/** Where the label of a point goes: `point` is point `index` of
+	 * `line`. It takes the place nearest the point that is clear of
+	 * everything drawn, or else the one that gets in the way of the least.
+	 *
+	 * The places are in rings around the point, each further out than the
+	 * one before, and are tried from the nearest ring outward. Within a
+	 * ring the first is on the side of higher values (over the point in a
+	 * vertical chart, to its right in a horizontal one), then the side of
+	 * lower values, which goes first where the line climbs away from the
+	 * point to both its neighbours; then the two sides along the x-axis,
+	 * the one before the line's start first for its first point; then the
+	 * same sides with the label lined up another way. */
+	private placeLabel(
+		text: string,
+		point: Pt,
+		index: number,
+		line: DrawnLine,
+	): PointLabel {
+		const points = this.drawn[line.series] ?? [];
+		const value = points[index]?.value ?? 0;
+		const neighbours = [points[index - 1], points[index + 1]].filter(
+			(other) => other !== undefined,
+		);
+		const rising =
+			neighbours.length > 0 && neighbours.every((other) => other.value > value);
+		const [high, low, start, end]: [Side, Side, Side, Side] = this.vertical
+			? ["over", "under", "left", "right"]
+			: ["right", "left", "over", "under"];
+		const sides = [
+			...(rising ? [low, high] : [high, low]),
+			...(index === 0 ? [start, end] : [end, start]),
+		];
+		const spots = [
+			...sides.map((side) => ({ side, anchor: ANCHORS[side][0] })),
+			...sides.flatMap((side) =>
+				ANCHORS[side].slice(1).map((anchor) => ({ side, anchor })),
+			),
+		];
+		const mark = line.dotted ? DOT_RADIUS + DOT_RING : STROKE_THICK / 2;
+		const dots = this.dotRects(point);
+		const segments = this.lineSegments();
+		const best = Array.from({ length: LABEL_RINGS }, (_, ring) =>
+			spots.map(({ side, anchor }) => {
+				const distance = LABEL_REACH + ring * LABEL_RING_STEP;
+				const place = this.labelAt(text, point, mark, side, anchor, distance);
+				return { place, cost: this.clashes(place, dots, segments) };
+			}),
+		)
+			.flat()
+			.reduce((best, each) => (each.cost < best.cost ? each : best));
+		return { ...best.place, clear: best.cost === 0 };
+	}
+
+	/** A label on one side of `point`, its box `distance` from the point.
+	 * Past the nearest ring it has a leader, which runs straight from the
+	 * edge of the point's mark, `mark` from its middle, toward the label. */
+	private labelAt(
+		text: string,
+		point: Pt,
+		mark: number,
+		side: Side,
+		anchor: TextAnchor,
+		distance: number,
+	): LabelPlace {
+		const upright = side === "over" || side === "under";
+		const sign = side === "over" || side === "left" ? -1 : 1;
+		const out = (length: number): Pt =>
+			upright
+				? { x: point.x, y: point.y + sign * length }
+				: { x: point.x + sign * length, y: point.y };
+		const lean =
+			anchor === "start" ? -DOT_RADIUS : anchor === "end" ? DOT_RADIUS : 0;
+		// On whole pixels, where text is sharpest.
+		const x = Math.round(upright ? point.x + lean : out(distance).x);
+		const y = Math.round(
+			side === "over"
+				? point.y - distance - 2
+				: side === "under"
+					? point.y + distance + FONT_SIZE_LABEL
+					: point.y + 4,
+		);
+		return {
+			text,
 			x,
 			y,
 			anchor,
 			rect: labelRect(text, x, y, anchor),
-		});
-		const over = side(x, y - reach - 2, "middle");
-		const under = side(x, y + reach + FONT_SIZE_LABEL, "middle");
-		const right = side(x + reach, y + 4, "start");
-		const left = side(x - reach, y + 4, "end");
-		const [high, low, start, end] = this.vertical
-			? [over, under, left, right]
-			: [right, left, over, under];
-		const neighbours = [before, after].filter((other) => other !== undefined);
-		const rising =
-			neighbours.length > 0 &&
-			neighbours.every((other) => other.value > point.value);
-		const sides = [
-			...(rising ? [low, high] : [high, low]),
-			...(before ? [] : [start]),
-			...(after ? [] : [end]),
-		];
-		const touches = (rect: Rect, others: Rect[]) =>
-			others.some((other) => rectsOverlap(inflate(rect, 1), other));
-		const free = sides.filter(
-			({ rect }) =>
-				rect.x >= 0 &&
-				rect.y + rect.h <= this.h &&
-				!touches(rect, this.labelRects),
-		);
-		const taken =
-			free.find(({ rect }) => !touches(rect, this.barRects)) ?? free[0];
-		if (!taken) return "";
-		this.labelRects.push(taken.rect);
-		return this.label(text, taken.x, taken.y, taken.anchor);
+			...(distance > LABEL_REACH && {
+				leader: { a: out(mark), b: out(distance - LEADER_GAP) },
+			}),
+		};
 	}
 
-	// ─── Axes ────────────────────────────────────────────────────────────────
+	/** How much a label in this place gets in the way: 0 when it is clear.
+	 * Its box and its leader keep off every stretch of every line, the
+	 * `dots` of the other points, and the labels and leaders already
+	 * placed. Its box also keeps off the bars and the line they stand on,
+	 * which a leader may cross, and off the labels of the axes, on the left
+	 * of the plot and underneath it. Text on text, another label's or an
+	 * axis's, is the worst of these. */
+	private clashes(
+		label: LabelPlace,
+		dots: Rect[],
+		segments: { a: Pt; b: Pt }[],
+	): number {
+		const box = inflate(label.rect, LABEL_CLEARANCE);
+		const leader = label.leader
+			? [segmentRect(label.leader.a, label.leader.b, 0)]
+			: [];
+		const lead = leader.map((rect) => inflate(rect, LABEL_CLEARANCE));
+		const both = [box, ...lead];
+		const among = (mine: Rect[], theirs: Rect[]) =>
+			theirs.filter((other) => mine.some((rect) => rectsOverlap(rect, other)))
+				.length;
+		const offPlot = label.rect.x < 0 || label.rect.y + label.rect.h > this.h;
+		const labels = this.pointLabels.map((other) => other.rect);
+		const leaders = this.pointLabels.flatMap((other) =>
+			other.leader ? [segmentRect(other.leader.a, other.leader.b, 0)] : [],
+		);
+		const [x1, y1] = this.xy(0, this.foot());
+		const [x2, y2] = this.xy(this.acrossLength, this.foot());
+		const baseline = segmentRect({ x: x1, y: y1 }, { x: x2, y: y2 }, 0);
+		return (
+			TEXT_ON_TEXT * ((offPlot ? 1 : 0) + among([box], labels)) +
+			among(lead, labels) +
+			among(both, leaders) +
+			among([inflate(label.rect, DOT_CLEARANCE), ...leader], dots) +
+			among([box], [...this.barRects, baseline]) +
+			segments.filter(({ a, b }) =>
+				both.some((rect) => segmentIntersectsRect(a, b, rect)),
+			).length
+		);
+	}
 
 	/** The tick labels and titles of both axes. The x-axis is along the
 	 * bottom of a vertical chart and down the left of a horizontal one. */
