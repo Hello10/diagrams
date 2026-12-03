@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 
+import { DRAWING_STYLE } from "./look.ts";
 import type { Reading } from "./reading.ts";
 
 declare function acquireVsCodeApi(): { postMessage(message: unknown): void };
@@ -29,15 +30,10 @@ function show(): void {
 	acquireVsCodeApi().postMessage("ready");
 }
 
-const STYLE = `
-body { margin: 0; padding: 16px; background: #fff; color: #1f2328; }
-#problems { list-style: none; margin: 0 0 12px; padding: 0; font-family: var(--vscode-editor-font-family); font-size: 12px; }
-#problems:empty { display: none; }
-#problems .error { color: #b42318; }
-#problems .warning { color: #9a6700; }
-#drawing svg { max-width: 100%; height: auto; cursor: zoom-in; }
+const STYLE = `${DRAWING_STYLE}
+body.dgrm { margin: 0; }
+#drawing svg { cursor: zoom-in; }
 #drawing.full svg { max-width: none; cursor: zoom-out; }
-#drawing.stale { opacity: 0.4; }
 `;
 
 /** The preview's page. `source` is where the editor serves the page's own
@@ -57,9 +53,9 @@ export function previewPage(source: string): string {
 <meta http-equiv="Content-Security-Policy" content="${policy}">
 <style>${STYLE}</style>
 </head>
-<body>
-<ul id="problems"></ul>
-<div id="drawing"></div>
+<body class="dgrm">
+<ul id="problems" class="dgrm-problems"></ul>
+<div id="drawing" class="dgrm-drawing"></div>
 <script nonce="${nonce}">(${show.toString()})()</script>
 </body>
 </html>`;

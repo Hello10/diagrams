@@ -193,6 +193,17 @@ ln -s "$PWD/vscode" ~/.vscode/extensions/hello10.diagrams-0.2.0
 
 Reload the VS Code window after linking, and after each `vp pack`. A ui document is read alone, so what it imports draws as placeholders.
 
+In a Markdown file the extension does the same for each diagram in a fenced block: a `dgrm` fence holds a diagram of any type and a `story` fence holds a story, and a word after either names the diagram. The source is colored and its errors marked in the editor, and VS Code's own Markdown preview draws the diagram in place of its source, with any errors listed above it.
+
+````md
+```dgrm checkout
+flowchart TD
+  Cart --> Pay
+```
+````
+
+`fencedDiagrams(markdown)` finds these blocks for any other host, and `parse(source, type)` reads one.
+
 ## Develop
 
 ```sh

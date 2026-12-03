@@ -69,6 +69,12 @@ export type {
 	UiValue,
 } from "./diagrams/ui/uiTypes.ts";
 export { diagramExtensions, isDiagramPath } from "./extensions.ts";
+export {
+	type DiagramFence,
+	diagramFence,
+	type FencedDiagram,
+	fencedDiagrams,
+} from "./markdown.ts";
 export type {
 	HighlightKind,
 	HighlightRange,

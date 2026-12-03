@@ -7,10 +7,17 @@ import {
 	highlight,
 	type ParseError,
 } from "../../src/index.ts";
+import {
+	extendMarkdownIt,
+	markdownHighlight,
+	markdownProblems,
+} from "./markdown.ts";
 import { previewPage } from "./previewPage.ts";
 import { read } from "./reading.ts";
 
 const LANGUAGE = "dgrm";
+/** A Markdown document holds diagrams in fenced blocks. */
+const MARKDOWN = "markdown";
 
 /** The editor's name for each kind of span. Color themes style these names. */
 const TOKEN_TYPES: Record<HighlightKind, string> = {
@@ -54,7 +61,12 @@ function diagnostic(
 const colors: vscode.DocumentSemanticTokensProvider = {
 	provideDocumentSemanticTokens(document) {
 		const builder = new vscode.SemanticTokensBuilder(legend);
-		for (const span of highlight(document.getText())) {
+		const text = document.getText();
+		const spans =
+			document.languageId === MARKDOWN
+				? markdownHighlight(text)
+				: highlight(text);
+		for (const span of spans) {
 			const line = span.line - 1;
 			// A span may reach the carriage return the editor leaves off the line.
 			const end = Math.min(span.endCol - 1, document.lineAt(line).text.length);
@@ -68,18 +80,28 @@ const colors: vscode.DocumentSemanticTokensProvider = {
 	},
 };
 
-export function activate(context: vscode.ExtensionContext): void {
+export function activate(context: vscode.ExtensionContext): {
+	extendMarkdownIt: typeof extendMarkdownIt;
+} {
 	const diagnostics = vscode.languages.createDiagnosticCollection(LANGUAGE);
 	/** The open previews, by the address of the document each one draws. */
 	const previews = new Map<string, vscode.WebviewPanel>();
 
-	const refresh = (document: vscode.TextDocument) => {
-		if (document.languageId !== LANGUAGE) return;
-		const reading = read(document.getText());
+	const mark = (document: vscode.TextDocument, problems: ParseError[]) => {
 		diagnostics.set(
 			document.uri,
-			reading.problems.map((problem) => diagnostic(document, problem)),
+			problems.map((problem) => diagnostic(document, problem)),
 		);
+	};
+
+	const refresh = (document: vscode.TextDocument) => {
+		if (document.languageId === MARKDOWN) {
+			mark(document, markdownProblems(document.getText()));
+			return;
+		}
+		if (document.languageId !== LANGUAGE) return;
+		const reading = read(document.getText());
+		mark(document, reading.problems);
 		void previews.get(document.uri.toString())?.webview.postMessage(reading);
 	};
 
@@ -123,7 +145,7 @@ export function activate(context: vscode.ExtensionContext): void {
 		diagnostics,
 		files,
 		vscode.languages.registerDocumentSemanticTokensProvider(
-			{ language: LANGUAGE },
+			[{ language: LANGUAGE }, { language: MARKDOWN }],
 			colors,
 			legend,
 		),
@@ -137,4 +159,6 @@ export function activate(context: vscode.ExtensionContext): void {
 		),
 	);
 	vscode.workspace.textDocuments.forEach(refresh);
+	// The editor's Markdown preview takes this to draw fenced diagrams.
+	return { extendMarkdownIt };
 }
