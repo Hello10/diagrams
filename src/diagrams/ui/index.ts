@@ -13,7 +13,7 @@ export { UiFrameEngine } from "./uiFrame.ts";
 export { uiToPlaintext } from "./uiToPlaintext.ts";
 export * from "./uiTypes.ts";
 
-import { withTheme } from "../../style.ts";
+import { withThemeVariables } from "../../style.ts";
 import type { RenderOptions } from "../../types.ts";
 import { UiAppRenderer } from "./UiAppRenderer.ts";
 import { UiFlowRenderer } from "./UiFlowRenderer.ts";
@@ -26,14 +26,16 @@ export function renderUiStoryboard(
 	ast: UiAST,
 	options?: RenderOptions,
 ): string {
-	return withTheme(options?.theme, () =>
+	return withThemeVariables(options?.themeVariables, () =>
 		new UiStoryboardRenderer({ ast }).render(),
 	);
 }
 
 /** The flow view: screens joined by the transitions between them. */
 export function renderUiFlow(ast: UiAST, options?: RenderOptions): string {
-	return withTheme(options?.theme, () => new UiFlowRenderer({ ast }).render());
+	return withThemeVariables(options?.themeVariables, () =>
+		new UiFlowRenderer({ ast }).render(),
+	);
 }
 
 /** Text rendering of the same expanded tree the frames view draws. */
@@ -44,5 +46,7 @@ export function renderUiAscii(ast: UiAST): string {
 /** The storyboard of a set of documents: the flow across all of them,
  * then each document's frames under its module name. */
 export function renderUiApp(app: UiAppAST, options?: RenderOptions): string {
-	return withTheme(options?.theme, () => new UiAppRenderer(app).render());
+	return withThemeVariables(options?.themeVariables, () =>
+		new UiAppRenderer(app).render(),
+	);
 }

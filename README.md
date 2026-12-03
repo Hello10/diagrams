@@ -35,11 +35,11 @@ if (result.ok) {
 }
 ```
 
-Every diagram type draws in a theme. `render` takes the entries to change and keeps the rest of `DEFAULT_THEME`:
+Every diagram type draws in the same theme variables, named as Mermaid names them where it has a name. `render` takes the ones to change and keeps the rest of `DEFAULT_THEME_VARIABLES`:
 
 ```ts
 render(result.ast, {
-  theme: { paper: "#0d1117", text: "#e6edf3", edge: "#8b949e", nodeFill: "#161b22" },
+  themeVariables: { background: "#0d1117", textColor: "#e6edf3", lineColor: "#8b949e", mainBkg: "#161b22" },
 });
 ```
 

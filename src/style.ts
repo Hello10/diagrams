@@ -1,76 +1,75 @@
 /**
  * Shared design tokens for all diagram renderers.
  *
- * Renderers import semantic tokens (COLOR_EDGE, FONT_SIZE_BODY, etc.) rather
- * than hard-coding values. Tokens are documented by purpose, not appearance —
- * "edge stroke" not "dark gray" — so palette adjustments here propagate
- * predictably across diagram types.
+ * Renderers import semantic tokens (COLOR_LINE, FONT_SIZE_BODY, etc.) rather
+ * than hard-coding values.
  *
- * The faces and colours are a theme. `DEFAULT_THEME` is what they are
- * unless a drawing is given another: `withTheme` sets them for as long as
- * one drawing takes. A renderer reads a token when it draws, never when
- * its module loads, so it draws in the theme it is given.
+ * The faces and colours are the theme variables. One has Mermaid's name
+ * wherever Mermaid's `themeVariables` name the same thing, and a name of
+ * ours only where Mermaid has none. `DEFAULT_THEME_VARIABLES` is what they
+ * are unless a drawing is given others: `withThemeVariables` sets them for
+ * as long as one drawing takes. A renderer reads a token when it draws,
+ * never when its module loads, so it draws in the variables it is given.
  */
 
-// ─── Theme ───────────────────────────────────────────────────────────────────
+// ─── Theme variables ─────────────────────────────────────────────────────────
 
-export type Theme = {
+export type ThemeVariables = {
 	/** The face text is set in. */
-	fontSans: string;
+	fontFamily: string;
 	/** The face code and identifiers are set in. */
 	fontMono: string;
 	/** The page a drawing sits on: what lifts a label or a mark off the
-	 * lines behind it. */
-	paper: string;
-	/** Primary text + standard edges. */
-	text: string;
-	/** Text on a dark fill (a header strip, a badge, a dark node). */
-	textOnDark: string;
+	 * lines behind it. A drawing paints no background of its own. */
+	background: string;
+	/** Text, and what a drawing gives anything that names no colour. */
+	textColor: string;
+	/** The fill of what stands out: a participant, a state, the header
+	 * strip of a class or a group, a badge. */
+	primaryColor: string;
+	/** Text on `primaryColor`. */
+	primaryTextColor: string;
 	/** Edge labels and tertiary text. */
 	label: string;
 	/** Subdued markers (group headers, note authors, etc.). */
 	subdued: string;
 	/** Subdued auxiliary text (note placement hints). */
 	textDim: string;
-	/** Standard edge stroke (matches `text` — two tokens because the role
-	 * differs even if today the value is the same). */
-	edge: string;
-	/** Thick / emphasized edges and dark-fill node headers. */
+	/** Edges and their arrowheads. */
+	lineColor: string;
+	/** Thick / emphasized edges. */
 	edgeThick: string;
 	/** Dashed auxiliary lines (lifelines, group separators). */
 	edgeDashed: string;
-	/** Default node fill, and the paper a ui frame is drawn on. */
-	nodeFill: string;
-	/** Default node stroke. */
-	nodeStroke: string;
-	/** Compound / cluster header fill (state diagram compound, etc.). */
-	compoundHeaderFill: string;
+	/** The fill of a node, and the paper a ui frame is drawn on. */
+	mainBkg: string;
+	/** The border of a node. */
+	nodeBorder: string;
 	/** Cluster / group rect border (mid-weight chrome). */
 	chromeMid: string;
 	/** Chrome borders (panels, dividers, subdued separators). */
 	chromeLight: string;
 	/** Sticky note body. */
-	noteFill: string;
+	noteBkgColor: string;
 	/** Sticky note folded-corner triangle. */
 	noteFold: string;
 	/** Sticky note border. */
-	noteBorder: string;
-	/** Subgraph rectangle fill (flowchart cluster), and any tinted surface. */
-	subgraphFill: string;
-	/** Subgraph rectangle border. */
-	subgraphBorder: string;
-	/** Subgraph header text. */
-	subgraphLabel: string;
+	noteBorderColor: string;
+	/** The fill of a subgraph, and of any tinted surface. */
+	clusterBkg: string;
+	/** The border of a subgraph. */
+	clusterBorder: string;
+	/** The label of a subgraph. */
+	titleColor: string;
 	/** Sequence-diagram activation bar fill. */
-	activationFill: string;
+	activationBkgColor: string;
 	/** Sequence-diagram activation bar border. */
-	activationStroke: string;
+	activationBorderColor: string;
 	/** Behind a sequence-diagram `rect` region that names no colour. */
-	regionFill: string;
-	/** A ui diagram's own colour, unless its document sets `ink`: frame
-	 * borders, buttons, headings. */
+	rectBkgColor: string;
+	/** A ui diagram's own colour: frame borders, buttons, headings. */
 	uiInk: string;
-	/** A ui diagram's accent, unless its document sets `accent`. */
+	/** A ui diagram's callout badges. */
 	uiAccent: string;
 	/** A ui diagram's secondary text. */
 	uiInkSoft: string;
@@ -89,32 +88,32 @@ export type Theme = {
 	series: readonly string[];
 };
 
-export const DEFAULT_THEME: Theme = {
-	fontSans: "ui-sans-serif, system-ui, sans-serif",
+export const DEFAULT_THEME_VARIABLES: ThemeVariables = {
+	fontFamily: "ui-sans-serif, system-ui, sans-serif",
 	fontMono: "ui-monospace, SFMono-Regular, monospace",
-	paper: "#ffffff",
-	text: "#333",
-	textOnDark: "#ffffff",
+	background: "#ffffff",
+	textColor: "#333",
+	primaryColor: "#1f2937",
+	primaryTextColor: "#ffffff",
 	label: "#444",
 	subdued: "#777",
 	textDim: "#888",
-	edge: "#333",
+	lineColor: "#333",
 	edgeThick: "#1f2937",
 	edgeDashed: "#999",
-	nodeFill: "#ffffff",
-	nodeStroke: "#1f2937",
-	compoundHeaderFill: "#1f2937",
+	mainBkg: "#ffffff",
+	nodeBorder: "#1f2937",
 	chromeMid: "#666",
 	chromeLight: "#ddd",
-	noteFill: "#fef3a3",
+	noteBkgColor: "#fef3a3",
 	noteFold: "#e2cf6a",
-	noteBorder: "#c9a93a",
-	subgraphFill: "#f3f4f6",
-	subgraphBorder: "#9ca3af",
-	subgraphLabel: "#374151",
-	activationFill: "#dde9f5",
-	activationStroke: "#3a78b5",
-	regionFill: "rgba(220, 235, 250, 0.5)",
+	noteBorderColor: "#c9a93a",
+	clusterBkg: "#f3f4f6",
+	clusterBorder: "#9ca3af",
+	titleColor: "#374151",
+	activationBkgColor: "#dde9f5",
+	activationBorderColor: "#3a78b5",
+	rectBkgColor: "rgba(220, 235, 250, 0.5)",
 	uiInk: "#1f2937",
 	uiAccent: "#3299f6",
 	uiInkSoft: "#4b5563",
@@ -134,91 +133,92 @@ export const DEFAULT_THEME: Theme = {
 	],
 };
 
-// The theme in force, one token to a name. They are `let` so that every
-// module that imports one reads the theme of the drawing under way.
+// The variables in force, one token to a name. They are `let` so that
+// every module that imports one reads those of the drawing under way.
 
-export let FONT_SANS = DEFAULT_THEME.fontSans;
-export let FONT_MONO = DEFAULT_THEME.fontMono;
-export let COLOR_PAPER = DEFAULT_THEME.paper;
-export let COLOR_TEXT = DEFAULT_THEME.text;
-export let COLOR_TEXT_ON_DARK = DEFAULT_THEME.textOnDark;
-export let COLOR_LABEL = DEFAULT_THEME.label;
-export let COLOR_SUBDUED = DEFAULT_THEME.subdued;
-export let COLOR_TEXT_DIM = DEFAULT_THEME.textDim;
-export let COLOR_EDGE = DEFAULT_THEME.edge;
-export let COLOR_EDGE_THICK = DEFAULT_THEME.edgeThick;
-export let COLOR_EDGE_DASHED = DEFAULT_THEME.edgeDashed;
-export let COLOR_NODE_FILL = DEFAULT_THEME.nodeFill;
-export let COLOR_NODE_STROKE = DEFAULT_THEME.nodeStroke;
-export let COLOR_COMPOUND_HEADER_FILL = DEFAULT_THEME.compoundHeaderFill;
-export let COLOR_CHROME_MID = DEFAULT_THEME.chromeMid;
-export let COLOR_CHROME_LIGHT = DEFAULT_THEME.chromeLight;
-export let COLOR_NOTE_FILL = DEFAULT_THEME.noteFill;
-export let COLOR_NOTE_FOLD = DEFAULT_THEME.noteFold;
-export let COLOR_NOTE_BORDER = DEFAULT_THEME.noteBorder;
-export let COLOR_SUBGRAPH_FILL = DEFAULT_THEME.subgraphFill;
-export let COLOR_SUBGRAPH_BORDER = DEFAULT_THEME.subgraphBorder;
-export let COLOR_SUBGRAPH_LABEL = DEFAULT_THEME.subgraphLabel;
-export let COLOR_ACTIVATION_FILL = DEFAULT_THEME.activationFill;
-export let COLOR_ACTIVATION_STROKE = DEFAULT_THEME.activationStroke;
-export let COLOR_REGION_FILL = DEFAULT_THEME.regionFill;
-export let COLOR_UI_INK = DEFAULT_THEME.uiInk;
-export let COLOR_UI_ACCENT = DEFAULT_THEME.uiAccent;
-export let COLOR_UI_INK_SOFT = DEFAULT_THEME.uiInkSoft;
-export let COLOR_UI_MUTED = DEFAULT_THEME.uiMuted;
-export let COLOR_UI_LINE = DEFAULT_THEME.uiLine;
-export let COLOR_UI_SCRIM = DEFAULT_THEME.uiScrim;
-export let COLOR_UI_SHADOW = DEFAULT_THEME.uiShadow;
-export let COLOR_SERIES = DEFAULT_THEME.series;
+export let FONT_FAMILY = DEFAULT_THEME_VARIABLES.fontFamily;
+export let FONT_MONO = DEFAULT_THEME_VARIABLES.fontMono;
+export let COLOR_BACKGROUND = DEFAULT_THEME_VARIABLES.background;
+export let COLOR_TEXT = DEFAULT_THEME_VARIABLES.textColor;
+export let COLOR_PRIMARY = DEFAULT_THEME_VARIABLES.primaryColor;
+export let COLOR_PRIMARY_TEXT = DEFAULT_THEME_VARIABLES.primaryTextColor;
+export let COLOR_LABEL = DEFAULT_THEME_VARIABLES.label;
+export let COLOR_SUBDUED = DEFAULT_THEME_VARIABLES.subdued;
+export let COLOR_TEXT_DIM = DEFAULT_THEME_VARIABLES.textDim;
+export let COLOR_LINE = DEFAULT_THEME_VARIABLES.lineColor;
+export let COLOR_EDGE_THICK = DEFAULT_THEME_VARIABLES.edgeThick;
+export let COLOR_EDGE_DASHED = DEFAULT_THEME_VARIABLES.edgeDashed;
+export let COLOR_MAIN_BKG = DEFAULT_THEME_VARIABLES.mainBkg;
+export let COLOR_NODE_BORDER = DEFAULT_THEME_VARIABLES.nodeBorder;
+export let COLOR_CHROME_MID = DEFAULT_THEME_VARIABLES.chromeMid;
+export let COLOR_CHROME_LIGHT = DEFAULT_THEME_VARIABLES.chromeLight;
+export let COLOR_NOTE_BKG = DEFAULT_THEME_VARIABLES.noteBkgColor;
+export let COLOR_NOTE_FOLD = DEFAULT_THEME_VARIABLES.noteFold;
+export let COLOR_NOTE_BORDER = DEFAULT_THEME_VARIABLES.noteBorderColor;
+export let COLOR_CLUSTER_BKG = DEFAULT_THEME_VARIABLES.clusterBkg;
+export let COLOR_CLUSTER_BORDER = DEFAULT_THEME_VARIABLES.clusterBorder;
+export let COLOR_TITLE = DEFAULT_THEME_VARIABLES.titleColor;
+export let COLOR_ACTIVATION_BKG = DEFAULT_THEME_VARIABLES.activationBkgColor;
+export let COLOR_ACTIVATION_BORDER =
+	DEFAULT_THEME_VARIABLES.activationBorderColor;
+export let COLOR_RECT_BKG = DEFAULT_THEME_VARIABLES.rectBkgColor;
+export let COLOR_UI_INK = DEFAULT_THEME_VARIABLES.uiInk;
+export let COLOR_UI_ACCENT = DEFAULT_THEME_VARIABLES.uiAccent;
+export let COLOR_UI_INK_SOFT = DEFAULT_THEME_VARIABLES.uiInkSoft;
+export let COLOR_UI_MUTED = DEFAULT_THEME_VARIABLES.uiMuted;
+export let COLOR_UI_LINE = DEFAULT_THEME_VARIABLES.uiLine;
+export let COLOR_UI_SCRIM = DEFAULT_THEME_VARIABLES.uiScrim;
+export let COLOR_UI_SHADOW = DEFAULT_THEME_VARIABLES.uiShadow;
+export let COLOR_SERIES = DEFAULT_THEME_VARIABLES.series;
 
-let current = DEFAULT_THEME;
+let current = DEFAULT_THEME_VARIABLES;
 
-function apply(theme: Theme): void {
-	current = theme;
-	FONT_SANS = theme.fontSans;
-	FONT_MONO = theme.fontMono;
-	COLOR_PAPER = theme.paper;
-	COLOR_TEXT = theme.text;
-	COLOR_TEXT_ON_DARK = theme.textOnDark;
-	COLOR_LABEL = theme.label;
-	COLOR_SUBDUED = theme.subdued;
-	COLOR_TEXT_DIM = theme.textDim;
-	COLOR_EDGE = theme.edge;
-	COLOR_EDGE_THICK = theme.edgeThick;
-	COLOR_EDGE_DASHED = theme.edgeDashed;
-	COLOR_NODE_FILL = theme.nodeFill;
-	COLOR_NODE_STROKE = theme.nodeStroke;
-	COLOR_COMPOUND_HEADER_FILL = theme.compoundHeaderFill;
-	COLOR_CHROME_MID = theme.chromeMid;
-	COLOR_CHROME_LIGHT = theme.chromeLight;
-	COLOR_NOTE_FILL = theme.noteFill;
-	COLOR_NOTE_FOLD = theme.noteFold;
-	COLOR_NOTE_BORDER = theme.noteBorder;
-	COLOR_SUBGRAPH_FILL = theme.subgraphFill;
-	COLOR_SUBGRAPH_BORDER = theme.subgraphBorder;
-	COLOR_SUBGRAPH_LABEL = theme.subgraphLabel;
-	COLOR_ACTIVATION_FILL = theme.activationFill;
-	COLOR_ACTIVATION_STROKE = theme.activationStroke;
-	COLOR_REGION_FILL = theme.regionFill;
-	COLOR_UI_INK = theme.uiInk;
-	COLOR_UI_ACCENT = theme.uiAccent;
-	COLOR_UI_INK_SOFT = theme.uiInkSoft;
-	COLOR_UI_MUTED = theme.uiMuted;
-	COLOR_UI_LINE = theme.uiLine;
-	COLOR_UI_SCRIM = theme.uiScrim;
-	COLOR_UI_SHADOW = theme.uiShadow;
-	COLOR_SERIES = theme.series;
+function apply(variables: ThemeVariables): void {
+	current = variables;
+	FONT_FAMILY = variables.fontFamily;
+	FONT_MONO = variables.fontMono;
+	COLOR_BACKGROUND = variables.background;
+	COLOR_TEXT = variables.textColor;
+	COLOR_PRIMARY = variables.primaryColor;
+	COLOR_PRIMARY_TEXT = variables.primaryTextColor;
+	COLOR_LABEL = variables.label;
+	COLOR_SUBDUED = variables.subdued;
+	COLOR_TEXT_DIM = variables.textDim;
+	COLOR_LINE = variables.lineColor;
+	COLOR_EDGE_THICK = variables.edgeThick;
+	COLOR_EDGE_DASHED = variables.edgeDashed;
+	COLOR_MAIN_BKG = variables.mainBkg;
+	COLOR_NODE_BORDER = variables.nodeBorder;
+	COLOR_CHROME_MID = variables.chromeMid;
+	COLOR_CHROME_LIGHT = variables.chromeLight;
+	COLOR_NOTE_BKG = variables.noteBkgColor;
+	COLOR_NOTE_FOLD = variables.noteFold;
+	COLOR_NOTE_BORDER = variables.noteBorderColor;
+	COLOR_CLUSTER_BKG = variables.clusterBkg;
+	COLOR_CLUSTER_BORDER = variables.clusterBorder;
+	COLOR_TITLE = variables.titleColor;
+	COLOR_ACTIVATION_BKG = variables.activationBkgColor;
+	COLOR_ACTIVATION_BORDER = variables.activationBorderColor;
+	COLOR_RECT_BKG = variables.rectBkgColor;
+	COLOR_UI_INK = variables.uiInk;
+	COLOR_UI_ACCENT = variables.uiAccent;
+	COLOR_UI_INK_SOFT = variables.uiInkSoft;
+	COLOR_UI_MUTED = variables.uiMuted;
+	COLOR_UI_LINE = variables.uiLine;
+	COLOR_UI_SCRIM = variables.uiScrim;
+	COLOR_UI_SHADOW = variables.uiShadow;
+	COLOR_SERIES = variables.series;
 }
 
-/** Draw with `theme` laid over the theme in force, and put that one back
+/** Draw with `variables` laid over those in force, and put those back
  * after. Drawing is synchronous, so no other drawing sees the change. */
-export function withTheme<Drawn>(
-	theme: Partial<Theme> | undefined,
+export function withThemeVariables<Drawn>(
+	variables: Partial<ThemeVariables> | undefined,
 	draw: () => Drawn,
 ): Drawn {
-	if (!theme) return draw();
+	if (!variables) return draw();
 	const before = current;
-	apply({ ...before, ...theme });
+	apply({ ...before, ...variables });
 	try {
 		return draw();
 	} finally {

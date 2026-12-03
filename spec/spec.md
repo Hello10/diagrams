@@ -321,16 +321,33 @@ highlight(source: string): HighlightSpan[]
 - `parse()` takes any front matter off (§4.7), finds the first line that is not blank and not a `%%` comment or directive, routes through `detectDiagram()`, and runs the matched diagram's parser. It never throws: an empty source, and a first line no registered diagram detects, are each a failed `ParseResult` with one error.
 - `highlight()` finds the diagram the same way and returns its highlighting as spans (§4.9). It never throws.
 - `render()` and `toPlaintext()` look up the diagram by `ast.type` and dispatch. They throw if the type is unregistered, since the AST should not exist without a corresponding registration.
-- `render()` takes two options. `link` says where a drawn thing leads (§5.10, "Links"). `theme` is the faces and colours to draw in.
+- `render()` takes two options. `link` says where a drawn thing leads (§5.10, "Links"). `themeVariables` is the faces and colours to draw in.
 - `toJSON` / `fromJSON` are thin `JSON.stringify` / `JSON.parse` wrappers. The AST is plain data and survives serialization without ceremony.
 
-**Theme.** Every diagram type draws in a theme: two faces (`fontSans`, `fontMono`), a colour for each role a renderer draws (`paper`, `text`, `textOnDark`, `edge`, `nodeFill`, `nodeStroke`, the note, subgraph, activation, and ui colours, and the rest of `Theme` in `src/style.ts`), and `series`, the ordered colours that tell actors, series, flows, and branches apart. `DEFAULT_THEME` is the theme a drawing has when it is given none. `render(ast, { theme })` lays the given entries over it, so a theme names only what it changes:
+**Theme variables.** Every diagram type draws in the theme variables: the faces and colours of `ThemeVariables` in `src/style.ts`. One has Mermaid's name wherever Mermaid's `themeVariables` name the same thing, and a name of ours only where Mermaid has none:
+
+| Variable | What it paints |
+|---|---|
+| `fontFamily`, `fontMono` | The face of text, and of code and identifiers |
+| `background` | The page the drawing sits on |
+| `textColor` | Text, and anything that names no colour of its own |
+| `primaryColor`, `primaryTextColor` | The fill of what stands out (a participant, a state, the header strip of a class or a group, a badge), and the text on it |
+| `lineColor`, `edgeThick`, `edgeDashed` | Edges and their arrowheads; emphasized edges; lifelines and separators |
+| `mainBkg`, `nodeBorder` | A node's fill and border |
+| `clusterBkg`, `clusterBorder`, `titleColor` | A subgraph's fill, border, and label |
+| `noteBkgColor`, `noteBorderColor`, `noteFold` | A sticky note |
+| `activationBkgColor`, `activationBorderColor`, `rectBkgColor` | A sequence diagram's activation bars and `rect` regions |
+| `label`, `subdued`, `textDim`, `chromeMid`, `chromeLight` | Edge labels, quiet text, and the borders of panels and groups |
+| `uiInk`, `uiAccent`, `uiInkSoft`, `uiMuted`, `uiLine`, `uiScrim`, `uiShadow` | The ui diagram (§5.4) |
+| `series` | The ordered colours that tell actors, series, flows, and branches apart |
+
+`DEFAULT_THEME_VARIABLES` is what a drawing has when it is given none. `render(ast, { themeVariables })` lays the given ones over it, so a theme names only what it changes:
 
 ```ts
-render(ast, { theme: { paper: "#0d1117", text: "#e6edf3", nodeFill: "#161b22" } })
+render(ast, { themeVariables: { background: "#0d1117", textColor: "#e6edf3", mainBkg: "#161b22" } })
 ```
 
-Text that names no colour of its own is in `text`, which the root of the drawing carries. `paper` is the page the drawing sits on, which the host paints: a drawing has no background of its own, and uses `paper` to lift a label or a mark off the lines behind it. A colour a document gives one of its own things (a `classDef`, a `style`, a `rect` region, a ui document's `%%{theme}%%`) comes before the theme's. A renderer writes no colour of its own: each is a theme entry or the document's (`src/theme.test.ts` draws every example in a theme none of whose entries is the default's and fails on any other colour).
+`background` is the page the drawing sits on, which the host paints: a drawing has no background of its own, and uses `background` to lift a label or a mark off the lines behind it. Mermaid's variables are taken by name only: none is derived from another, and Mermaid's named themes are not drawn. A renderer writes no colour of its own: each is a theme variable or the document's (`src/theme.test.ts` draws every example in variables none of which is the default's and fails on any other colour).
 
 The UI diagram adds a set form, for an app kept as several documents that import each other (§5.4.1, "Modules"). Each takes one argument:
 
@@ -455,7 +472,7 @@ What the diagrams have in common lives in `src/`, outside any one diagram's fold
 | `edgeRouter.ts` | Paths and label positions for the edges of a layered graph: straight drops, jogs, chains through virtual nodes, twin arcs for a two-way pair, a branching fork, back edges up a channel, self loops |
 | `svg.ts` | SVG primitives: the root element, escaping, text-width estimates, the diagram title, edge labels, end markers (arrowheads, circles, crosses), the frame of a compound container, the sticky note |
 | `numbers.ts` | `clamp`, and the one-decimal format coordinates are written in |
-| `style.ts` | The design tokens every renderer draws with. The faces and colours are the `Theme` (§4.4), `DEFAULT_THEME` its default values, and `withTheme` what sets it for one drawing; sizes, strokes, and radii are fixed. A renderer reads a token when it draws, never when its module loads |
+| `style.ts` | The design tokens every renderer draws with. The faces and colours are the theme variables (§4.4), `DEFAULT_THEME_VARIABLES` their default values, and `withThemeVariables` what sets them for one drawing; sizes, strokes, and radii are fixed. A renderer reads a token when it draws, never when its module loads |
 | `legend.ts` | A legend's entries wrapped into rows |
 
 The flowchart, state, and class renderers lay out nested scopes (subgraphs, composite states, namespaces) the same way, through `ScopedRenderer.ts`: a scope is laid out on its own with `layout.ts`, takes part in its parent's layout as one box of that size, and is turned onto its direction with `orientation.ts`. The flowchart and state renderers and the UI flow route their edges with `edgeRouter.ts`.
@@ -2106,8 +2123,8 @@ JourneyDiagram, XyChartDiagram, SankeyDiagram, GitGraphDiagram, StoryDiagram
 // Story
 storyRuns
 
-// Theme
-DEFAULT_THEME
+// Theme variables
+DEFAULT_THEME_VARIABLES
 
 // UI diagram
 renderUiStoryboard, renderUiFlow, renderUiAscii
@@ -2120,7 +2137,7 @@ renderValue, attributeText
 
 // Types
 BaseElementNode, DiagramAST, ParseError, ParseResult
-RenderOptions, Identity, Link, Theme
+RenderOptions, Identity, Link, ThemeVariables
 HighlightKind, HighlightRange, HighlightSpan
 UiAST, UiAppAST, UiComponent, UiImportedDecl, UiNode, UiTheme
 UiLibraryAdapter, UiElementAdapter, UiRenderType, UiElementContract

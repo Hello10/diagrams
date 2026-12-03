@@ -85,4 +85,4 @@ export type {
 	ParseResult,
 	RenderOptions,
 } from "./types.ts";
-export { DEFAULT_THEME, type Theme } from "./style.ts";
+export { DEFAULT_THEME_VARIABLES, type ThemeVariables } from "./style.ts";

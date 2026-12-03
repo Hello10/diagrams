@@ -17,11 +17,11 @@ import {
 	ScopedRenderer,
 } from "../../ScopedRenderer.ts";
 import {
-	COLOR_COMPOUND_HEADER_FILL,
-	COLOR_EDGE,
+	COLOR_PRIMARY,
+	COLOR_LINE,
 	COLOR_EDGE_THICK,
 	COLOR_LABEL,
-	COLOR_NODE_FILL,
+	COLOR_MAIN_BKG,
 	FONT_SIZE_LABEL,
 	PADDING_OUTER,
 	STROKE_EMPHASIZED,
@@ -751,8 +751,8 @@ export class FlowchartRenderer extends ScopedRenderer<
 		const look =
 			styles.length > 0
 				? shapeLook(styles, {
-						fill: COLOR_NODE_FILL,
-						stroke: COLOR_COMPOUND_HEADER_FILL,
+						fill: COLOR_MAIN_BKG,
+						stroke: COLOR_PRIMARY,
 						strokeWidth: STROKE_EMPHASIZED,
 					})
 				: undefined;
@@ -1303,7 +1303,7 @@ export class FlowchartRenderer extends ScopedRenderer<
 				...stylesOf(this.ast.classDefs, edge, false),
 			],
 			{
-				stroke: thick ? COLOR_EDGE_THICK : COLOR_EDGE,
+				stroke: thick ? COLOR_EDGE_THICK : COLOR_LINE,
 				strokeWidth: thick ? 2 : 1,
 			},
 		);
@@ -1441,7 +1441,7 @@ export class FlowchartRenderer extends ScopedRenderer<
 		} else if (node.icon) {
 			const left = p.cx - side / 2;
 			const form = node.icon.form;
-			const frame = `fill="none" stroke="${COLOR_EDGE}" stroke-width="1"`;
+			const frame = `fill="none" stroke="${COLOR_LINE}" stroke-width="1"`;
 			if (form === "circle") {
 				out.push(
 					`<circle cx="${p.cx}" cy="${top + side / 2}" r="${side / 2}" ${frame}/>`,

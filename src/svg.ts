@@ -6,16 +6,16 @@
  */
 
 import {
-	COLOR_COMPOUND_HEADER_FILL,
-	COLOR_EDGE,
+	COLOR_PRIMARY,
+	COLOR_LINE,
 	COLOR_LABEL,
-	COLOR_NODE_FILL,
+	COLOR_MAIN_BKG,
 	COLOR_NOTE_BORDER,
-	COLOR_NOTE_FILL,
+	COLOR_NOTE_BKG,
 	COLOR_NOTE_FOLD,
 	COLOR_TEXT,
-	COLOR_TEXT_ON_DARK,
-	FONT_SANS,
+	COLOR_PRIMARY_TEXT,
+	FONT_FAMILY,
 	FONT_SIZE_BODY,
 	FONT_SIZE_LABEL,
 	FONT_SIZE_TITLE,
@@ -88,33 +88,33 @@ function outlined(color: string): string {
 /** Every head the diagrams put on the end of a line. */
 export const markerHeads = {
 	/** A filled arrowhead. */
-	arrow: (color: string = COLOR_EDGE) =>
+	arrow: (color: string = COLOR_LINE) =>
 		pathHead(10, 10, 10, "M 0 0 L 10 5 L 0 10 z", `fill="${color}"`),
 	/** The half of an arrowhead above the line, and the half below it. */
-	halfTop: (color: string = COLOR_EDGE) =>
+	halfTop: (color: string = COLOR_LINE) =>
 		pathHead(10, 10, 10, "M 0 0 L 10 5 L 0 5 z", `fill="${color}"`),
-	halfBottom: (color: string = COLOR_EDGE) =>
+	halfBottom: (color: string = COLOR_LINE) =>
 		pathHead(10, 10, 10, "M 0 5 L 10 5 L 0 10 z", `fill="${color}"`),
 	/** An open arrowhead, and the one stroke of it above or below the line. */
-	open: (color: string = COLOR_EDGE) =>
+	open: (color: string = COLOR_LINE) =>
 		pathHead(12, 12, 11, "M 2 1.5 L 11 6 L 2 10.5", outlined(color)),
-	stickTop: (color: string = COLOR_EDGE) =>
+	stickTop: (color: string = COLOR_LINE) =>
 		pathHead(12, 12, 11, "M 2 1 L 11 6", outlined(color)),
-	stickBottom: (color: string = COLOR_EDGE) =>
+	stickBottom: (color: string = COLOR_LINE) =>
 		pathHead(12, 12, 11, "M 2 11 L 11 6", outlined(color)),
 	/** A cross over the end of the line. */
-	cross: (color: string = COLOR_EDGE) =>
+	cross: (color: string = COLOR_LINE) =>
 		pathHead(12, 12, 11, "M 3 2 L 11 10 M 11 2 L 3 10", outlined(color)),
 	/** A dot, and a heavier cross, that sit just inside the end of the
 	 * line. */
-	dot: (color: string = COLOR_EDGE): MarkerHead => ({
+	dot: (color: string = COLOR_LINE): MarkerHead => ({
 		width: 10,
 		height: 10,
 		tip: 9,
 		shape: `<circle cx="5" cy="5" r="4" fill="${color}"/>`,
 		symmetric: true,
 	}),
-	heavyCross: (color: string = COLOR_EDGE): MarkerHead => ({
+	heavyCross: (color: string = COLOR_LINE): MarkerHead => ({
 		...pathHead(
 			10,
 			10,
@@ -131,7 +131,7 @@ export const markerHeads = {
 			14,
 			14,
 			"M 0 0 L 14 7 L 0 14 z",
-			`fill="${COLOR_NODE_FILL}" stroke="${COLOR_EDGE}" stroke-width="1.2"`,
+			`fill="${COLOR_MAIN_BKG}" stroke="${COLOR_LINE}" stroke-width="1.2"`,
 		),
 	/** A diamond, filled with `fill`. */
 	diamond: (fill: string) =>
@@ -140,7 +140,7 @@ export const markerHeads = {
 			10,
 			16,
 			"M 0 5 L 8 0 L 16 5 L 8 10 z",
-			`fill="${fill}" stroke="${COLOR_EDGE}" stroke-width="1.2"`,
+			`fill="${fill}" stroke="${COLOR_LINE}" stroke-width="1.2"`,
 		),
 };
 
@@ -174,7 +174,7 @@ function mirrorPath(d: string, width: number): string {
 }
 
 /** A `<marker>` definition for a plain arrowhead. */
-export function arrowMarker(id: string, fill: string = COLOR_EDGE): string {
+export function arrowMarker(id: string, fill: string = COLOR_LINE): string {
 	return endMarker(id, markerHeads.arrow(fill));
 }
 
@@ -199,7 +199,7 @@ export interface SvgRootOptions {
 }
 
 /** Build the standard SVG document envelope. Every renderer uses the same
- * `<style>` defaults (FONT_SANS, FONT_SIZE_BODY), and the same fill for
+ * `<style>` defaults (FONT_FAMILY, FONT_SIZE_BODY), and the same fill for
  * what names none: text is in the theme's text colour unless it says
  * otherwise. Pass `extraTextStyles` to
  * append additional CSS to the `text` rule. Diagram-type-specific defs
@@ -207,7 +207,7 @@ export interface SvgRootOptions {
 export function svgRoot(opts: SvgRootOptions): string {
 	const { width, height, body, defs, extraTextStyles, accTitle, accDescr } =
 		opts;
-	const textRule = `text { font-family: ${FONT_SANS}; font-size: ${FONT_SIZE_BODY}px;${extraTextStyles ? ` ${extraTextStyles}` : ""} }`;
+	const textRule = `text { font-family: ${FONT_FAMILY}; font-size: ${FONT_SIZE_BODY}px;${extraTextStyles ? ` ${extraTextStyles}` : ""} }`;
 	const defsBlock = defs ? `<defs>${defs}</defs>` : "";
 	const described = accTitle || accDescr ? ' role="img"' : "";
 	const access = `${accTitle ? `<title>${svgEsc(accTitle)}</title>` : ""}${accDescr ? `<desc>${svgEsc(accDescr)}</desc>` : ""}`;
@@ -264,7 +264,7 @@ export interface CompoundFrameOptions {
 	radius?: number;
 	/** Body fill. Defaults to white. */
 	fill?: string;
-	/** Border and header colour. Defaults to `COLOR_COMPOUND_HEADER_FILL`. */
+	/** Border and header colour. Defaults to `COLOR_PRIMARY`. */
 	stroke?: string;
 	/** Border width. Defaults to `STROKE_EMPHASIZED`. */
 	strokeWidth?: number;
@@ -291,13 +291,13 @@ export function renderCompoundFrame(opts: CompoundFrameOptions): string {
 		`h -${width}`,
 		`z`,
 	].join(" ");
-	const stroke = opts.stroke ?? COLOR_COMPOUND_HEADER_FILL;
+	const stroke = opts.stroke ?? COLOR_PRIMARY;
 	const labelAttrs = opts.labelAttrs ?? "";
 	const labelFill = labelAttrs.includes(" fill=")
 		? ""
-		: ` fill="${COLOR_TEXT_ON_DARK}"`;
+		: ` fill="${COLOR_PRIMARY_TEXT}"`;
 	return [
-		`<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${radius}" ry="${radius}" fill="${opts.fill ?? COLOR_NODE_FILL}" stroke="${stroke}" stroke-width="${opts.strokeWidth ?? STROKE_EMPHASIZED}"${opts.extra ?? ""}/>`,
+		`<rect x="${x}" y="${y}" width="${width}" height="${height}" rx="${radius}" ry="${radius}" fill="${opts.fill ?? COLOR_MAIN_BKG}" stroke="${stroke}" stroke-width="${opts.strokeWidth ?? STROKE_EMPHASIZED}"${opts.extra ?? ""}/>`,
 		`<path d="${header}" fill="${stroke}"/>`,
 		`<text x="${x + width / 2}" y="${y + headerHeight / 2 + 4}" text-anchor="middle"${labelFill} font-weight="600"${labelAttrs}>${svgEsc(label)}</text>`,
 	].join("");
@@ -352,7 +352,7 @@ export function renderStickyNote(opts: StickyNoteOptions): string {
 		"Z",
 	].join(" ");
 	return [
-		`<path d="${body}" fill="${COLOR_NOTE_FILL}" stroke="${COLOR_NOTE_BORDER}" stroke-width="1"/>`,
+		`<path d="${body}" fill="${COLOR_NOTE_BKG}" stroke="${COLOR_NOTE_BORDER}" stroke-width="1"/>`,
 		`<path d="${foldTri}" fill="${COLOR_NOTE_FOLD}" stroke="${COLOR_NOTE_BORDER}" stroke-width="1"/>`,
 		`<text x="${x + w / 2}" y="${first}" text-anchor="middle" font-size="${FONT_SIZE_LABEL}">${content}</text>`,
 	].join("");

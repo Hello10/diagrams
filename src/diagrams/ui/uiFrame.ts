@@ -1,6 +1,6 @@
 import {
-	COLOR_NODE_FILL,
-	COLOR_SUBGRAPH_FILL,
+	COLOR_MAIN_BKG,
+	COLOR_CLUSTER_BKG,
 	COLOR_UI_ACCENT,
 	COLOR_UI_INK,
 	COLOR_UI_INK_SOFT,
@@ -434,7 +434,7 @@ export class UiFrameEngine {
 		const label = viewLabel(frame.view);
 		parts.push(
 			`<g data-frame="${svgEsc(targetId({ name: frame.component.name }, frame.doc))}"${label ? ` data-view="${svgEsc(label)}"` : ""}>`,
-			`<rect x="${x}" y="${fy}" width="${fw}" height="${fh}" rx="${FRAME_RADIUS}" fill="${COLOR_NODE_FILL}" stroke="${this.ink}" stroke-width="1.5"/>`,
+			`<rect x="${x}" y="${fy}" width="${fw}" height="${fh}" rx="${FRAME_RADIUS}" fill="${COLOR_MAIN_BKG}" stroke="${this.ink}" stroke-width="1.5"/>`,
 			`<clipPath id="${clipId}"><rect x="${x}" y="${fy}" width="${fw}" height="${fh}" rx="${FRAME_RADIUS}"/></clipPath>`,
 			`<g clip-path="url(#${clipId})">`,
 			this.draw(
@@ -451,7 +451,7 @@ export class UiFrameEngine {
 			const my = fy + Math.max(MODAL_MARGIN, (fh - box.h) / 2);
 			parts.push(
 				`<rect x="${x}" y="${fy}" width="${fw}" height="${fh}" fill="${COLOR_UI_SCRIM}"/>`,
-				`<g filter="url(#ui-shadow)"><rect x="${mx}" y="${my}" width="${box.w}" height="${box.h}" rx="${CONTROL_RADIUS}" fill="${COLOR_NODE_FILL}"/></g>`,
+				`<g filter="url(#ui-shadow)"><rect x="${mx}" y="${my}" width="${box.w}" height="${box.h}" rx="${CONTROL_RADIUS}" fill="${COLOR_MAIN_BKG}"/></g>`,
 				this.draw(
 					modal,
 					mx + MODAL_PADDING,
@@ -1425,10 +1425,10 @@ export class UiFrameEngine {
 		const fill = primary
 			? this.ink
 			: selected
-				? COLOR_SUBGRAPH_FILL
-				: COLOR_NODE_FILL;
+				? COLOR_CLUSTER_BKG
+				: COLOR_MAIN_BKG;
 		const stroke = primary ? this.ink : this.ink;
-		const text = primary ? COLOR_NODE_FILL : this.ink;
+		const text = primary ? COLOR_MAIN_BKG : this.ink;
 		const bh = Math.min(h, CONTROL_HEIGHT);
 		const by = y + (h - bh) / 2;
 		// A busy button keeps a spinner at its right edge: a ring with a
@@ -1470,9 +1470,7 @@ export class UiFrameEngine {
 			attributeText(n.props.placeholder) ??
 			(n.kind === "select" ? "Select…" : "");
 		const shown = value || placeholder;
-		const fill = n.flags.has("disabled")
-			? COLOR_SUBGRAPH_FILL
-			: COLOR_NODE_FILL;
+		const fill = n.flags.has("disabled") ? COLOR_CLUSTER_BKG : COLOR_MAIN_BKG;
 		parts.push(
 			`<rect x="${x}" y="${fy}" width="${w}" height="${CONTROL_HEIGHT}" rx="${CONTROL_RADIUS}" fill="${fill}" stroke="${COLOR_UI_LINE}"/>`,
 		);
@@ -1500,16 +1498,16 @@ export class UiFrameEngine {
 		const parts: string[] = [];
 		if (n.kind === "checkbox") {
 			parts.push(
-				`<rect x="${x}" y="${y + 2}" width="${CHOICE_SIZE}" height="${CHOICE_SIZE}" rx="${CONTROL_RADIUS}" fill="${checked ? this.ink : COLOR_NODE_FILL}" stroke="${checked ? this.ink : COLOR_UI_INK_SOFT}" stroke-width="1.2"/>`,
+				`<rect x="${x}" y="${y + 2}" width="${CHOICE_SIZE}" height="${CHOICE_SIZE}" rx="${CONTROL_RADIUS}" fill="${checked ? this.ink : COLOR_MAIN_BKG}" stroke="${checked ? this.ink : COLOR_UI_INK_SOFT}" stroke-width="1.2"/>`,
 			);
 			if (checked) {
 				parts.push(
-					`<path d="M ${x + 3.5} ${y + 10} L ${x + 7} ${y + 13.5} L ${x + 12.5} ${y + 6}" fill="none" stroke="${COLOR_NODE_FILL}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
+					`<path d="M ${x + 3.5} ${y + 10} L ${x + 7} ${y + 13.5} L ${x + 12.5} ${y + 6}" fill="none" stroke="${COLOR_MAIN_BKG}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`,
 				);
 			}
 		} else {
 			parts.push(
-				`<circle cx="${x + CHOICE_SIZE / 2}" cy="${cy}" r="${CHOICE_SIZE / 2}" fill="${COLOR_NODE_FILL}" stroke="${checked ? this.ink : COLOR_UI_INK_SOFT}" stroke-width="1.2"/>`,
+				`<circle cx="${x + CHOICE_SIZE / 2}" cy="${cy}" r="${CHOICE_SIZE / 2}" fill="${COLOR_MAIN_BKG}" stroke="${checked ? this.ink : COLOR_UI_INK_SOFT}" stroke-width="1.2"/>`,
 			);
 			if (checked) {
 				parts.push(
@@ -1531,7 +1529,7 @@ export class UiFrameEngine {
 		h: number,
 	): string {
 		const parts: string[] = [
-			`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${CONTROL_RADIUS}" fill="${COLOR_SUBGRAPH_FILL}" stroke="${COLOR_UI_LINE}"/>`,
+			`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${CONTROL_RADIUS}" fill="${COLOR_CLUSTER_BKG}" stroke="${COLOR_UI_LINE}"/>`,
 		];
 		const cx = x + w / 2;
 		const cy = y + h / 2;
@@ -1540,7 +1538,7 @@ export class UiFrameEngine {
 			const px = x + 20;
 			parts.push(
 				`<circle cx="${px}" cy="${cy}" r="${r}" fill="${this.ink}"/>`,
-				`<path d="M ${px - 3} ${cy - 5} L ${px + 5} ${cy} L ${px - 3} ${cy + 5} Z" fill="${COLOR_NODE_FILL}"/>`,
+				`<path d="M ${px - 3} ${cy - 5} L ${px + 5} ${cy} L ${px - 3} ${cy + 5} Z" fill="${COLOR_MAIN_BKG}"/>`,
 				`<line x1="${px + 20}" y1="${cy}" x2="${x + w - 16}" y2="${cy}" stroke="${COLOR_UI_LINE}" stroke-width="3" stroke-linecap="round"/>`,
 				`<line x1="${px + 20}" y1="${cy}" x2="${px + 20 + (w - 56) * 0.35}" y2="${cy}" stroke="${this.ink}" stroke-width="3" stroke-linecap="round"/>`,
 			);
@@ -1548,7 +1546,7 @@ export class UiFrameEngine {
 			const r = Math.min(20, h * 0.25);
 			parts.push(
 				`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${this.ink}"/>`,
-				`<path d="M ${cx - r * 0.3} ${cy - r * 0.5} L ${cx + r * 0.5} ${cy} L ${cx - r * 0.3} ${cy + r * 0.5} Z" fill="${COLOR_NODE_FILL}"/>`,
+				`<path d="M ${cx - r * 0.3} ${cy - r * 0.5} L ${cx + r * 0.5} ${cy} L ${cx - r * 0.3} ${cy + r * 0.5} Z" fill="${COLOR_MAIN_BKG}"/>`,
 			);
 		} else {
 			const s = Math.min(40, h * 0.5, w * 0.5);
@@ -1576,9 +1574,9 @@ export class UiFrameEngine {
 		h: number,
 	): string {
 		const parts: string[] = [
-			`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${CONTROL_RADIUS}" fill="${COLOR_NODE_FILL}" stroke="${COLOR_UI_LINE}"/>`,
+			`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${CONTROL_RADIUS}" fill="${COLOR_MAIN_BKG}" stroke="${COLOR_UI_LINE}"/>`,
 			`<path d="M ${x} ${y + CONTROL_HEIGHT} H ${x + w}" stroke="${COLOR_UI_LINE}"/>`,
-			`<path d="M ${x + CONTROL_RADIUS} ${y} H ${x + w - CONTROL_RADIUS} A ${CONTROL_RADIUS} ${CONTROL_RADIUS} 0 0 1 ${x + w} ${y + CONTROL_RADIUS} V ${y + CONTROL_HEIGHT} H ${x} V ${y + CONTROL_RADIUS} A ${CONTROL_RADIUS} ${CONTROL_RADIUS} 0 0 1 ${x + CONTROL_RADIUS} ${y} Z" fill="${COLOR_SUBGRAPH_FILL}"/>`,
+			`<path d="M ${x + CONTROL_RADIUS} ${y} H ${x + w - CONTROL_RADIUS} A ${CONTROL_RADIUS} ${CONTROL_RADIUS} 0 0 1 ${x + w} ${y + CONTROL_RADIUS} V ${y + CONTROL_HEIGHT} H ${x} V ${y + CONTROL_RADIUS} A ${CONTROL_RADIUS} ${CONTROL_RADIUS} 0 0 1 ${x + CONTROL_RADIUS} ${y} Z" fill="${COLOR_CLUSTER_BKG}"/>`,
 		];
 		const columns = this.tableColumns(n);
 		const colW = w / columns.length;
@@ -1610,7 +1608,7 @@ export class UiFrameEngine {
 				cy += s.h + pad;
 				if (i < n.children.length - 1) {
 					parts.push(
-						`<line x1="${x}" y1="${round(cy - pad / 2)}" x2="${x + w}" y2="${round(cy - pad / 2)}" stroke="${COLOR_SUBGRAPH_FILL}"/>`,
+						`<line x1="${x}" y1="${round(cy - pad / 2)}" x2="${x + w}" y2="${round(cy - pad / 2)}" stroke="${COLOR_CLUSTER_BKG}"/>`,
 					);
 				}
 			});
@@ -1622,12 +1620,12 @@ export class UiFrameEngine {
 			const ry = y + CONTROL_HEIGHT + r * 32;
 			if (r > 0)
 				parts.push(
-					`<line x1="${x}" y1="${ry}" x2="${x + w}" y2="${ry}" stroke="${COLOR_SUBGRAPH_FILL}"/>`,
+					`<line x1="${x}" y1="${ry}" x2="${x + w}" y2="${ry}" stroke="${COLOR_CLUSTER_BKG}"/>`,
 				);
 			columns.forEach((_, i) => {
 				const barW = Math.max(colW * (0.45 + ((r * 7 + i * 3) % 4) * 0.1), 16);
 				parts.push(
-					`<rect x="${round(x + i * colW + 12)}" y="${ry + 12}" width="${round(barW)}" height="8" rx="${CONTROL_RADIUS}" fill="${COLOR_SUBGRAPH_FILL}"/>`,
+					`<rect x="${round(x + i * colW + 12)}" y="${ry + 12}" width="${round(barW)}" height="8" rx="${CONTROL_RADIUS}" fill="${COLOR_CLUSTER_BKG}"/>`,
 				);
 			});
 		}
@@ -1643,7 +1641,7 @@ export class UiFrameEngine {
 	): string {
 		const pad = SPACE.lg ?? 16;
 		const parts: string[] = [
-			`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${CONTROL_RADIUS}" fill="${COLOR_NODE_FILL}" stroke="${this.ink}" stroke-width="1.2"/>`,
+			`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${CONTROL_RADIUS}" fill="${COLOR_MAIN_BKG}" stroke="${this.ink}" stroke-width="1.2"/>`,
 		];
 		let cy = y + pad;
 		if (n.label) {
@@ -1679,7 +1677,7 @@ export class UiFrameEngine {
 	): string {
 		const label = this.boxLabel(n);
 		const parts: string[] = [
-			`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${CONTROL_RADIUS}" fill="${COLOR_NODE_FILL}" stroke="${COLOR_UI_MUTED}" stroke-dasharray="4,3"/>`,
+			`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${CONTROL_RADIUS}" fill="${COLOR_MAIN_BKG}" stroke="${COLOR_UI_MUTED}" stroke-dasharray="4,3"/>`,
 		];
 		if (n.children.length === 0) {
 			parts.push(

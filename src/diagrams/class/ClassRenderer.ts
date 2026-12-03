@@ -22,11 +22,11 @@ import {
 	ScopedRenderer,
 } from "../../ScopedRenderer.ts";
 import {
-	COLOR_EDGE,
+	COLOR_LINE,
 	COLOR_LABEL,
-	COLOR_NODE_FILL,
-	COLOR_NODE_STROKE,
-	COLOR_TEXT_ON_DARK,
+	COLOR_MAIN_BKG,
+	COLOR_NODE_BORDER,
+	COLOR_PRIMARY_TEXT,
 	FONT_SIZE_LABEL,
 	PADDING_OUTER,
 } from "../../style.ts";
@@ -543,12 +543,12 @@ export class ClassRenderer extends ScopedRenderer<
 			endMarker(MARKER_IDS.triangle, markerHeads.triangle(), "either"),
 			endMarker(
 				MARKER_IDS.diamondFilled,
-				markerHeads.diamond(COLOR_EDGE),
+				markerHeads.diamond(COLOR_LINE),
 				"either",
 			),
 			endMarker(
 				MARKER_IDS.diamondHollow,
-				markerHeads.diamond(COLOR_NODE_FILL),
+				markerHeads.diamond(COLOR_MAIN_BKG),
 				"either",
 			),
 		].join("");
@@ -1425,7 +1425,7 @@ export class ClassRenderer extends ScopedRenderer<
 				// A style's text declarations apply to every member; the
 				// member's own classifier wins over them.
 				const attrs = mergeAttributes(
-					` font-size="${FONT_SIZE_LABEL}" fill="${COLOR_NODE_STROKE}"`,
+					` font-size="${FONT_SIZE_LABEL}" fill="${COLOR_NODE_BORDER}"`,
 					look.text,
 					m.classifier === "abstract" ? ' font-style="italic"' : "",
 					m.classifier === "static" ? ' text-decoration="underline"' : "",
@@ -1530,7 +1530,7 @@ export class ClassRenderer extends ScopedRenderer<
 		const startId = markerId(orig.fromMarker);
 		const endId = markerId(orig.toMarker);
 		const markerAttr = `${startId ? ` marker-start="url(#${startId})"` : ""}${endId ? ` marker-end="url(#${endId})"` : ""}`;
-		const stroke = COLOR_EDGE;
+		const stroke = COLOR_LINE;
 
 		if (pts.length === 2) {
 			out.push(
@@ -1543,7 +1543,7 @@ export class ClassRenderer extends ScopedRenderer<
 		}
 		for (const c of circles) {
 			out.push(
-				`<circle cx="${c.x}" cy="${c.y}" r="${LOLLIPOP_RADIUS}" fill="${COLOR_NODE_FILL}" stroke="${stroke}" stroke-width="1.2"/>`,
+				`<circle cx="${c.x}" cy="${c.y}" r="${LOLLIPOP_RADIUS}" fill="${COLOR_MAIN_BKG}" stroke="${stroke}" stroke-width="1.2"/>`,
 			);
 		}
 
@@ -1828,7 +1828,7 @@ export class ClassRenderer extends ScopedRenderer<
 				const cls = this.ast.classes.find((c) => c.id === target);
 				const caption = cls ? classTitleLines(cls).join(" ") : target;
 				out.push(
-					`<text x="${np.x + NOTE_PADDING}" y="${lineY}" font-size="${FONT_SIZE_LABEL}" font-weight="600" fill="${COLOR_EDGE}">${svgEsc(caption)}</text>`,
+					`<text x="${np.x + NOTE_PADDING}" y="${lineY}" font-size="${FONT_SIZE_LABEL}" font-weight="600" fill="${COLOR_LINE}">${svgEsc(caption)}</text>`,
 				);
 				lineY += NOTE_LINE_HEIGHT;
 			}
@@ -1836,7 +1836,7 @@ export class ClassRenderer extends ScopedRenderer<
 				// A blank line in the note's text keeps its height.
 				if (ln) {
 					out.push(
-						`<text x="${np.x + NOTE_PADDING}" y="${lineY}" font-size="${FONT_SIZE_LABEL}" fill="${COLOR_EDGE}">${svgEsc(ln)}</text>`,
+						`<text x="${np.x + NOTE_PADDING}" y="${lineY}" font-size="${FONT_SIZE_LABEL}" fill="${COLOR_LINE}">${svgEsc(ln)}</text>`,
 					);
 				}
 				lineY += NOTE_LINE_HEIGHT;
@@ -1882,7 +1882,7 @@ export class ClassRenderer extends ScopedRenderer<
 			if (segmentIntersectsRect(ends.start, ends.end, b)) return;
 		}
 		out.push(
-			`<line x1="${ends.start.x}" y1="${ends.start.y}" x2="${ends.end.x}" y2="${ends.end.y}" stroke="${COLOR_EDGE}" stroke-width="1" stroke-dasharray="2,3"/>`,
+			`<line x1="${ends.start.x}" y1="${ends.start.y}" x2="${ends.end.x}" y2="${ends.end.y}" stroke="${COLOR_LINE}" stroke-width="1" stroke-dasharray="2,3"/>`,
 		);
 	}
 }
@@ -1910,7 +1910,7 @@ function paintOf(ast: ClassDiagramAST, cls: ClassNode): ClassPaint {
 		look: shapeLook(styles),
 		filled: (map.get("fill") ?? map.get("background") ?? "none") !== "none",
 		// The header strip takes the stroke colour; the name must show on it.
-		titleFill: stroke ? readableOn(stroke) : COLOR_TEXT_ON_DARK,
+		titleFill: stroke ? readableOn(stroke) : COLOR_PRIMARY_TEXT,
 	};
 }
 

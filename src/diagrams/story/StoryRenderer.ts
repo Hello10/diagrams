@@ -2,15 +2,15 @@ import type { RenderDiagnostics } from "../../diagnostics.ts";
 import { DiagramRenderer } from "../../DiagramRenderer.ts";
 import {
 	COLOR_CHROME_LIGHT,
-	COLOR_COMPOUND_HEADER_FILL,
-	COLOR_EDGE,
+	COLOR_PRIMARY,
+	COLOR_LINE,
 	COLOR_EDGE_DASHED,
-	COLOR_NODE_FILL,
+	COLOR_MAIN_BKG,
 	COLOR_SUBDUED,
-	COLOR_SUBGRAPH_BORDER,
-	COLOR_SUBGRAPH_FILL,
+	COLOR_CLUSTER_BORDER,
+	COLOR_CLUSTER_BKG,
 	COLOR_TEXT,
-	COLOR_TEXT_ON_DARK,
+	COLOR_PRIMARY_TEXT,
 	FONT_MONO,
 	FONT_SIZE_LABEL,
 	PADDING_OUTER,
@@ -158,7 +158,7 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 			STORY_BOTTOM;
 		const left = PADDING_OUTER;
 		this.body.push(
-			`<rect x="${left}" y="${top}" width="${this.width - 2 * PADDING_OUTER}" height="${height}" rx="${RADIUS_COMPOUND}" fill="${COLOR_SUBGRAPH_FILL}"/>`,
+			`<rect x="${left}" y="${top}" width="${this.width - 2 * PADDING_OUTER}" height="${height}" rx="${RADIUS_COMPOUND}" fill="${COLOR_CLUSTER_BKG}"/>`,
 		);
 		cells.forEach((cell, column) => {
 			const x = (this.columns[column]?.x ?? 0) + BOX_PAD;
@@ -287,7 +287,7 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 		const d = points
 			.map(([x, y], index) => `${index === 0 ? "M" : "L"} ${x} ${y}`)
 			.join(" ");
-		return `<path d="${d}" fill="none" stroke="${COLOR_EDGE}" marker-end="url(#story-arr)"/>`;
+		return `<path d="${d}" fill="none" stroke="${COLOR_LINE}" marker-end="url(#story-arr)"/>`;
 	}
 
 	// ─── Expressions ─────────────────────────────────────────────────────────
@@ -369,7 +369,7 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 			height: height + 2 * GROUP_GAP,
 			draw: (x, y) =>
 				[
-					`<rect x="${x}" y="${y + GROUP_GAP}" width="${width}" height="${height}" rx="${RADIUS_NODE}" fill="${COLOR_SUBGRAPH_FILL}" stroke="${COLOR_CHROME_LIGHT}"/>`,
+					`<rect x="${x}" y="${y + GROUP_GAP}" width="${width}" height="${height}" rx="${RADIUS_NODE}" fill="${COLOR_CLUSTER_BKG}" stroke="${COLOR_CHROME_LIGHT}"/>`,
 					inner.draw(x + GROUP_PAD, y + GROUP_GAP + GROUP_PAD),
 				].join("\n"),
 		};
@@ -489,7 +489,7 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 			} else {
 				const y = top + (LINE - CHIP_HEIGHT) / 2;
 				const chip = [
-					`<rect x="${round(x)}" y="${y}" width="${round(item.width)}" height="${CHIP_HEIGHT}" rx="${CHIP_HEIGHT / 2}" fill="${COLOR_NODE_FILL}" stroke="${COLOR_SUBGRAPH_BORDER}"/>`,
+					`<rect x="${round(x)}" y="${y}" width="${round(item.width)}" height="${CHIP_HEIGHT}" rx="${CHIP_HEIGHT / 2}" fill="${COLOR_MAIN_BKG}" stroke="${COLOR_CLUSTER_BORDER}"/>`,
 					`<text x="${round(x + CHIP_PAD)}" y="${top + BASELINE - 0.5}" style="font-family:${FONT_MONO};font-size:${CHIP_FONT}px" textLength="${round(item.width - 2 * CHIP_PAD)}" lengthAdjust="spacingAndGlyphs" fill="${COLOR_TEXT}">${svgEsc(item.label)}</text>`,
 				].join("");
 				out.push(
@@ -672,8 +672,8 @@ function badgeWidth(word: string): number {
 function badge(word: string, x: number, y: number): string {
 	const width = badgeWidth(word);
 	return [
-		`<rect x="${x}" y="${y}" width="${width}" height="${BADGE_HEIGHT}" rx="3" fill="${COLOR_COMPOUND_HEADER_FILL}"/>`,
-		`<text x="${x + width / 2}" y="${y + 10.5}" text-anchor="middle" style="font-size:${SMALL_CAPS}px" font-weight="bold" letter-spacing="0.5" fill="${COLOR_TEXT_ON_DARK}">${word}</text>`,
+		`<rect x="${x}" y="${y}" width="${width}" height="${BADGE_HEIGHT}" rx="3" fill="${COLOR_PRIMARY}"/>`,
+		`<text x="${x + width / 2}" y="${y + 10.5}" text-anchor="middle" style="font-size:${SMALL_CAPS}px" font-weight="bold" letter-spacing="0.5" fill="${COLOR_PRIMARY_TEXT}">${word}</text>`,
 	].join("");
 }
 

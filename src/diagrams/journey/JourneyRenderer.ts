@@ -3,13 +3,13 @@ import { legendRowWidth, legendRows } from "../../legend.ts";
 import { tenths } from "../../numbers.ts";
 import {
 	COLOR_CHROME_LIGHT,
-	COLOR_COMPOUND_HEADER_FILL,
+	COLOR_PRIMARY,
 	COLOR_EDGE_DASHED,
-	COLOR_NODE_FILL,
-	COLOR_NODE_STROKE,
+	COLOR_MAIN_BKG,
+	COLOR_NODE_BORDER,
 	COLOR_TEXT,
 	COLOR_TEXT_DIM,
-	COLOR_TEXT_ON_DARK,
+	COLOR_PRIMARY_TEXT,
 	FONT_SIZE_LABEL,
 	FONT_SIZE_TITLE,
 	PADDING_OUTER,
@@ -272,7 +272,7 @@ export class JourneyRenderer extends DiagramRenderer<JourneyDiagramAST> {
 		const { x, width, name } = band;
 		if (!name) {
 			const y = this.bandTop + this.headerHeight;
-			return `<rect x="${x}" y="${y}" width="${width}" height="${this.bandBottom - y}" rx="${RADIUS_COMPOUND}" ry="${RADIUS_COMPOUND}" fill="${COLOR_NODE_FILL}" stroke="${COLOR_COMPOUND_HEADER_FILL}" stroke-width="${STROKE_EMPHASIZED}"/>`;
+			return `<rect x="${x}" y="${y}" width="${width}" height="${this.bandBottom - y}" rx="${RADIUS_COMPOUND}" ry="${RADIUS_COMPOUND}" fill="${COLOR_MAIN_BKG}" stroke="${COLOR_PRIMARY}" stroke-width="${STROKE_EMPHASIZED}"/>`;
 		}
 		// A name on one line is the frame's own label; one on several is
 		// drawn over a frame with none.
@@ -292,7 +292,7 @@ export class JourneyRenderer extends DiagramRenderer<JourneyDiagramAST> {
 				name,
 				x + width / 2,
 				this.bandTop + this.headerHeight / 2,
-				` fill="${COLOR_TEXT_ON_DARK}" font-weight="600"`,
+				` fill="${COLOR_PRIMARY_TEXT}" font-weight="600"`,
 			)
 		);
 	}
@@ -331,7 +331,7 @@ export class JourneyRenderer extends DiagramRenderer<JourneyDiagramAST> {
 	private renderTask({ task, name, cx }: Column): string {
 		const top = this.taskTop;
 		const parts = [
-			`<rect x="${tenths(cx - this.taskWidth / 2)}" y="${top}" width="${this.taskWidth}" height="${this.taskHeight}" rx="${RADIUS_NODE}" ry="${RADIUS_NODE}" fill="${COLOR_NODE_FILL}" stroke="${COLOR_NODE_STROKE}" stroke-width="${STROKE_BOLD}"/>`,
+			`<rect x="${tenths(cx - this.taskWidth / 2)}" y="${top}" width="${this.taskWidth}" height="${this.taskHeight}" rx="${RADIUS_NODE}" ry="${RADIUS_NODE}" fill="${COLOR_MAIN_BKG}" stroke="${COLOR_NODE_BORDER}" stroke-width="${STROKE_BOLD}"/>`,
 			renderLines(
 				name,
 				cx,
@@ -368,7 +368,7 @@ export class JourneyRenderer extends DiagramRenderer<JourneyDiagramAST> {
 			`<circle cx="${tenths(cx + dx)}" cy="${tenths(cy - 3.5)}" r="1.4" fill="${COLOR_TEXT}"/>`;
 		return [
 			`<line x1="${tenths(cx)}" y1="${this.taskTop + this.taskHeight}" x2="${tenths(cx)}" y2="${tenths(cy - FACE_R)}" stroke="${COLOR_EDGE_DASHED}" stroke-width="1" stroke-dasharray="3 3"/>`,
-			`<circle cx="${tenths(cx)}" cy="${tenths(cy)}" r="${FACE_R}" fill="${COLOR_NODE_FILL}" stroke="${COLOR_NODE_STROKE}" stroke-width="${STROKE_BOLD}"/>`,
+			`<circle cx="${tenths(cx)}" cy="${tenths(cy)}" r="${FACE_R}" fill="${COLOR_MAIN_BKG}" stroke="${COLOR_NODE_BORDER}" stroke-width="${STROKE_BOLD}"/>`,
 			eye(-4),
 			eye(4),
 			`<path d="M ${tenths(cx - 5)} ${tenths(mouth)} Q ${tenths(cx)} ${tenths(mouth + bend)} ${tenths(cx + 5)} ${tenths(mouth)}" fill="none" stroke="${COLOR_TEXT}" stroke-width="1.4" stroke-linecap="round"/>`,

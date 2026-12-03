@@ -11,7 +11,7 @@ import { UiDiagram } from "./diagrams/ui/index.ts";
 import { XyChartDiagram } from "./diagrams/xychart/index.ts";
 import { type HighlightSpan, highlightSpans } from "./highlight.ts";
 import { detectDiagram, getDiagram, registerDiagram } from "./registry.ts";
-import { withTheme } from "./style.ts";
+import { withThemeVariables } from "./style.ts";
 import type { DiagramAST, ParseResult, RenderOptions } from "./types.ts";
 
 registerDiagram(new FlowchartDiagram());
@@ -106,7 +106,9 @@ export function render(ast: DiagramAST, options?: RenderOptions): string {
 				`Ensure the diagram type is registered with registerDiagram() before rendering.`,
 		);
 	}
-	return withTheme(options?.theme, () => diagram.render(ast, options));
+	return withThemeVariables(options?.themeVariables, () =>
+		diagram.render(ast, options),
+	);
 }
 
 /**

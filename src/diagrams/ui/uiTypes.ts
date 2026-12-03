@@ -1,4 +1,4 @@
-import { COLOR_TEXT_ON_DARK } from "../../style.ts";
+import { COLOR_PRIMARY_TEXT } from "../../style.ts";
 import type { DiagramAST } from "../../types.ts";
 
 // ─── Imports ─────────────────────────────────────────────────────────────────
@@ -394,7 +394,7 @@ export function badgeInk(accent: string, ink: string): string {
 	};
 	const luminance =
 		0.2126 * channel(0) + 0.7152 * channel(2) + 0.0722 * channel(4);
-	return luminance < 0.4 ? COLOR_TEXT_ON_DARK : ink;
+	return luminance < 0.4 ? COLOR_PRIMARY_TEXT : ink;
 }
 
 /** What an imported name resolved to: a declaration of another document,
