@@ -752,7 +752,7 @@ describe("ui checks", () => {
 		expect(svg).not.toContain(">large</text>");
 	});
 
-	test("declaration rules: duplicate ids, unknown flags and attributes, retired words", () => {
+	test("declaration rules: duplicate ids, unknown flags and attributes", () => {
 		expectError(
 			doc(
 				`  screen Home route=/\n    Stack\n      Button "A" #b\n      Button "B" #b\n    end\n  end`,
@@ -768,18 +768,6 @@ describe("ui checks", () => {
 				`  screen Home route=/\n    Stack gap=lg\n      Text "x"\n    end\n  end`,
 			),
 			/Stack has no attribute "gap"/,
-		);
-		expectError(
-			doc(`  screen Home route=/\n    Text "x"\n    state a { }\n  end`),
-			/"state" is not a keyword; modes are declared on the header/,
-		);
-		expectError(
-			doc(`  entry Home\n  screen Home route=/\n    Text "x"\n  end`),
-			/"entry" is not a keyword/,
-		);
-		expectError(
-			doc(`  screen Home route=/\n    Text data=x\n  end`),
-			/data= is gone/,
 		);
 		expectError(
 			doc(`  screen Home route=/\n    Button "Go" id=go\n  end`),

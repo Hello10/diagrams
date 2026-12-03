@@ -74,27 +74,6 @@ const KIND_NAMES: Record<UiValue["kind"], string> = {
 	handle: "a handle",
 };
 
-/** Words from earlier drafts of the language, with what replaced them. */
-const RETIRED: Record<string, string> = {
-	state: "modes are declared on the header: `component Name @a @b`",
-	entry: "the screen whose route is / is where the app opens",
-	repeat: "`list data as item … end`",
-	reads: "`in ~name(args)`",
-	writes: "`out ~name(args)`",
-	read: "`in ~name(args)`",
-	write: "`out ~name(args)`",
-	load: "`in ~name(args)`",
-	send: "`out ~name(args)`",
-	emit: "an action: `=> $event(value)`",
-	emits: "a handler on the element: `$click => $open(band)`",
-	on: "a handler on the element: `$event => action`",
-	if: "`when`",
-	done: "`ready`",
-	failed: "`error`",
-	pending: "`loading`",
-	initial: "the first mode declared on the header is the start",
-};
-
 const IO_MODES = new Set<string>(UI_IO_MODES);
 
 type Phase = "io" | "tree" | "whens";
@@ -332,11 +311,6 @@ export class UiParser extends UiTokenParser<UiAST> {
 		if (isPascal(token.value)) {
 			this.error(
 				`"${shown(token)}" must be inside a screen, layout, or component`,
-				token,
-			);
-		} else if (RETIRED[token.value]) {
-			this.error(
-				`"${shown(token)}" is not a keyword; ${RETIRED[token.value]}`,
 				token,
 			);
 		} else {
@@ -684,21 +658,12 @@ export class UiParser extends UiTokenParser<UiAST> {
 			if (node) component.tree.push(node);
 			return;
 		}
-		if (RETIRED[token.value]) {
-			this.error(
-				`"${shown(token)}" is not a keyword; ${RETIRED[token.value]}`,
-				token,
-			);
-			this.skipStatement();
-			this.skipBlock();
-			return;
-		}
 		if (isLower(token.value)) {
 			this.error(
 				`"${shown(token)}" is a bare name; a line starts with a keyword, a Type, #handle, or @mode`,
 				token,
 			);
-			this.skipStatement();
+			this.skipWithBlock();
 			return;
 		}
 		this.error(`Unknown keyword "${shown(token)}"`, token);
@@ -739,13 +704,6 @@ export class UiParser extends UiTokenParser<UiAST> {
 		if (this.atList()) io.args = this.args(this.parseItems());
 		while (!this.atStatementEnd() && this.peek()?.value !== "{") {
 			const t = this.consume();
-			if (t.type === "identifier" && t.value === "idle") {
-				this.error(
-					"idle is not a word; an in runs on entry and when an argument changes",
-					t,
-				);
-				continue;
-			}
 			this.unexpected(t, (what) => `Unexpected "${what}" after ~${io.name}`);
 		}
 		target.push(io);
@@ -827,12 +785,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 			if (token.value === "list") return this.parseList();
 			if (token.value === "modal") return this.parseModal();
 			if (isPascal(token.value)) return this.parseNode();
-			if (RETIRED[token.value]) {
-				this.error(
-					`"${shown(token)}" is not a keyword; ${RETIRED[token.value]}`,
-					token,
-				);
-			} else if (isLower(token.value)) {
+			if (isLower(token.value)) {
 				this.error(
 					`"${shown(token)}" is not an element; a tree line starts with a Type, list, modal, or when`,
 					token,
@@ -901,11 +854,6 @@ export class UiParser extends UiTokenParser<UiAST> {
 				const key = pair.key.value;
 				const value = this.attributeValue(key, pair.value);
 				if (key === "id") this.error("Ids are written #name", pair.key);
-				else if (key === "data")
-					this.error(
-						'data= is gone: content is `"{path}"`, media is `src=path`',
-						pair.key,
-					);
 				else node.pairs[key] = value;
 				continue;
 			}
@@ -948,11 +896,6 @@ export class UiParser extends UiTokenParser<UiAST> {
 				isLower(t.value) &&
 				!KEYWORDS.has(t.value)
 			) {
-				if (RETIRED[t.value]) {
-					this.error(`"${shown(t)}" is not a keyword; ${RETIRED[t.value]}`, t);
-					this.skipStatement();
-					return;
-				}
 				node.words.push(t.value);
 				continue;
 			}
@@ -1119,7 +1062,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 		node.cases = [];
 		const subject = this.parseSubject(head);
 		if (!subject) {
-			this.skipCase();
+			this.skipWithBlock();
 			return undefined;
 		}
 		node.subject = subject;
@@ -1177,14 +1120,14 @@ export class UiParser extends UiTokenParser<UiAST> {
 		if (state.sawElse) this.error("else is the last case of a when", t);
 		const condition = this.parseLabel(subject);
 		if (!condition) {
-			this.skipCase();
+			this.skipWithBlock();
 			return;
 		}
 		if (condition.kind === "else") state.sawElse = true;
 		const after = this.peek();
 		if (after && !this.atStatementEnd() && after.value !== "{") {
 			this.error(`Unexpected "${shown(after)}" after case ${shown(t)}`, after);
-			this.skipCase();
+			this.skipWithBlock();
 			return;
 		}
 		const kase: UiCase = { condition, nodes: [], overrides: [] };
@@ -1214,7 +1157,7 @@ export class UiParser extends UiTokenParser<UiAST> {
 					: `An override starts with a handle: #handle …; got "${shown(t)}"`,
 				t,
 			);
-			this.skipCase();
+			this.skipWithBlock();
 			return;
 		}
 		const override = this.parseOverride();
@@ -1257,8 +1200,8 @@ export class UiParser extends UiTokenParser<UiAST> {
 		}
 	}
 
-	/** Give up on a `when` or a case: the rest of its line, and its block. */
-	private skipCase(): void {
+	/** Give up on a line and the block under it. */
+	private skipWithBlock(): void {
 		while (!this.atStatementEnd() && this.peek()?.value !== "{") this.consume();
 		this.skipBlock();
 	}
@@ -1430,11 +1373,6 @@ export class UiParser extends UiTokenParser<UiAST> {
 				}
 				if (isPascal(t.value)) {
 					this.error(`Navigation is an action with a verb: go ${shown(t)}`, t);
-					this.skipStatement();
-					return undefined;
-				}
-				if (RETIRED[t.value]) {
-					this.error(`"${shown(t)}" is not a keyword; ${RETIRED[t.value]}`, t);
 					this.skipStatement();
 					return undefined;
 				}

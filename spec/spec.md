@@ -1203,7 +1203,7 @@ Under `when @` the labels are the modes on the header. Under `when ~op` they are
 - an override on a handle the tree does not declare; `@mode` on a handle that is not a component instance, or a mode that component does not declare
 - io declared after the tree; a tree line after a component-level `when`; `empty` on an `out`; anything but outcomes in an io block
 - duplicate handles, modes, or declarations; no screen at `/`
-- retired words from earlier drafts (`state`, `entry`, `repeat`, `reads`, `writes`, `emits`, `on`, `if`, `data=`, `-->`), each with what replaced it
+- an arrow that is not `=>`
 - a character the language has no use for, such as `[`, `&`, a `(` that does not follow a name, a `)` with no list open, or `%%` after a statement (a comment is a line of its own): `Unexpected "["` at its line and column, once per run of such characters, with the rest of the line read as if they were not there, inside a list as anywhere else; a comma anywhere but between the items of a list
 - a list that is not items with one comma between each two (`Items are separated by one comma each`); a `(` that is never closed; something in a list that is not a value or `name=value`; none or several where one value belongs; a call on an attribute other than `to=` and `layout=`
 
