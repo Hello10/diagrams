@@ -33,9 +33,9 @@ ui
     end
 
     when current
-      Search  => { #search  selected }
-      Library => { #library selected }
-      Account => { #account selected }
+      Search  { #search  selected }
+      Library { #library selected }
+      Account { #account selected }
     end
   end
 
@@ -48,12 +48,12 @@ ui
       Heading "Sign in"
       Input #email    placeholder="Email"
       Input #password placeholder="Password"
-      when
-        ~signIn.error => Text "Wrong email or password."
+      when ~signIn
+        error { Text "Wrong email or password." }
       end
-      when
-        ~signIn.loading => Button "Signing in…" busy disabled
-        else            => Button "Sign in" primary $click => ~signIn
+      when ~signIn
+        loading { Button "Signing in…" busy disabled }
+        else    { Button "Sign in" primary $click => ~signIn }
       end
     end
   end

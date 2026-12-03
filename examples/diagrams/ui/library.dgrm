@@ -14,20 +14,20 @@ ui
         Link "Bands"   #bandsTab   $click => @bands
         Link "Tickets" #ticketsTab $click => @tickets
       end
-      when
-        @bands => Stack
-          when
-            ~favorites.error => Text "Could not load your bands."
-            ~favorites.empty => Text "You haven't followed any bands yet."
+      when @
+        bands
+          when ~favorites
+            error { Text "Could not load your bands." }
+            empty { Text "You haven't followed any bands yet." }
           end
           list favorites as band
             BandResult(band) $open(picked) => go Band(id=picked.id)
           end
         end
-        @tickets => Stack
-          when
-            ~tickets.error => Text "Could not load your tickets."
-            ~tickets.empty => Text "No tickets yet."
+        tickets
+          when ~tickets
+            error { Text "Could not load your tickets." }
+            empty { Text "No tickets yet." }
           end
           list tickets as ticket
             TicketRow(ticket)
@@ -36,9 +36,9 @@ ui
       end
     end
 
-    when
-      @bands   => { #bandsTab   selected }
-      @tickets => { #ticketsTab selected }
+    when @
+      bands   { #bandsTab   selected }
+      tickets { #ticketsTab selected }
     end
   end
 end

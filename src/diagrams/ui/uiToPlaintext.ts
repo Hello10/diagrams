@@ -1,9 +1,10 @@
 import {
 	renderAction,
 	renderArgs,
-	renderCondition,
+	renderCaseLabel,
 	renderContent,
 	renderHandler,
+	renderSubject,
 	renderValue,
 	UI_ATTRIBUTE_KINDS,
 	type UiAST,
@@ -142,7 +143,7 @@ export function renderNode(node: UiNode, indent: string): string[] {
 
 function renderWhen(node: UiNode, indent: string): string[] {
 	const lines = [
-		`${indent}when${node.subject !== undefined ? ` ${renderValue(node.subject)}` : ""}`,
+		`${indent}when${node.subject ? ` ${renderSubject(node.subject)}` : ""}`,
 	];
 	for (const kase of node.cases ?? [])
 		lines.push(...renderCase(kase, `${indent}  `));
@@ -150,15 +151,18 @@ function renderWhen(node: UiNode, indent: string): string[] {
 	return lines;
 }
 
+/** A case is `label { … }` when its block is one line: overrides, or a
+ * tree line with no block of its own. Otherwise it is the label, its
+ * lines, and `end`. */
 function renderCase(kase: UiCase, indent: string): string[] {
-	const head = `${indent}${renderCondition(kase.condition)} =>`;
+	const label = `${indent}${renderCaseLabel(kase.condition)}`;
 	if (kase.overrides.length > 0) {
-		return [`${head} { ${kase.overrides.map(renderOverride).join("; ")} }`];
+		return [`${label} { ${kase.overrides.map(renderOverride).join("; ")} }`];
 	}
-	const [only] = kase.nodes;
-	if (!only) return [head];
-	const [first, ...rest] = renderNode(only, indent);
-	return [`${head} ${(first ?? "").trim()}`, ...rest];
+	const body = kase.nodes.flatMap((node) => renderNode(node, `${indent}  `));
+	if (body.length === 0) return [`${label} { }`];
+	if (body.length === 1) return [`${label} { ${(body[0] ?? "").trim()} }`];
+	return [label, ...body, `${indent}end`];
 }
 
 function renderOverride(o: UiOverride): string {

@@ -159,9 +159,21 @@ describe("tokenize", () => {
 		expect(moduleRef).toBeDefined();
 	});
 
-	test("a sigil with no name after it is not a token of the language", () => {
-		expect(lex("@ something")).toEqual(["unknown:@", "identifier:something"]);
-		expect(lex("# ~")).toEqual(["unknown:#", "unknown:~"]);
+	test("@ alone is the mode, as a when's subject", () => {
+		expect(lex("when @")).toEqual(["identifier:when", "identifier:@"]);
+		expect(lex("when @ { a { } }")).toEqual([
+			"identifier:when",
+			"identifier:@",
+			"identifier:{",
+			"identifier:a",
+			"identifier:{",
+			"identifier:}",
+			"identifier:}",
+		]);
+	});
+
+	test("any other sigil with no name after it is not a token of the language", () => {
+		expect(lex("# ~ $")).toEqual(["unknown:#", "unknown:~", "unknown:$"]);
 		expect(tokenize("Nav@{x}").some((t) => t.type === "hook")).toBe(false);
 	});
 
@@ -325,9 +337,8 @@ describe("tokenize", () => {
 			"string:a",
 			"identifier:}",
 		]);
-		expect(lex("@mine => { #mine selected }")).toEqual([
-			"hook:mine",
-			"arrow:=>",
+		expect(lex("mine { #mine selected }")).toEqual([
+			"identifier:mine",
 			"identifier:{",
 			"hash:mine",
 			"identifier:selected",
@@ -575,9 +586,8 @@ describe("tokenize", () => {
 	});
 
 	test("a value ends at ; and }", () => {
-		expect(lex("@a => { #query value=query.value; #results hidden }")).toEqual([
-			"hook:a",
-			"arrow:=>",
+		expect(lex("a { #query value=query.value; #results hidden }")).toEqual([
+			"identifier:a",
 			"identifier:{",
 			"hash:query",
 			"identifier:value",

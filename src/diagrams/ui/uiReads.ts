@@ -135,10 +135,9 @@ function dataIn(component: UiComponent): UiData[] {
 		args(n.attributes);
 		args(n.args);
 		value(n.data);
-		value(n.subject);
+		value(n.subject?.kind === "data" ? n.subject : undefined);
 		handlers(n.handlers);
 		for (const kase of n.cases ?? []) {
-			value(kase.condition.kind === "data" ? kase.condition : undefined);
 			kase.nodes.forEach(node);
 			kase.overrides.forEach(override);
 		}

@@ -54,11 +54,57 @@ function expectWellFormed(source: string) {
 }
 
 describe("highlight", () => {
+	test("ui: a when's subject, and each case's label by what it switches on", () => {
+		const src = read("ui");
+		expect(line(src, "when @")).toEqual(["keyword:when", "mode:@"]);
+		expect(line(src, "shows  { #showsTab")).toEqual([
+			"mode:shows",
+			"handle:#showsTab",
+			"property:selected",
+		]);
+		expect(line(src, "when ~signIn")).toEqual([
+			"keyword:when",
+			"operation:~signIn",
+		]);
+		expect(line(src, 'loading { Button "Signing in…"')).toEqual([
+			"mode:loading",
+			"type:Button",
+			'string:"Signing in…"',
+			"property:busy",
+			"property:disabled",
+		]);
+		expect(line(src, "when current")).toEqual(["keyword:when", "data:current"]);
+		expect(line(src, "Search  { #search")).toEqual([
+			"type:Search",
+			"handle:#search",
+			"property:selected",
+		]);
+		expect(line(src, 'true { Text "Sold out" }')).toEqual([
+			"data:true",
+			"type:Text",
+			'string:"Sold out"',
+		]);
+		// A case's label alone on its line, and a when written on one line.
+		const lone = line(src, "        shows").slice(0, 1);
+		expect(lone).toEqual(["mode:shows"]);
+		const short =
+			'ui\n  screen A route=/ @a @b\n    when @ { a { Text "x" }; else { Text "y" } }\n  end\nend';
+		expect(line(short, "when @")).toEqual([
+			"keyword:when",
+			"mode:@",
+			"mode:a",
+			"type:Text",
+			'string:"x"',
+			"keyword:else",
+			"type:Text",
+			'string:"y"',
+		]);
+	});
+
 	test("ui: keywords, names, sigils, flags, and data", () => {
 		const src = read("ui");
 		expect(line(src, 'Button "Sign in" primary')).toEqual([
 			"keyword:else",
-			"operator:=>",
 			"type:Button",
 			'string:"Sign in"',
 			"property:primary",

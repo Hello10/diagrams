@@ -54,14 +54,14 @@ These are extensions for diagram families Mermaid doesn't have, all introduced i
 - `ui`, the keyword introducing the UI diagram (§5.4).
 - `use "@module" as Alias` and `use "@module" Name1, Name2` JS-style imports, including the standard library `@hello10/diagrams/ui`; `api "@module" name, …` for operations.
 - `screen Name route=… layout=… end`, `layout Name(params) … end` with an `Outlet`, and `component Name(params) … end`, each with modes on its header (`@shows @albums`).
-- `in ~name(args)` and `out ~name(args)` operations with outcome blocks; `list data as item … end`; `modal … end`; `when … end` cases.
+- `in ~name(args)` and `out ~name(args)` operations with outcome blocks; `list data as item … end`; `modal … end`; `when @`, `when ~op`, and `when path` switches whose cases are blocks.
 - Sigils: `#id` handles, `@mode`, `$event`, `~operation`; handlers `$event => action` with the actions `@mode`, `$event(value)`, `~op`, and `go Screen(args)`.
 - `=>` as the ui arrow, distinct from the flowchart's `-->`.
 - Override blocks `{ #handle … ; #other … }` on one line, after Ruby's convention; `end` otherwise.
 
 #### Lexical constraint on `@`
 
-The UI tokenizer (§4.2) matches `@` as a `hook` token **only when followed by an identifier-start character**. Module names (`@acme/ui`) contain a `/` and are emitted as identifiers. The UI diagram consumes a bare `@identifier` as a mode, and `~identifier` as an io operation. Mermaid's `@{ … }` property block belongs to the flowchart and sequence parsers, which read it from the source text (§5.3, §5.2).
+The UI tokenizer (§4.2) matches `@` as a `hook` token **only when followed by an identifier-start character**. Module names (`@acme/ui`) contain a `/` and are emitted as identifiers. An `@` with no name after it is the mode as the subject of a `when` (`when @`), and is an identifier too. The UI diagram consumes a bare `@identifier` as a mode, and `~identifier` as an io operation. Mermaid's `@{ … }` property block belongs to the flowchart and sequence parsers, which read it from the source text (§5.3, §5.2).
 
 ### 2.3 Deliberate divergences
 
@@ -1081,9 +1081,9 @@ Nothing resolves without a declaration. Element types come from `use`; operation
 | Sigil | Thing | Declared | Referenced |
 |---|---|---|---|
 | `#` | an instance in a tree | on its tree line: `Input #query` | anywhere in the component: `#query.value`, `#query selected` |
-| `@` | a mode of a component | on the header: `component Nav @none @search` | in actions, conditions, overrides: `=> @search`, `when @search`, `#nav @search` |
+| `@` | a mode of a component | on the header: `component Nav @none @search` | in actions and overrides: `=> @search`, `#nav @search`; alone, as the subject of a `when`: `when @` |
 | `$` | an event | where emitted: `=> $open(band)` | where handled: `$open(picked) => …` |
-| `~` | an io operation | by `in` or `out`: `in ~band(id)` | in actions and conditions: `=> ~signIn`, `when ~band.loading` |
+| `~` | an io operation | by `in` or `out`: `in ~band(id)` | in actions, and as the subject of a `when`: `=> ~signIn`, `when ~band` |
 
 The data an `in` returns is addressed by the operation's name without the sigil: `~band` is the request, `band` is what came back.
 
@@ -1100,13 +1100,13 @@ component TicketPicker(show)
 
   <tree>
 
-  when
-    @mode => { <override>; … }
+  when <subject>
+    <label> { <override>; … }
   end
 end
 ```
 
-**Io.** `in ~name(args)` declares a read; `out ~name(args)` declares a write. An `in` runs on entry and again whenever an argument changes. An `out` runs when an action names it. Arguments are named (`name=value`), with `name` short for `name=name`. An operation's modes are `loading`, `error`, `ready`, and, for an `in` whose data is a list, `empty`; they are addressed as a path on the operation, `~signIn.error`. An io block holds outcome lines only, `<mode> => <action>`: what happens on entering that mode. What the component looks like in a mode is in the tree, under `when`. An `in` is `ready` at rest; an `out` is idle until named. A write's result is in hand in its `ready` outcome: `go Ticket(id=order.id)`.
+**Io.** `in ~name(args)` declares a read; `out ~name(args)` declares a write. An `in` runs on entry and again whenever an argument changes. An `out` runs when an action names it. Arguments are named (`name=value`), with `name` short for `name=name`. An operation's modes are `loading`, `error`, `ready`, and, for an `in` whose data is a list, `empty`; An io block holds outcome lines only, `<mode> => <action>`: what happens on entering that mode. What the component looks like in a mode is in the tree, under `when ~name`. An `in` is `ready` at rest; an `out` is idle until named. A write's result is in hand in its `ready` outcome: `go Ticket(id=order.id)`.
 
 **Tree.** A sequence of lines; a line with children has a block closed by `end` (or a `{ a; b }` brace block, the same thing on one line).
 
@@ -1114,7 +1114,7 @@ end
 <Type> ["content"] [#handle] [key=value …] [flag …] [$event[(param)] => <action> …]   element
 <Type>(<args>) [#handle] [$event[(param)] => <action> …]                               component use
 list <data> as <item> [direction=row] … end
-when [<subject>] … end
+when <subject> … end
 modal … end
 ```
 
@@ -1138,33 +1138,43 @@ $event[(value)]       emit an event to the parent
 go Screen[(args)]     navigate; args are the screen's route params
 ```
 
-**Modes.** A mode is one discrete appearance of a component, declared on its header: `screen Band … @shows @albums @about`. The first declared is the start. A mode may take one parameter, `@playing(current)`, which is in scope inside `when @playing` and in that mode's overrides; entering it supplies the value, `=> @playing(picked)`. Modes are flat: a component with two independent axes of state is two components. Io modes are the reserved four and are never declared.
+**Modes.** A mode is one discrete appearance of a component, declared on its header: `screen Band … @shows @albums @about`. The first declared is the start. A mode may take one parameter, `@playing(current)`, which is in scope inside the `playing` case of `when @` and in that mode's overrides; entering it supplies the value, `=> @playing(picked)`. Modes are flat: a component with two independent axes of state is two components. Io modes are the reserved four and are never declared.
 
-**`when`.** The one conditional. In the tree it decides what is drawn; at component level it decides overrides.
+**`when`.** The one conditional, a switch. Its subject is the component's mode (`when @`), one operation's state (`when ~op`), or a data path (`when path`). Each case is a label of that subject with a block: `label { … }` on one line, or the label, its lines, and `end`. In the tree a case holds tree lines, laid into the container the `when` sits in, with no wrapper. At component level it holds overrides. One `when` is one or the other.
 
 ```
-when                         % each case is a condition
-  ~signIn.error   => Text "Wrong email or password."
-  ~signIn.loading => Button "Signing in…" busy disabled
-  else            => Button "Sign in" primary $click => ~signIn
+when ~signIn                 % one operation's state: loading, error, ready, empty
+  error   { Text "Wrong email or password." }
+  loading { Button "Signing in…" busy disabled }
+  else    { Button "Sign in" primary $click => ~signIn }
 end
 
-when current                 % each case is a value the subject is matched against
-  Search  => { #search selected }
-  Library => { #library selected }
+when current                 % a data path's value: a Name, "text", a number, true, false
+  Search  { #search selected }
+  Library { #library selected }
 end
 
-when                         % a case's result is one statement, with its own block
-  @shows => Stack
+when show.soldOut
+  true { Text "Sold out" }
+  else { TicketPicker(show) }
+end
+
+when @                       % the component's mode; a case of several lines closes with end
+  shows
     list shows as show
       ShowRow(show) $open(picked) => go Show(id=picked.id)
     end
+    when ~shows
+      empty { Text "No upcoming shows." }
+    end
   end
-  @about => Text "{band.bio}"
+  about { Text "{band.bio}" }
 end
 ```
 
-A condition is a data path (true when it holds a value), a mode `@name`, or an io mode `~op.mode`. With a subject, cases are values: a string, a number, or a Name. The first matching case wins; `else` is the last. No match draws nothing. A case's result is exactly one statement: in the tree, one tree line with its own block when it has one (several lines group in a `Stack`); at component level, an override block. One `when` is one or the other. `when` is a block like every other, `when … end` or `when { … }`, and an override block is likewise `{ … }` or newline-to-`end`.
+Under `when @` the labels are the modes on the header. Under `when ~op` they are `loading`, `error`, `ready`, and `empty`. Under `when path` they are values. The first matching case wins, and `else` is the last. No match draws nothing. `=>` never appears in a case: it leads to an action, and a case leads to a block. A boolean is switched on its values, `true` and `false` or `else`. `when` is a block like every other, `when @ … end` or `when @ { … }`, and so is each case.
+
+`true` and `false` are values wherever a value is written, so a screen can give one to its layout: `layout=Shell(compact=true)`.
 
 **Overrides.** `#handle ["content"] [key=value …] [flag …] [@mode[(value)]] [$event => action …]`: a change to an instance the tree declares, in a component-level `when` case. `#search selected` marks a link; `#nav @search` sets a component instance's mode; `#audio $pause => @paused` adds a handler in that mode only. Overrides never add nodes: everything drawable is in the tree.
 
@@ -1185,7 +1195,7 @@ A condition is a data path (true when it holds a value), a mode `@name`, or an i
 - a handler for an event the element or component does not fire; a parameter bound on an event that carries no value; an event a child emits that the parent never handles
 - a data path whose head nothing supplies; an instance's value addressed bare (`q.value` for `#q.value`); a name declared twice
 - an argument a component reads into, given something with nothing inside to read: where the component's body holds `{item.name}`, or passes `item` whole to a component that does, every use gives `item` a data path or `#handle.value`, and text, a number, a ratio, or a name is an error at the argument (`Card reads item.name, but item is "x" here: text has no "name"`). A parameter used whole (`{item}`, `$pick(item)`) takes any value. A layout's parameters are checked the same way where a screen names the layout, and a set of documents is checked across its documents
-- a mode that is not on the header; a value on a mode without a parameter, or none on a mode with one; `else` not last; a value case without a subject; a path case under a subject
+- a mode that is not on the header; a value on a mode without a parameter, or none on a mode with one; `else` not last; a `when` with no subject; `when @` in a component with no modes; a case that is not a label of its subject, such as a value under `when @` or `when ~op`, or a data path under `when path`
 - `go` to something that is not a screen; route params missing or unknown, on `go` and on `to=`
 - an argument to a parameter the component does not declare; arguments on an element; attributes or children on a component
 - a layout without exactly one `Outlet`; an `Outlet` outside a layout; `layout=` naming something that is not a layout, or a parameter it does not declare
@@ -1197,7 +1207,7 @@ A condition is a data path (true when it holds a value), a mode `@name`, or an i
 - a character the language has no use for, such as `[`, `&`, a `(` that does not follow a name, a `)` with no list open, or `%%` after a statement (a comment is a line of its own): `Unexpected "["` at its line and column, once per run of such characters, with the rest of the line read as if they were not there, inside a list as anywhere else; a comma anywhere but between the items of a list
 - a list that is not items with one comma between each two (`Items are separated by one comma each`); a `(` that is never closed; something in a list that is not a value or `name=value`; none or several where one value belongs; a call on an attribute other than `to=` and `layout=`
 
-**Recovery.** One mistake is one error. A line that fails is given up at the point of failure and the next line parses on its own; a check that would only follow from the dropped part (an emit the lost handler would have handled) is not made. Blocks recover by indentation: an `end` sits at the indent of the line that opened its block, so in an indented body a line that comes back to the opener's indent, or an `end` shallower than it, reports the opener as missing its `end` and leaves the line for the enclosing block; an `end` deeper than the opener is reported as extra and skipped. A standard leaf element (`Text`, `Button`, `Input`, …) has no body, so a line indented under one is the next line of the enclosing block. A second line under a `when` case is one error naming the rule. Editors can rely on each error pointing at the line to change.
+**Recovery.** One mistake is one error. A line that fails is given up at the point of failure and the next line parses on its own; a check that would only follow from the dropped part (an emit the lost handler would have handled) is not made. Blocks recover by indentation: an `end` sits at the indent of the line that opened its block, so in an indented body a line that comes back to the opener's indent, or an `end` shallower than it, reports the opener as missing its `end` and leaves the line for the enclosing block; an `end` deeper than the opener is reported as extra and skipped. A standard leaf element (`Text`, `Button`, `Input`, …) has no body, so a line indented under one is the next line of the enclosing block. A `when` or a case that fails is given up with its block. Editors can rely on each error pointing at the line to change.
 
 **Rendering.** One drawing, the storyboard, from `render()`:
 
@@ -1235,7 +1245,7 @@ type UiComponent = {
 type UiIo = { kind: 'in' | 'out'; name: string; args: UiArgs; outcomes: { mode: UiIoMode; action: UiAction }[] };
 type UiNode = { kind: 'instance' | 'list' | 'modal' | 'when'; name?: string; ref?: UiRef; content?: UiContent; id?: string;
   args: UiArgs; attributes: Record<string, UiValue>; flags: string[]; handlers: UiHandler[];
-  data?: UiData; item?: string; subject?: UiData; cases?: UiCase[]; children: UiNode[] };
+  data?: UiData; item?: string; subject?: UiSubject; cases?: UiCase[]; children: UiNode[] };
 
 // A value is stored as what it is. Nothing after the parser reads its text again.
 type UiData = { kind: 'data'; path: string[] };                  // band.name → ['band', 'name']
@@ -1246,11 +1256,13 @@ type UiValue =
   | { kind: 'number'; value: number; text: string }              // text is the number as written
   | { kind: 'ratio'; width: number; height: number }             // 16/9, 4:3, 1x1
   | { kind: 'name'; name: string }                               // a declared name as a value: current=Search
+  | { kind: 'boolean'; value: boolean }                          // true, false
   | { kind: 'list'; items: string[] }                            // columns="Name, Venue"
   | UiData | UiHandleRef | UiCall;
 type UiArgs = Record<string, UiValue>;
 type UiContent = ({ kind: 'text'; text: string } | UiData | UiHandleRef)[]; // "Hi, {session.user.name}"
-type UiCondition = { kind: 'else' } | { kind: 'value'; value: UiValue } | UiData
+type UiSubject = { kind: 'mode' } | { kind: 'io'; name: string } | UiData;  // when @, when ~signIn, when current
+type UiCondition = { kind: 'else' } | { kind: 'value'; value: UiValue }      // a case's label, as its subject reads it
   | { kind: 'io'; name: string; mode: UiIoMode } | { kind: 'mode'; mode: string };
 type UiHandler = { event: string; param?: string; action: UiAction };
 type UiAction = { kind: 'mode'; mode: string; value?: UiValue } | { kind: 'emit'; event: string; value?: UiValue }
@@ -1258,7 +1270,7 @@ type UiAction = { kind: 'mode'; mode: string; value?: UiValue } | { kind: 'emit'
 type UiCase = { condition: UiCondition; nodes: UiNode[]; overrides: UiOverride[] };
 ```
 
-How the value after `key=` is read depends on its key. `to=` is a `call`. `src=` and `options=` are `data`, bare or dotted. `value=` is `data` when it is a dotted path or `#handle.value`, and what it says otherwise. `columns=` is a `list`, the names between its commas. Every other key holds `text`, a `number`, or a `ratio`. In an argument list a lowercase word or path is `data`, and a capitalised one is a `name`. `renderValue`, `renderArgs`, `renderContent`, `renderAction`, and `renderCondition` write each back as source, and `toPlaintext` is built on them.
+How the value after `key=` is read depends on its key. `to=` is a `call`. `src=` and `options=` are `data`, bare or dotted. `value=` is `data` when it is a dotted path or `#handle.value`, and what it says otherwise. `columns=` is a `list`, the names between its commas. Every other key holds `text`, a `number`, or a `ratio`. In an argument list a lowercase word or path is `data`, `true` and `false` are a `boolean`, and a capitalised word is a `name`. `renderValue`, `renderArgs`, `renderContent`, `renderAction`, `renderSubject`, and `renderCaseLabel` write each back as source, and `toPlaintext` is built on them.
 
 #### 5.4.2 Standard library
 
@@ -1293,20 +1305,20 @@ Other modules are a project's own elements and components, mapped onto this set 
 `examples/diagrams/ui.dgrm`: seven screens of a gig-finding app (sign in, band search, a band page with shows, albums, and an album player, a show page with a ticket purchase, a ticket, a library of followed bands and tickets, and a profile), two layouts, and the components they use. It is the fixture for the type and the document the language was derived from. Read it against §5.4.1; a few places to look:
 
 - `api "@gigs/api" …` lists every operation the document uses; `in ~session` at document level is the signed-in user, read by `Nav` without being passed in.
-- `AppShell(current)` is the layout the signed-in screens name, passing what the nav needs: `layout=AppShell(current=Search)`. `Nav(current)` marks the matching link with a `when current` block; `Band` passes nothing, so there nothing is marked. `Login` uses `Bare`.
+- `AppShell(current)` is the layout the signed-in screens name, passing what the nav needs: `layout=AppShell(current=Search)`. `Nav(current)` marks the matching link with a `when current` block, a case for each screen's name; `Band` passes nothing, so there nothing is marked. `Login` uses `Bare`.
 - `Login` is an `out` and a form: the write takes `#email.value` and `#password.value`, its `ready` outcome goes to Search, and the tree says what the screen looks like while it is loading and when it fails, with two `when` blocks.
 - `Search` has two reads; `~results` takes the input and the select by handle and re-runs when either changes. Nothing in the tree triggers it.
-- `Band` declares three modes on its header, one per tab, and three reads. The tab links enter modes; the tab content sits under `when @shows` and the rest; the selected link is an override in a component-level `when`. Its frames are the three modes, then `~band.loading`, `~band.error`, and `~shows.empty`, each in the mode its condition sits in.
-- `Show` uses `when show.soldOut … else …` for a data condition; the frames show the `else` branch, since a diagram cannot know the data.
+- `Band` declares three modes on its header, one per tab, and three reads. The tab links enter modes; the tab content sits in the cases of a `when @`; the selected link is an override in a component-level `when`. Its frames are the three modes, then `~band.loading`, `~band.error`, and `~shows.empty`, each in the mode its condition sits in.
+- `Show` switches on a data path, `when show.soldOut` with `true` and `else` cases; the frames show the `else` case, since a diagram cannot know the data.
 - `FollowButton` and `TicketPicker` own their writes, so `Band` and `Show` have no mode for them. `FollowButton`'s whole tree is one `when` with three cases.
-- `AlbumCard` owns the player modal: `@closed` and `@listening`, with the modal under `when @listening`. `AlbumPlayer` has a mode with a parameter, `@playing(current)`, entered from a track row with `=> @playing(picked)`, and draws the audio only under `when @playing`. Its header's `$close` is forwarded with `$close => $close`.
-- `TicketRow` is a confirmation flow: `@holding` and `@confirming`, the modal under `when @confirming`, and the write's outcomes returning to `@holding`.
+- `AlbumCard` owns the player modal: `@closed` and `@listening`, with the modal in the `listening` case of a `when @`. `AlbumPlayer` has a mode with a parameter, `@playing(current)`, entered from a track row with `=> @playing(picked)`, and draws the audio only in the `playing` case of its `when @`. Its header's `$close` is forwarded with `$close => $close`.
+- `TicketRow` is a confirmation flow: `@holding` and `@confirming`, the modal in the `confirming` case of a `when @`, and the write's outcomes returning to `@holding`.
 
 #### 5.4.4 Limits and boundaries
 
 **Data is names only.** `api "@gigs/api" band, shows` declares operations by name, and `band.image` is a path the document uses. Nothing in the language says what `band` contains, what an operation takes beyond the arguments a document passes, or a field's type. The checks cover what they can: every path's head is supplied. An agent building from a document takes its paths as the contract and fills in the shapes. A later step could bind `api` to a schema (OpenAPI, GraphQL, or a typed module) and check paths against it; the `api` declaration is the hook for that.
 
-**Language limits a spec author meets first.** Tabs are links with handlers and no `to=`. There is no `else if`; cases are flat. A `when` on a data path is drawn as false, so its `else` branch shows. The loading state of several reads is written against one of them.
+**Language limits a spec author meets first.** Tabs are links with handlers and no `to=`. There is no `else if`; cases are flat. `when path` matches no value in a frame unless the path is bound to one, since a diagram cannot know the data, so its `else` case draws. The loading state of several reads is written against one of them.
 
 **Rendering limits.** Text widths are estimated per character class, not measured. The storyboard is a scroll, not a page: the example app's seven screens render about 10,000px tall, since each io condition a screen names is its own frame; if grouping is ever needed, the split is already there in the tiers (flow, N screens, M components). The flow is clean for a chain or a tree of twenty screens; a hub whose sections all link back to it stacks those back edges into one channel, which reads but is dense.
 

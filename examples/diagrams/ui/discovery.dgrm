@@ -17,8 +17,8 @@ ui
       list results as band
         BandResult(band) $open(picked) => go Band(id=picked.id)
       end
-      when
-        ~results.empty => Text "No bands match."
+      when ~results
+        empty { Text "No bands match." }
       end
     end
   end
@@ -29,9 +29,9 @@ ui
     in ~albums(id)
 
     Stack
-      when
-        ~band.loading => Text "Loading…"
-        ~band.error   => Text "Could not load this band."
+      when ~band
+        loading { Text "Loading…" }
+        error   { Text "Could not load this band." }
       end
       Stack direction=row
         Image src=band.image
@@ -43,26 +43,28 @@ ui
         Link "Albums" #albumsTab $click => @albums
         Link "About"  #aboutTab  $click => @about
       end
-      when
-        @shows => Stack
+      when @
+        shows
           list shows as show
             ShowRow(show) $open(picked) => go Show(id=picked.id)
           end
-          when
-            ~shows.empty => Text "No upcoming shows."
+          when ~shows
+            empty { Text "No upcoming shows." }
           end
         end
-        @albums => list albums as album direction=row
-          AlbumCard(album)
+        albums
+          list albums as album direction=row
+            AlbumCard(album)
+          end
         end
-        @about => Text "{band.bio}"
+        about { Text "{band.bio}" }
       end
     end
 
-    when
-      @shows  => { #showsTab  selected }
-      @albums => { #albumsTab selected }
-      @about  => { #aboutTab  selected }
+    when @
+      shows  { #showsTab  selected }
+      albums { #albumsTab selected }
+      about  { #aboutTab  selected }
     end
   end
 
@@ -77,10 +79,10 @@ ui
   component FollowButton(band)
     out ~follow(band=band.id)
 
-    when
-      ~follow.ready   => Button "Following" disabled
-      ~follow.loading => Button "Following…" busy disabled
-      else            => Button "Follow" $click => ~follow
+    when ~follow
+      ready   { Button "Following" disabled }
+      loading { Button "Following…" busy disabled }
+      else    { Button "Follow" $click => ~follow }
     end
   end
 
@@ -96,9 +98,11 @@ ui
       Image src=album.cover
       Text "{album.title}"
       Button "Play" $click => @listening
-      when
-        @listening => modal
-          AlbumPlayer(album) $close => @closed
+      when @
+        listening
+          modal
+            AlbumPlayer(album) $close => @closed
+          end
         end
       end
     end
@@ -109,14 +113,14 @@ ui
 
     Stack
       AlbumHeader(album) $close => $close
-      when
-        ~tracks.loading => Text "Loading tracks…"
+      when ~tracks
+        loading { Text "Loading tracks…" }
       end
       list tracks as track
         TrackRow(track) $select(picked) => @playing(picked)
       end
-      when
-        @playing => Stack
+      when @
+        playing
           Text "{current.title}"
           Audio src=current.audio controls
         end

@@ -10,18 +10,18 @@ ui
 
     Stack
       Heading "Your profile"
-      when
-        ~profile.error => Text "Could not load your profile."
+      when ~profile
+        error { Text "Could not load your profile." }
       end
       Input #name value=profile.name placeholder="Name"
       Input #bio  value=profile.bio  placeholder="Bio"
-      when
-        ~saveProfile.error => Text "Could not save your profile."
-        ~saveProfile.ready => Text "Saved."
+      when ~saveProfile
+        error { Text "Could not save your profile." }
+        ready { Text "Saved." }
       end
-      when
-        ~saveProfile.loading => Button "Saving…" busy disabled
-        else                 => Button "Save" primary $click => ~saveProfile
+      when ~saveProfile
+        loading { Button "Saving…" busy disabled }
+        else    { Button "Save" primary $click => ~saveProfile }
       end
     end
   end
