@@ -1,7 +1,8 @@
 /**
  * What the SankeyRenderer draws, read back from the SVG: a bar and a label
- * for each node, a band for each link as thick as its value, and labels
- * that keep clear of the nodes and of each other.
+ * for each node, a band for each link as thick as its value and clear of
+ * every bar on its way, and labels that keep clear of the nodes and of each
+ * other.
  */
 
 import { parse } from "../../api.ts";
@@ -60,6 +61,42 @@ function labels(src: string): string[] {
 const numbers = (d: string) => (d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
 
 const SPLIT = "sankey\nIncome,Rent,60\nIncome,Food,30\nIncome,Savings,10";
+/** A long link over a tall middle node. */
+const SKIP = "sankey\na,b,10\nb,c,10\na,c,1";
+/** Long links over several columns, some thick and some thin. */
+const SKIPS =
+	"sankey\na,b,10\nb,c,10\nc,d,10\na,d,3\na,c,2\nb,d,2\ne,c,4\ne,d,0.01";
+
+type Bar = { x: number; y: number; height: number };
+
+const barsOf = (src: string): Bar[] =>
+	of(src, "rect").map((r) => ({
+		x: Number(r.attrs.x),
+		y: Number(r.attrs.y),
+		height: Number(r.attrs.height),
+	}));
+
+/** Where a drawn band lies across each column it passes: the x of the
+ * column, and the band's top and bottom there. */
+function passes(d: string): { x: number; top: number; bottom: number }[] {
+	const n = numbers(d);
+	// A filled band is its top edge and then its bottom edge back; a
+	// hairline is one line, half a width either side of it.
+	const filled = d.endsWith("Z");
+	const edge = filled ? n.slice(0, n.length / 2) : n;
+	const thickness = filled ? (n.at(-1) ?? 0) - (n[1] ?? 0) : 1;
+	const out: { x: number; top: number; bottom: number }[] = [];
+	// x y, then for each column on: six numbers of curve to its left edge,
+	// and but for the last two of line to its right edge.
+	for (let i = 8; i < edge.length; i += 8) {
+		const [x, y, right, level] = edge.slice(i - 2, i + 2);
+		expect(level).toBe(y);
+		expect(right).toBe((x ?? 0) + 12);
+		const top = (y ?? 0) - (filled ? 0 : thickness / 2);
+		out.push({ x: x ?? 0, top, bottom: top + thickness });
+	}
+	return out;
+}
 
 describe("nodes", () => {
 	test("one bar per node, in series colors by order of appearance", () => {
@@ -156,12 +193,14 @@ describe.each([
 	["a split", SPLIT],
 	["the worked example", example],
 	["the energy example", energy],
+	["a long link over a tall middle node", SKIP],
+	["long links over several columns", SKIPS],
 	[
 		"long names on both sides of one gap",
 		"sankey\nA long name on the left,A long name on the right,1",
 	],
 ])("labels in %s", (_, source) => {
-	test("no label sits on a bar or on another label, and no bars overlap", () => {
+	test("no label sits on a bar or on another label, no bars overlap, and no band runs through a bar", () => {
 		expect(
 			findProblems(new SankeyRenderer(astOf(source)).diagnostics()),
 		).toEqual([]);
@@ -198,7 +237,7 @@ describe("bands", () => {
 	});
 
 	test("a band is as thick as its value at one scale, at both ends", () => {
-		for (const source of [SPLIT, example, energy]) {
+		for (const source of [SPLIT, SKIP, SKIPS, example, energy]) {
 			const ast = astOf(source);
 			const { scale } = layoutSankey(ast.links);
 			const thick = ast.links
@@ -208,10 +247,12 @@ describe("bands", () => {
 			const drawn = of(source, "path")
 				.filter((p) => p.attrs.fill !== "none")
 				.map((p) => {
-					// M x0 top C … x1 top L x1 bottom C … x0 bottom Z
+					// The top edge from the source to the target, and the bottom
+					// edge back: each ends where the other starts, one width away.
 					const n = numbers(p.attrs.d ?? "");
-					const atSource = (n[15] ?? 0) - (n[1] ?? 0);
-					const atTarget = (n[9] ?? 0) - (n[7] ?? 0);
+					const half = n.length / 2;
+					const atSource = (n.at(-1) ?? 0) - (n[1] ?? 0);
+					const atTarget = (n[half + 1] ?? 0) - (n[half - 1] ?? 0);
 					expect(atTarget).toBeCloseTo(atSource, 0);
 					return atSource;
 				});
@@ -241,6 +282,91 @@ describe("bands", () => {
 			expect(n[0]).toBe((bars[0] ?? 0) + 12);
 			expect(n[6]).toBe(bars[1]);
 		}
+	});
+
+	test("a band that crosses a column runs level across it, and its edges stay one width apart", () => {
+		const long = of(SKIP, "path").find(
+			(p) => numbers(p.attrs.d ?? "").length === 32,
+		);
+		const d = long?.attrs.d ?? "";
+		// Out of a, a curve to b's column, level across it, a curve into c.
+		expect(d.replace(/[^MCLZ]/g, "")).toBe("MCLCLCLCZ");
+		const n = numbers(d);
+		const bars = barsOf(SKIP);
+		expect([n[0], n[6], n[8], n[14]]).toEqual([
+			(bars[0]?.x ?? 0) + 12,
+			bars[1]?.x,
+			(bars[1]?.x ?? 0) + 12,
+			bars[2]?.x,
+		]);
+		const top = n.slice(0, 16);
+		const bottom = n.slice(16);
+		const width = (bottom[1] ?? 0) - (top[15] ?? 0);
+		// The bottom edge, read backwards, is the top edge one width down.
+		const points = (edge: number[]) =>
+			edge.flatMap((x, i) => (i % 2 ? [] : [[x, edge[i + 1] ?? 0] as const]));
+		const back = points(bottom).reverse();
+		for (const [i, [x, y]] of points(top).entries()) {
+			expect(back[i]?.[0]).toBe(x);
+			expect((back[i]?.[1] ?? 0) - y).toBeCloseTo(width, 5);
+		}
+	});
+
+	test.each([
+		["a split", SPLIT],
+		["a long link over a tall middle node", SKIP],
+		["long links over several columns", SKIPS],
+		["the worked example", example],
+		["the energy example", energy],
+	])(
+		"in %s no band is drawn through a bar it does not start or end at",
+		(_, source) => {
+			const bars = barsOf(source);
+			const crossed = of(source, "path").flatMap((p) =>
+				passes(p.attrs.d ?? ""),
+			);
+			// One for each column between a band's source and its target.
+			expect(crossed).toHaveLength(
+				layoutSankey(astOf(source).links).bands.reduce(
+					(n, band) => n + band.target.column - band.source.column - 1,
+					0,
+				),
+			);
+			for (const pass of crossed) {
+				const inColumn = bars.filter((bar) => bar.x === pass.x);
+				expect(inColumn.length).toBeGreaterThan(0);
+				for (const bar of inColumn) {
+					const clear = Math.max(
+						bar.y - pass.bottom,
+						pass.top - (bar.y + bar.height),
+					);
+					expect(clear).toBeGreaterThan(0);
+				}
+			}
+		},
+	);
+
+	test("the diagnostics hold each band where it crosses a column, so a band through a bar is found", () => {
+		const renderer = new SankeyRenderer(astOf(SKIP));
+		const found = renderer.diagnostics();
+		const [pass] = passes(
+			of(SKIP, "path").find((p) => numbers(p.attrs.d ?? "").length === 32)
+				?.attrs.d ?? "",
+		);
+		expect(found.segments).toHaveLength(1);
+		const [segment] = found.segments;
+		expect(segment).toMatchObject({ edge: "a to c", ends: ["a", "c"] });
+		expect(segment?.a.x).toBe((pass?.x ?? 0) + 6);
+		expect(segment?.b.x).toBe(segment?.a.x);
+		expect(segment?.a.y).toBeCloseTo(pass?.top ?? 0, 0);
+		expect(segment?.b.y).toBeCloseTo(pass?.bottom ?? 0, 0);
+		expect(findProblems(found)).toEqual([]);
+		// The same band with the bar of b moved onto it.
+		const b = found.boxes.find((box) => box.id === "b");
+		if (b && segment) b.rect.y = segment.a.y - b.rect.h / 2;
+		expect(findProblems(found)).toEqual([
+			expect.stringContaining("edge a to c crosses b"),
+		]);
 	});
 
 	test("a band too thin to see is drawn as a hairline", () => {
