@@ -1,5 +1,6 @@
 import { parse, render } from "../src/api.ts";
 import classSource from "./diagrams/class.dgrm?raw";
+import filetreeSource from "./diagrams/filetree.dgrm?raw";
 import flowchartSource from "./diagrams/flowchart.dgrm?raw";
 import gitgraphSource from "./diagrams/gitgraph.dgrm?raw";
 import journeySource from "./diagrams/journey.dgrm?raw";
@@ -22,6 +23,7 @@ const EXAMPLES: Record<string, string> = {
 	sankey: sankeySource,
 	journey: journeySource,
 	story: storySource,
+	filetree: filetreeSource,
 };
 
 const SOURCE_WIDTH_KEY = "diagrams-examples:source-width";

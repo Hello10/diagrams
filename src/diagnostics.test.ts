@@ -23,6 +23,7 @@ const cases: { name: string; path: string }[] = [
 	"gitgraph",
 	"xychart",
 	"story",
+	"filetree",
 ].map((name) => ({
 	name: `${name}.dgrm`,
 	path: resolve(here, `../examples/diagrams/${name}.dgrm`),

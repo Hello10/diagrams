@@ -11,6 +11,11 @@ export { DiagramRenderer } from "./DiagramRenderer.ts";
 export { SourceParser } from "./SourceParser.ts";
 export type { ClassDiagramAST } from "./diagrams/class/classTypes.ts";
 export { ClassDiagram } from "./diagrams/class/index.ts";
+export type {
+	FileTreeAST,
+	FileTreeEntry,
+} from "./diagrams/filetree/fileTreeTypes.ts";
+export { FileTreeDiagram } from "./diagrams/filetree/index.ts";
 export type { FlowchartAST } from "./diagrams/flowchart/flowchartTypes.ts";
 export { FlowchartDiagram } from "./diagrams/flowchart/index.ts";
 export { JourneyDiagram } from "./diagrams/journey/index.ts";

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="498" height="418" viewBox="0 0 498 418" fill="#333">
+<style>text { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 12px; }</style>
+
+<text x="249" y="28" text-anchor="middle" font-weight="bold" font-size="14" fill="#333">A library and its docs</text>
+<path d="M45 90V323M45 103H57M45 125H57M45 147H57M45 279H57M45 323H57" fill="none" stroke="#999" stroke-width="1"/>
+<path d="M67 156V235M67 169H79M67 191H79M67 213H79M67 235H79" fill="none" stroke="#999" stroke-width="1"/>
+<path d="M89 244V257M89 257H101" fill="none" stroke="#999" stroke-width="1"/>
+<path d="M67 288V301M67 301H79" fill="none" stroke="#999" stroke-width="1"/>
+<path d="M67 332V367M67 345H79M67 367H79" fill="none" stroke="#999" stroke-width="1"/>
+<text x="40" y="85" style="font-family:ui-monospace, SFMono-Regular, monospace" font-weight="bold" fill="#333">my-library/</text>
+<text x="62" y="107" style="font-family:ui-monospace, SFMono-Regular, monospace" fill="#333">package.json</text>
+<text x="227.2" y="107" fill="#777">name, version, and what the package exports</text>
+<text x="62" y="129" style="font-family:ui-monospace, SFMono-Regular, monospace" fill="#333">README.md</text>
+<text x="62" y="151" style="font-family:ui-monospace, SFMono-Regular, monospace" font-weight="bold" fill="#333">src/</text>
+<text x="227.2" y="151" fill="#777">the library</text>
+<text x="84" y="173" style="font-family:ui-monospace, SFMono-Regular, monospace" fill="#333">index.ts</text>
+<text x="227.2" y="173" fill="#777">everything the package exports</text>
+<text x="84" y="195" style="font-family:ui-monospace, SFMono-Regular, monospace" fill="#333">parser.ts</text>
+<text x="84" y="217" style="font-family:ui-monospace, SFMono-Regular, monospace" fill="#333">renderer.ts</text>
+<text x="84" y="239" style="font-family:ui-monospace, SFMono-Regular, monospace" font-weight="bold" fill="#333">diagrams/&lt;type&gt;/</text>
+<text x="227.2" y="239" fill="#777">one folder to a diagram type</text>
+<text x="106" y="261" style="font-family:ui-monospace, SFMono-Regular, monospace" fill="#333">index.ts</text>
+<text x="62" y="283" style="font-family:ui-monospace, SFMono-Regular, monospace" font-weight="bold" fill="#333">docs/</text>
+<text x="227.2" y="283" fill="#777">one page to a topic</text>
+<text x="84" y="305" style="font-family:ui-monospace, SFMono-Regular, monospace" fill="#333">&lt;topic&gt;.md</text>
+<text x="62" y="327" style="font-family:ui-monospace, SFMono-Regular, monospace" font-weight="bold" fill="#333">site/</text>
+<text x="227.2" y="327" fill="#777">the pages, built to be served</text>
+<text x="84" y="349" style="font-family:ui-monospace, SFMono-Regular, monospace" fill="#333">index.html</text>
+<text x="84" y="371" style="font-family:ui-monospace, SFMono-Regular, monospace" fill="#333">main.ts</text>
+</svg>

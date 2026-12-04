@@ -75,6 +75,7 @@ describe("canonical example fixtures", () => {
 		["sankey", "sankey"],
 		["xychart", "xychart"],
 		["gitgraph", "gitGraph"],
+		["filetree", "filetree"],
 	];
 
 	for (const [fixtureName, expectedType] of cases) {

@@ -1,6 +1,7 @@
 import type { Diagram } from "./Diagram.ts";
 // Explicit registration of built-in diagram types.
 import { ClassDiagram } from "./diagrams/class/index.ts";
+import { FileTreeDiagram } from "./diagrams/filetree/index.ts";
 import { FlowchartDiagram } from "./diagrams/flowchart/index.ts";
 import { GitGraphDiagram } from "./diagrams/gitgraph/index.ts";
 import { JourneyDiagram } from "./diagrams/journey/index.ts";
@@ -29,6 +30,7 @@ registerDiagram(new XyChartDiagram());
 registerDiagram(new SankeyDiagram());
 registerDiagram(new JourneyDiagram());
 registerDiagram(new StoryDiagram());
+registerDiagram(new FileTreeDiagram());
 
 /**
  * Parse a plaintext diagram source string into a JSON AST.

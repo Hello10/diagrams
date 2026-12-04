@@ -1,0 +1,18 @@
+---
+title: A library and its docs
+---
+filetree
+my-library/
+  package.json                # name, version, and what the package exports
+  README.md
+  src/                        # the library
+    index.ts                  # everything the package exports
+    parser.ts
+    renderer.ts
+    diagrams/<type>/          # one folder to a diagram type
+      index.ts
+  docs/                       # one page to a topic
+    <topic>.md
+  site/                       # the pages, built to be served
+    index.html
+    main.ts
