@@ -79,7 +79,7 @@ export class StateParser extends SourceParser<StateDiagramAST> {
 		this.finish();
 
 		const ast: StateDiagramAST = {
-			type: "stateDiagram",
+			type: "state",
 			direction: this.direction ?? "TB",
 			states: this.states,
 			transitions: this.transitions,
@@ -93,15 +93,14 @@ export class StateParser extends SourceParser<StateDiagramAST> {
 
 	// ─── Document ────────────────────────────────────────────────────────────
 
-	/** `stateDiagram-v2` or `stateDiagram`; a statement may follow it on the
+	/** `state`, alone on its line. Mermaid's `stateDiagram-v2` and
+	 * `stateDiagram` are read too, and a statement may follow those on the
 	 * same line. */
 	private parseHeader(): void {
 		this.skipToStatement();
+		if (this.keyword(/state(?=[ \t]*(?:%%|#|\r?\n|$))/y)) return;
 		if (this.keyword(/stateDiagram(?:-v2)?(?=\s|$)/iy)) return;
-		this.fail(
-			"A state diagram starts with stateDiagram-v2 or stateDiagram.",
-			this.at,
-		);
+		this.fail("A state diagram starts with state, alone on its line.", this.at);
 	}
 
 	/** Statements up to the end of the source, or to the `}` that closes

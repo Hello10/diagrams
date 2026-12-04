@@ -206,7 +206,7 @@ describe("highlight", () => {
 
 	test("state: markers, labels, and multi-line notes", () => {
 		const src = read("state");
-		expect(line(src, "stateDiagram-v2")).toEqual(["keyword:stateDiagram-v2"]);
+		expect(line(src, "state")).toEqual(["keyword:state"]);
 		expect(line(src, "Pending --> Active")).toEqual([
 			"type:Pending",
 			"operator:-->",
@@ -269,13 +269,7 @@ describe("highlight", () => {
 	});
 
 	test("comments and directives are recognized in every diagram", () => {
-		for (const head of [
-			"ui",
-			"flowchart TD",
-			"sequenceDiagram",
-			"stateDiagram",
-			"classDiagram",
-		]) {
+		for (const head of ["ui", "flowchart TD", "sequence", "state", "class"]) {
 			expect(spans(`${head}\n  %% a note\n  %%{theme}%%`)).toEqual(
 				expect.arrayContaining(["comment:%% a note", "directive:%%{theme}%%"]),
 			);

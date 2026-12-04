@@ -148,8 +148,8 @@ describe("canonical source", () => {
 	test("or in a block of their own, for every type", () => {
 		for (const diagram of [
 			FLOW,
-			"sequenceDiagram\n  A->>B: Hello",
-			"stateDiagram-v2\n  [*] --> A",
+			"sequence\n  A->>B: Hello",
+			"state\n  [*] --> A",
 			"persona: Visitor\naction: sign up\nbenefit: start",
 		]) {
 			const ast = assertOk(parse(`${front(...variables)}${diagram}`));

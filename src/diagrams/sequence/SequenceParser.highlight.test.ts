@@ -10,7 +10,7 @@ const diagram = new SequenceDiagram();
 
 /** Each line of `source` under the header, as its `kind:text` spans. */
 function lines(...source: string[]): string[][] {
-	const text = ["sequenceDiagram", ...source.map((l) => `  ${l}`)].join("\n");
+	const text = ["sequence", ...source.map((l) => `  ${l}`)].join("\n");
 	const all = highlightSpans(text, diagram.highlight(text));
 	return source.map((_, i) =>
 		all
@@ -24,6 +24,16 @@ const spans = (statement: string) => lines(statement)[0];
 
 describe("sequence highlighting", () => {
 	test("the header is a keyword", () => {
+		const text = "sequence\n  A->>B: hi";
+		expect(highlightSpans(text, diagram.highlight(text))[0]).toMatchObject({
+			line: 1,
+			col: 1,
+			endCol: 9,
+			kind: "keyword",
+		});
+	});
+
+	test("Mermaid's header is a keyword too", () => {
 		const text = "sequenceDiagram\n  A->>B: hi";
 		expect(highlightSpans(text, diagram.highlight(text))[0]).toMatchObject({
 			line: 1,

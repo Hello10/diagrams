@@ -7,7 +7,7 @@ import type { JourneyDiagramAST } from "./journeyTypes.ts";
 
 export class JourneyDiagram extends Diagram<JourneyDiagramAST> {
 	readonly type = "journey";
-	readonly name = "User Journey";
+	readonly name = "Journey";
 
 	detect(firstLine: string): boolean {
 		return opensWith(firstLine, "journey");

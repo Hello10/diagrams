@@ -67,14 +67,14 @@ describe("canonical example fixtures", () => {
 	const cases: ReadonlyArray<readonly [string, string]> = [
 		["ui", "ui"],
 		["flowchart", "flowchart"],
-		["sequence", "sequenceDiagram"],
-		["state", "stateDiagram"],
-		["class", "classDiagram"],
+		["sequence", "sequence"],
+		["state", "state"],
+		["class", "class"],
 		["journey", "journey"],
 		["story", "story"],
 		["sankey", "sankey"],
 		["xychart", "xychart"],
-		["gitgraph", "gitGraph"],
+		["gitgraph", "gitgraph"],
 		["filetree", "filetree"],
 	];
 

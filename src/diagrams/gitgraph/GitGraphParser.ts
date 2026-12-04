@@ -106,7 +106,7 @@ export class GitGraphParser extends SourceParser<GitGraphAST> {
 			}
 		}
 		const ast: GitGraphAST = {
-			type: "gitGraph",
+			type: "gitgraph",
 			title: this.title,
 			accTitle: this.accTitle,
 			accDescr: this.accDescr,
@@ -126,13 +126,14 @@ export class GitGraphParser extends SourceParser<GitGraphAST> {
 
 	// ─── Header ──────────────────────────────────────────────────────────────
 
-	/** `gitGraph`, `gitGraph:`, or `gitGraph LR:` with any of the three
-	 * directions. Statements may follow on the same line. */
+	/** `gitgraph`, `gitgraph:`, or `gitgraph LR:` with any of the three
+	 * directions; `gitGraph`, as Mermaid has it, is read the same.
+	 * Statements may follow on the same line. */
 	private readHeader(): GitGraphDirection {
 		const start = this.at;
-		if (this.keyword(/(gitGraph):/y)) return "LR";
-		if (!this.keyword(/gitGraph(?=\s|%%|$)/y)) {
-			this.fail("A git graph starts with gitGraph.", start);
+		if (this.keyword(/(git[gG]raph):/y)) return "LR";
+		if (!this.keyword(/git[gG]raph(?=\s|%%|$)/y)) {
+			this.fail("A git graph starts with gitgraph.", start);
 			this.skipLine();
 			return "LR";
 		}

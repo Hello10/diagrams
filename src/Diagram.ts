@@ -24,10 +24,10 @@ export function opensWith(firstLine: string, ...headers: string[]): boolean {
  */
 export abstract class Diagram<AST extends DiagramAST = DiagramAST> {
 	/** Registry key. Must match the opening keyword in plaintext
-	 * (e.g. "ui", "sequenceDiagram", "flowchart"). */
+	 * (e.g. "ui", "sequence", "flowchart"). */
 	abstract readonly type: string;
 
-	/** Human-readable label (e.g. "UI", "Sequence Diagram"). */
+	/** Human-readable label (e.g. "UI", "Sequence"). */
 	abstract readonly name: string;
 
 	/** True if the given first non-trivial line indicates this diagram type. */

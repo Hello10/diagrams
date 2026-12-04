@@ -1,4 +1,4 @@
-classDiagram
+class
   class Animal:::warm {
     +String name
     +eat() void

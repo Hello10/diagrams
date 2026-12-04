@@ -7,13 +7,14 @@ import { GitGraphRenderer } from "./GitGraphRenderer.ts";
 import type { GitGraphAST } from "./gitGraphTypes.ts";
 
 export class GitGraphDiagram extends Diagram<GitGraphAST> {
-	readonly type = "gitGraph";
+	readonly type = "gitgraph";
 	readonly name = "Git Graph";
 
-	/** `gitGraph`, alone or before a space or a `:`. The header may share
-	 * its line with statements: `gitGraph: commit`. */
+	/** `gitgraph`, or `gitGraph` as Mermaid has it, alone or before a space
+	 * or a `:`. The header may share its line with statements:
+	 * `gitgraph: commit`. */
 	detect(firstLine: string): boolean {
-		return /^\s*gitGraph(?=[\s:]|$)/.test(firstLine);
+		return /^\s*git[gG]raph(?=[\s:]|$)/.test(firstLine);
 	}
 
 	parse(source: string): ParseResult<GitGraphAST> {

@@ -6,13 +6,13 @@ import { SequenceRenderer } from "./SequenceRenderer.ts";
 import type { SequenceDiagramAST } from "./sequenceTypes.ts";
 
 export class SequenceDiagram extends Diagram<SequenceDiagramAST> {
-	readonly type = "sequenceDiagram";
-	readonly name = "Sequence Diagram";
+	readonly type = "sequence";
+	readonly name = "Sequence";
 
-	/** `sequenceDiagram`, as Mermaid's own detector reads it. The header may
-	 * share its line with statements: `sequenceDiagram;A->>B: hi`. */
+	/** `sequence`, or `sequenceDiagram` as Mermaid has it. The header may
+	 * share its line with statements: `sequence;A->>B: hi`. */
 	detect(firstLine: string): boolean {
-		return opensWith(firstLine, "sequenceDiagram");
+		return opensWith(firstLine, "sequence", "sequenceDiagram");
 	}
 
 	parse(source: string): ParseResult<SequenceDiagramAST> {

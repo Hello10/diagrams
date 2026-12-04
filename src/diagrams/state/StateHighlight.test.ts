@@ -8,7 +8,7 @@ import { highlight } from "../../api.ts";
 
 /** The spans on the line holding `needle`, as `kind:text`. */
 function line(body: string, needle: string): string[] {
-	const source = `stateDiagram-v2\n${body}`;
+	const source = `state\n${body}`;
 	const lines = source.split("\n");
 	const index = lines.findIndex((l) => l.includes(needle));
 	const text = lines[index] ?? "";
@@ -18,12 +18,12 @@ function line(body: string, needle: string): string[] {
 }
 
 describe("state diagram highlighting", () => {
-	test("the header is one keyword, with or without -v2", () => {
+	test("the header is one keyword, as is Mermaid's", () => {
 		expect(highlight("stateDiagram\n  a").map((s) => s.kind)).toEqual([
 			"keyword",
 			"type",
 		]);
-		expect(line("  a", "stateDiagram-v2")).toEqual(["keyword:stateDiagram-v2"]);
+		expect(line("  a", "state")).toEqual(["keyword:state"]);
 	});
 
 	test("a description is a label after the state's id", () => {
@@ -182,7 +182,7 @@ describe("one reading for the AST, the errors, and the highlighting", () => {
 
 	test("a # comment, a directive, and front matter", () => {
 		const source =
-			'---\ntitle: T\n---\n%%{init: {"theme": "dark"}}%%\nstateDiagram-v2\n  # note to self\n  a';
+			'---\ntitle: T\n---\n%%{init: {"theme": "dark"}}%%\nstate\n  # note to self\n  a';
 		expect(
 			highlight(source).map((s) => `${s.kind}:${source.slice(s.from, s.to)}`),
 		).toEqual([
@@ -190,14 +190,14 @@ describe("one reading for the AST, the errors, and the highlighting", () => {
 			"directive:title: T",
 			"directive:---",
 			'directive:%%{init: {"theme": "dark"}}%%',
-			"keyword:stateDiagram-v2",
+			"keyword:state",
 			"comment:# note to self",
 			"type:a",
 		]);
 	});
 
 	test("half-typed source never throws", () => {
-		const source = `stateDiagram-v2
+		const source = `state
   state "Long name" as s1 {
     [*] --> a:::hot : go<br/>on
     --

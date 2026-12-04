@@ -1,4 +1,4 @@
-classDiagram
+class
   direction TB
   accTitle: Order processing domain model
 

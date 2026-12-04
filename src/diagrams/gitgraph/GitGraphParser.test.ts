@@ -18,7 +18,7 @@ function parse(source: string): GitGraphAST {
 
 /** The statements of a diagram's body, with unset options left out. */
 function body(text: string): GitStatement[] {
-	return JSON.parse(JSON.stringify(parse(`gitGraph\n${text}`).statements));
+	return JSON.parse(JSON.stringify(parse(`gitgraph\n${text}`).statements));
 }
 
 /** The errors and warnings a source gives, as `severity line:col message`. */
@@ -30,14 +30,14 @@ function problems(source: string): string[] {
 
 describe("header", () => {
 	test.each([
-		["gitGraph", "LR"],
-		["gitGraph:", "LR"],
-		["gitGraph :", "LR"],
-		["gitGraph LR:", "LR"],
-		["gitGraph TB:", "TB"],
-		["gitGraph BT:", "BT"],
-		["gitGraph TB :", "TB"],
-		["\n\n   gitGraph BT:", "BT"],
+		["gitgraph", "LR"],
+		["gitgraph:", "LR"],
+		["gitgraph :", "LR"],
+		["gitgraph LR:", "LR"],
+		["gitgraph TB:", "TB"],
+		["gitgraph BT:", "BT"],
+		["gitgraph TB :", "TB"],
+		["\n\n   gitgraph BT:", "BT"],
 	])("%s runs %s", (header, direction) => {
 		const source = `${header}\n  commit`;
 		expect(problems(source)).toEqual([]);
@@ -46,39 +46,46 @@ describe("header", () => {
 	});
 
 	test("statements may follow on the header's line", () => {
-		expect(parse('gitGraph commit id: "a"').statements).toHaveLength(1);
-		expect(parse("gitGraph:commit\ncommit").statements).toHaveLength(2);
-		expect(parse("gitGraph TB: commit").statements).toHaveLength(1);
+		expect(parse('gitgraph commit id: "a"').statements).toHaveLength(1);
+		expect(parse("gitgraph:commit\ncommit").statements).toHaveLength(2);
+		expect(parse("gitgraph TB: commit").statements).toHaveLength(1);
 	});
 
 	test("a direction needs its colon", () => {
-		expect(problems("gitGraph TB\n  commit")).toEqual([
+		expect(problems("gitgraph TB\n  commit")).toEqual([
 			'error 1:12 Expected ":" after TB.',
 		]);
 	});
 
 	test("RL is not a direction, and a direction is in capitals", () => {
-		expect(problems("gitGraph RL:\n  commit")[0]).toMatch(
+		expect(problems("gitgraph RL:\n  commit")[0]).toMatch(
 			/^error 1:10 Unexpected "RL:"/,
 		);
-		expect(problems("gitGraph tb:\n  commit")[0]).toMatch(
+		expect(problems("gitgraph tb:\n  commit")[0]).toMatch(
 			/^error 1:10 Unexpected "tb:"/,
 		);
 	});
 
 	test("anything else is not a git graph", () => {
-		expect(problems("gitgraph\n  commit")[0]).toBe(
-			"error 1:1 A git graph starts with gitGraph.",
+		expect(problems("GitGraph\n  commit")[0]).toBe(
+			"error 1:1 A git graph starts with gitgraph.",
 		);
-		expect(problems("gitGraphs\n  commit")[0]).toBe(
-			"error 1:1 A git graph starts with gitGraph.",
+		expect(problems("gitgraphs\n  commit")[0]).toBe(
+			"error 1:1 A git graph starts with gitgraph.",
+		);
+	});
+
+	test("gitGraph, as Mermaid has it, is read the same", () => {
+		expect(problems("gitGraph TB:\n  commit")).toEqual([]);
+		expect(parse("gitGraph TB:\n  commit")).toEqual(
+			parse("gitgraph TB:\n  commit"),
 		);
 	});
 
 	test("an empty graph is a graph", () => {
-		expect(problems("gitGraph")).toEqual([]);
-		expect(parse("gitGraph")).toEqual({
-			type: "gitGraph",
+		expect(problems("gitgraph")).toEqual([]);
+		expect(parse("gitgraph")).toEqual({
+			type: "gitgraph",
 			direction: "LR",
 			statements: [],
 		});
@@ -144,7 +151,7 @@ describe("commit", () => {
 		],
 		['commit id: "a', 'error 2:14 This string has no closing ".'],
 	])("%s is an error", (statement, problem) => {
-		expect(problems(`gitGraph\n  ${statement}\n  commit`)).toEqual([problem]);
+		expect(problems(`gitgraph\n  ${statement}\n  commit`)).toEqual([problem]);
 	});
 });
 
@@ -208,7 +215,7 @@ describe("branch, checkout, and switch", () => {
 		"__proto__",
 		"trailing-",
 	])("%s is a name written bare", (name) => {
-		expect(problems(`gitGraph\n  branch ${name}`)).toEqual([]);
+		expect(problems(`gitgraph\n  branch ${name}`)).toEqual([]);
 		expect(body(`branch ${name}`)).toEqual([{ kind: "branch", name }]);
 		expect(isBareBranchName(name)).toBe(true);
 	});
@@ -247,7 +254,7 @@ describe("branch, checkout, and switch", () => {
 		["0.1.0", '"0.1.0" starts as a number: write the name in quotes.'],
 		["title-case", '"title-case" starts as a title: write the name in quotes.'],
 	])("%s is not a name written bare", (name, message) => {
-		expect(problems(`gitGraph\n  commit\n  branch ${name}`)).toEqual([
+		expect(problems(`gitgraph\n  commit\n  branch ${name}`)).toEqual([
 			`error 3:10 ${message}`,
 		]);
 		expect(isBareBranchName(name)).toBe(false);
@@ -280,7 +287,7 @@ describe("branch, checkout, and switch", () => {
 			'error 2:15 Unexpected "order:": switch takes nothing more.',
 		],
 	])("%s is an error", (statement, problem) => {
-		expect(problems(`gitGraph\n  ${statement}`)).toEqual([problem]);
+		expect(problems(`gitgraph\n  ${statement}`)).toEqual([problem]);
 	});
 });
 
@@ -326,14 +333,14 @@ describe("merge and cherry-pick", () => {
 			'error 2:16 Unexpected "type:": cherry-pick takes id:, tag:, parent:.',
 		],
 	])("%s is an error", (statement, problem) => {
-		expect(problems(`gitGraph\n   ${statement}`)).toEqual([problem]);
+		expect(problems(`gitgraph\n   ${statement}`)).toEqual([problem]);
 	});
 });
 
 describe("title and accessibility", () => {
 	test("title, accTitle, and accDescr", () => {
 		const ast = parse(
-			"gitGraph\n  title Release flow\n  accTitle: The flow\n  accDescr: How a release is made\n  commit",
+			"gitgraph\n  title Release flow\n  accTitle: The flow\n  accDescr: How a release is made\n  commit",
 		);
 		expect(ast.title).toBe("Release flow");
 		expect(ast.accTitle).toBe("The flow");
@@ -343,7 +350,7 @@ describe("title and accessibility", () => {
 
 	test("a description of several lines", () => {
 		const source =
-			"gitGraph:\n  accDescr {\n    This is a description\n    using multiple lines\n  }\n  commit";
+			"gitgraph:\n  accDescr {\n    This is a description\n    using multiple lines\n  }\n  commit";
 		expect(problems(source)).toEqual([]);
 		expect(parse(source).accDescr).toBe(
 			"This is a description\nusing multiple lines",
@@ -351,12 +358,12 @@ describe("title and accessibility", () => {
 	});
 
 	test("a title alone is no title, and a comment ends one", () => {
-		expect(parse("gitGraph\n  title\n  commit").title).toBeUndefined();
-		expect(parse("gitGraph\n  title Flow %% not this").title).toBe("Flow");
+		expect(parse("gitgraph\n  title\n  commit").title).toBeUndefined();
+		expect(parse("gitgraph\n  title Flow %% not this").title).toBe("Flow");
 	});
 
 	test("a word that starts with title is not a statement", () => {
-		expect(problems("gitGraph\n  titles of things")[0]).toMatch(
+		expect(problems("gitgraph\n  titles of things")[0]).toMatch(
 			/^error 2:3 Unexpected "titles"/,
 		);
 	});
@@ -365,7 +372,7 @@ describe("title and accessibility", () => {
 describe("comments and layout", () => {
 	test("a comment takes a line of its own or ends one", () => {
 		const source =
-			'gitGraph %% header\n  %% a whole line\n  commit id: "a" %% after a statement\n  branch dev %% and here\n  commit %%';
+			'gitgraph %% header\n  %% a whole line\n  commit id: "a" %% after a statement\n  branch dev %% and here\n  commit %%';
 		expect(problems(source)).toEqual([]);
 		expect(parse(source).statements).toEqual([
 			{ kind: "commit", id: "a" },
@@ -382,14 +389,14 @@ describe("comments and layout", () => {
 
 	test("Windows line endings and tabs", () => {
 		const source =
-			'gitGraph\r\n\tcommit id: "a"\r\n\tbranch dev\r\n\tcommit\r\n';
+			'gitgraph\r\n\tcommit id: "a"\r\n\tbranch dev\r\n\tcommit\r\n';
 		expect(problems(source)).toEqual([]);
 		expect(parse(source).statements).toHaveLength(3);
 	});
 
 	test("a directive is not a statement", () => {
 		const source =
-			"%%{init: { 'theme': 'base' } }%%\ngitGraph\n  commit\n  %%{init: {}}%%\n  commit";
+			"%%{init: { 'theme': 'base' } }%%\ngitgraph\n  commit\n  %%{init: {}}%%\n  commit";
 		expect(problems(source)).toEqual([]);
 		expect(parse(source).statements).toHaveLength(2);
 	});
@@ -399,7 +406,7 @@ describe("errors", () => {
 	test("what is not a statement is an error where it stands", () => {
 		expect(
 			problems(
-				"gitGraph\n  commit\n  push origin\n  commit\n  Commit\n  commit-x",
+				"gitgraph\n  commit\n  push origin\n  commit\n  Commit\n  commit-x",
 			),
 		).toEqual([
 			'error 3:3 Unexpected "push": a statement is commit, branch, checkout, switch, merge, or cherry-pick.',
@@ -410,7 +417,7 @@ describe("errors", () => {
 
 	test("the statements that read are kept beside the errors", () => {
 		const result = new GitGraphParser(
-			'gitGraph\n  commit id: "a"\n  nonsense\n  commit id: "b"',
+			'gitgraph\n  commit id: "a"\n  nonsense\n  commit id: "b"',
 		).parse();
 		expect(result.ok).toBe(false);
 		expect(!result.ok && result.partialAst?.statements).toEqual([
@@ -421,7 +428,7 @@ describe("errors", () => {
 
 	test("what the statements do wrong is an error at its statement", () => {
 		const source = [
-			"gitGraph",
+			"gitgraph",
 			'  commit id: "a"',
 			"  branch dev",
 			'    commit id: "b"',
@@ -445,7 +452,7 @@ describe("errors", () => {
 
 	test("a commit id used twice is a warning, and the graph still parses", () => {
 		const result = new GitGraphParser(
-			'gitGraph\n  commit id: "a"\n  commit\n  commit id: "a"',
+			'gitgraph\n  commit id: "a"\n  commit\n  commit id: "a"',
 		).parse();
 		expect(result.ok).toBe(true);
 		expect(result.ok && result.warnings).toEqual([
@@ -460,7 +467,7 @@ describe("errors", () => {
 	});
 
 	test("what the statements do is judged once the source reads", () => {
-		expect(problems("gitGraph\n  branch dev order: x\n  checkout dev")).toEqual(
+		expect(problems("gitgraph\n  branch dev order: x\n  checkout dev")).toEqual(
 			["error 2:21 order: takes a whole number."],
 		);
 	});
@@ -469,14 +476,14 @@ describe("errors", () => {
 		const sources = [
 			"",
 			"\n\n",
-			"gitGraph\n  commit id:",
-			'gitGraph\n  commit "',
-			"gitGraph\n  branch 'x",
-			"gitGraph TB",
-			"gitGraph\n  accDescr {\n  never closed",
-			"gitGraph\n  merge\n  cherry-pick\n  checkout\n  switch\n  branch",
-			'gitGraph\n  commit id: "a" \\',
-			"gitGraph\n  }{][)(*&^%$#@!",
+			"gitgraph\n  commit id:",
+			'gitgraph\n  commit "',
+			"gitgraph\n  branch 'x",
+			"gitgraph TB",
+			"gitgraph\n  accDescr {\n  never closed",
+			"gitgraph\n  merge\n  cherry-pick\n  checkout\n  switch\n  branch",
+			'gitgraph\n  commit id: "a" \\',
+			"gitgraph\n  }{][)(*&^%$#@!",
 			"commit\ncommit",
 		];
 		for (const source of sources) {

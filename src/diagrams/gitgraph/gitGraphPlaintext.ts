@@ -6,7 +6,7 @@ import type { GitGraphAST, GitStatement } from "./gitGraphTypes.ts";
  * option in a fixed order, and no id but the ones the author wrote. */
 export function gitGraphPlaintext(ast: GitGraphAST): string {
 	const lines = [
-		ast.direction === "LR" ? "gitGraph" : `gitGraph ${ast.direction}:`,
+		ast.direction === "LR" ? "gitgraph" : `gitgraph ${ast.direction}:`,
 	];
 	if (ast.title) lines.push(`  title ${ast.title}`);
 	lines.push(...accessibilitySource(ast));

@@ -6,7 +6,7 @@ import { ClassRenderer } from "./ClassRenderer.ts";
 import type { ClassDiagramAST } from "./classTypes.ts";
 
 const ast = (body: string) =>
-	assertOk<ClassDiagramAST>(parse(`classDiagram\n${body}`));
+	assertOk<ClassDiagramAST>(parse(`class\n${body}`));
 const svg = (body: string) => render(ast(body));
 /** Where each box was drawn, by class id (a namespace is `` `Name#frame ``). */
 const boxes = (body: string): Record<string, Rect> =>
@@ -411,7 +411,7 @@ describe("accessibility", () => {
 
 	test("a front-matter title is drawn above the diagram", () => {
 		const drawn = render(
-			assertOk(parse("---\ntitle: Animal example\n---\nclassDiagram\nclass A")),
+			assertOk(parse("---\ntitle: Animal example\n---\nclass\nclass A")),
 		);
 		expect(texts(drawn)).toEqual(["Animal example", "A"]);
 	});

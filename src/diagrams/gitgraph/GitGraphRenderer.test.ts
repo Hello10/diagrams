@@ -91,7 +91,7 @@ const BUSY = `
 
 describe("branches", () => {
 	test("each has a label in its color, in lane order", () => {
-		const drawn = renderer(`gitGraph${FLOW}`);
+		const drawn = renderer(`gitgraph${FLOW}`);
 		const out = drawn.render();
 		expect(out).toContain(`fill="${BLUE}"/><text`);
 		expect(out).toMatch(new RegExp(`fill="${BLUE}"/><text[^>]*>main</text>`));
@@ -104,7 +104,7 @@ describe("branches", () => {
 	});
 
 	test("a branch with no commits has its lane all the same", () => {
-		const drawn = renderer("gitGraph\n  commit\n  branch a\n  branch b");
+		const drawn = renderer("gitgraph\n  commit\n  branch a\n  branch b");
 		expect(drawn.diagnostics().boxes.map((b) => b.id)).toEqual([
 			"branch main",
 			"branch a",
@@ -114,20 +114,20 @@ describe("branches", () => {
 	});
 
 	test("the name is never written in the branch's color", () => {
-		const out = svg(`gitGraph${BUSY}`);
+		const out = svg(`gitgraph${BUSY}`);
 		for (const color of COLOR_SERIES) {
 			expect(out).not.toMatch(new RegExp(`<text[^>]* fill="${color}"`));
 		}
 	});
 
 	test("a name of two lines is drawn on two", () => {
-		const out = svg('gitGraph\n  commit\n  branch "one\\ntwo"');
+		const out = svg('gitgraph\n  commit\n  branch "one\\ntwo"');
 		expect(out).toMatch(/<tspan[^>]*>one<\/tspan><tspan[^>]*>two<\/tspan>/);
 	});
 
 	test("order: moves a lane", () => {
 		const drawn = renderer(
-			"gitGraph\n  commit\n  branch late order: 2\n  branch early order: 1",
+			"gitgraph\n  commit\n  branch late order: 2\n  branch early order: 1",
 		);
 		expect(box(drawn, "branch early").y).toBeLessThan(
 			box(drawn, "branch late").y,
@@ -137,7 +137,7 @@ describe("branches", () => {
 
 describe("commits", () => {
 	test("are in sequence along the graph, each on its branch's lane", () => {
-		const drawn = renderer(`gitGraph${FLOW}`);
+		const drawn = renderer(`gitgraph${FLOW}`);
 		const xs = ["a", "b", "c", sequenceId(3), "d"].map(
 			(id) => box(drawn, `commit ${id}`).x,
 		);
@@ -149,7 +149,7 @@ describe("commits", () => {
 
 	test("each type has a shape of its own", () => {
 		const out = svg(
-			'gitGraph\n  commit id: "n"\n  commit id: "r" type: REVERSE\n  commit id: "h" type: HIGHLIGHT',
+			'gitgraph\n  commit id: "n"\n  commit id: "r" type: REVERSE\n  commit id: "h" type: HIGHLIGHT',
 		);
 		expect(symbolShapes(out, "n")).toBe("circle");
 		expect(symbolShapes(out, "r")).toBe("circle path");
@@ -158,7 +158,7 @@ describe("commits", () => {
 
 	test("a merge is a ringed disc, and a cherry-pick a disc with cherries", () => {
 		const out = svg(
-			'gitGraph\n  commit id: "a"\n  branch dev\n  commit id: "b"\n  checkout main\n  commit id: "c"\n  merge dev id: "m"\n  checkout dev\n  cherry-pick id: "c" tag: "pick"',
+			'gitgraph\n  commit id: "a"\n  branch dev\n  commit id: "b"\n  checkout main\n  commit id: "c"\n  merge dev id: "m"\n  checkout dev\n  cherry-pick id: "c" tag: "pick"',
 		);
 		expect(symbolShapes(out, "m")).toBe("circle circle");
 		expect(symbolShapes(out, "pick")).toBe("circle path circle circle");
@@ -166,19 +166,19 @@ describe("commits", () => {
 
 	test("a merge with a type is drawn as a commit of that type", () => {
 		const out = svg(
-			'gitGraph\n  commit\n  branch dev\n  commit\n  checkout main\n  commit\n  merge dev id: "m" type: REVERSE',
+			'gitgraph\n  commit\n  branch dev\n  commit\n  checkout main\n  commit\n  merge dev id: "m" type: REVERSE',
 		);
 		expect(symbolShapes(out, "m")).toBe("circle path");
 	});
 
 	test("a commit is in its branch's color", () => {
-		const out = svg(`gitGraph${FLOW}`);
+		const out = svg(`gitgraph${FLOW}`);
 		expect(commitGroup(out, "a")).toContain(`fill="${BLUE}"`);
 		expect(commitGroup(out, "b")).toContain(`fill="${ORANGE}"`);
 	});
 
 	test("ids are drawn, written or not; a merge's only when written", () => {
-		const out = svg(`gitGraph\n  commit${FLOW}`);
+		const out = svg(`gitgraph\n  commit${FLOW}`);
 		expect(out).toContain(`>${sequenceId(0)}</text>`);
 		expect(out).toContain(">a</text>");
 		// The merge is the fifth commit, and has no id of its own.
@@ -186,13 +186,13 @@ describe("commits", () => {
 	});
 
 	test("a message is the commit's tooltip", () => {
-		const out = svg('gitGraph\n  commit id: "a" msg: "Fix <it>"');
+		const out = svg('gitgraph\n  commit id: "a" msg: "Fix <it>"');
 		expect(commitGroup(out, "a")).toContain("<g><title>Fix &lt;it&gt;</title>");
 	});
 
 	test("text is escaped, and entity codes are their characters", () => {
 		const out = svg(
-			'gitGraph\n  commit id: "a<b> & c" tag: "#9829; <i>"\n  branch "x<y"',
+			'gitgraph\n  commit id: "a<b> & c" tag: "#9829; <i>"\n  branch "x<y"',
 		);
 		expect(out).toContain(">a&lt;b&gt; &amp; c</text>");
 		expect(out).toContain(">♥ &lt;i&gt;</text>");
@@ -202,7 +202,7 @@ describe("commits", () => {
 
 describe("tags", () => {
 	test("each is a tag shape with its text", () => {
-		const out = svg('gitGraph\n  commit id: "a" tag: "v1" tag: "v2"');
+		const out = svg('gitgraph\n  commit id: "a" tag: "v1" tag: "v2"');
 		const group = commitGroup(out, "a");
 		expect(group.match(/<polygon/g)).toHaveLength(2);
 		expect(group).toContain(">v1</text>");
@@ -211,7 +211,7 @@ describe("tags", () => {
 
 	test("several on one commit are stacked in the order written", () => {
 		const labels = renderer(
-			'gitGraph\n  commit id: "a" tag: "v1" tag: "v2" tag: "v3"',
+			'gitgraph\n  commit id: "a" tag: "v1" tag: "v2" tag: "v3"',
 		).diagnostics().labels;
 		const y = (text: string) =>
 			labels.find((l) => l.text === text)?.rect.y ?? 0;
@@ -223,7 +223,7 @@ describe("tags", () => {
 	test("a cherry-pick says what it picked, unless it has tags of its own", () => {
 		const picked = (tag: string) =>
 			svg(
-				`gitGraph\n  commit id: "a"\n  branch dev\n  commit id: "b"\n  checkout main\n  cherry-pick id: "b"${tag}`,
+				`gitgraph\n  commit id: "a"\n  branch dev\n  commit id: "b"\n  checkout main\n  cherry-pick id: "b"${tag}`,
 			);
 		expect(picked("")).toContain(">cherry-pick:b</text>");
 		expect(picked(' tag: "mine"')).toContain(">mine</text>");
@@ -239,14 +239,14 @@ describe("lines", () => {
 		].map((m) => ({ d: m[1] ?? "", stroke: m[2] ?? "", whole: m[0] }));
 
 	test("a branch leaves in its own color, and a merge arrives in the color it brings", () => {
-		const drawn = paths(svg(`gitGraph${FLOW}`));
+		const drawn = paths(svg(`gitgraph${FLOW}`));
 		// a→c, c→merge, merge→d on main; a→b and b→merge for develop.
 		expect(drawn.filter((p) => p.stroke === BLUE)).toHaveLength(3);
 		expect(drawn.filter((p) => p.stroke === ORANGE)).toHaveLength(2);
 	});
 
 	test("a line between lanes curves; one along a lane is straight", () => {
-		const drawn = paths(svg(`gitGraph${FLOW}`));
+		const drawn = paths(svg(`gitgraph${FLOW}`));
 		for (const path of drawn) {
 			expect(path.d.includes("Q")).toBe(path.stroke === ORANGE);
 		}
@@ -254,7 +254,7 @@ describe("lines", () => {
 
 	test("a cherry-pick's line to what it picked is dashed", () => {
 		const out = svg(
-			'gitGraph\n  commit id: "a"\n  branch dev\n  commit id: "b"\n  checkout main\n  cherry-pick id: "b"',
+			'gitgraph\n  commit id: "a"\n  branch dev\n  commit id: "b"\n  checkout main\n  cherry-pick id: "b"',
 		);
 		const dashed = paths(out).filter((p) => p.stroke === COLOR_EDGE_DASHED);
 		expect(dashed).toHaveLength(1);
@@ -262,7 +262,7 @@ describe("lines", () => {
 	});
 
 	test("every lane has a guide in its color from its label on", () => {
-		const out = svg("gitGraph\n  commit\n  branch a\n  branch b");
+		const out = svg("gitgraph\n  commit\n  branch a\n  branch b");
 		expect(out.match(/<line [^>]*stroke-dasharray/g)).toHaveLength(3);
 		expect(out).toMatch(new RegExp(`<line [^>]*stroke="${GREEN}"`));
 	});
@@ -272,13 +272,13 @@ describe("orientation", () => {
 	const straight = "\n  commit\n  commit\n  commit\n  commit\n  commit";
 
 	test("left to right by default", () => {
-		const { width, height } = size(svg(`gitGraph${straight}`));
+		const { width, height } = size(svg(`gitgraph${straight}`));
 		expect(width).toBeGreaterThan(height * 2);
-		expect(svg(`gitGraph LR:${straight}`)).toBe(svg(`gitGraph${straight}`));
+		expect(svg(`gitgraph LR:${straight}`)).toBe(svg(`gitgraph${straight}`));
 	});
 
 	test("TB runs down the page, with the branches side by side", () => {
-		const drawn = renderer(`gitGraph TB:${FLOW}`);
+		const drawn = renderer(`gitgraph TB:${FLOW}`);
 		const { width, height } = size(drawn.render());
 		expect(height).toBeGreaterThan(width);
 		expect(box(drawn, "commit a").y).toBeLessThan(box(drawn, "commit d").y);
@@ -289,8 +289,8 @@ describe("orientation", () => {
 	});
 
 	test("BT runs up the page, from the branch labels at its foot", () => {
-		const drawn = renderer(`gitGraph BT:${FLOW}`);
-		expect(size(drawn.render())).toEqual(size(svg(`gitGraph TB:${FLOW}`)));
+		const drawn = renderer(`gitgraph BT:${FLOW}`);
+		expect(size(drawn.render())).toEqual(size(svg(`gitgraph TB:${FLOW}`)));
 		expect(box(drawn, "commit a").y).toBeGreaterThan(box(drawn, "commit d").y);
 		expect(box(drawn, "branch main").y).toBeGreaterThan(
 			box(drawn, "commit a").y,
@@ -301,7 +301,7 @@ describe("orientation", () => {
 describe("the whole drawing", () => {
 	test("the title is drawn, and the accessible name and description are the SVG's", () => {
 		const out = svg(
-			'gitGraph\n  title Release flow\n  accTitle: The flow\n  accDescr: How a release is made\n  commit id: "a"',
+			'gitgraph\n  title Release flow\n  accTitle: The flow\n  accDescr: How a release is made\n  commit id: "a"',
 		);
 		expect(out).toContain(">Release flow</text>");
 		expect(out).toContain('role="img"><title>The flow</title>');
@@ -310,16 +310,16 @@ describe("the whole drawing", () => {
 
 	test("a long title widens the drawing to fit it", () => {
 		const title = "A title a good deal wider than the one commit under it";
-		const { width } = size(svg(`gitGraph\n  title ${title}\n  commit`));
+		const { width } = size(svg(`gitgraph\n  title ${title}\n  commit`));
 		expect(width).toBeGreaterThan(title.length * 7);
 	});
 
 	test("the same source draws the same picture", () => {
-		expect(svg(`gitGraph${BUSY}`)).toBe(svg(`gitGraph${BUSY}`));
+		expect(svg(`gitgraph${BUSY}`)).toBe(svg(`gitgraph${BUSY}`));
 	});
 
 	test("an empty graph is main's lane", () => {
-		const out = svg("gitGraph");
+		const out = svg("gitgraph");
 		expect(out).toContain(">main</text>");
 		expect(out).not.toContain("<g>");
 	});
@@ -328,7 +328,7 @@ describe("the whole drawing", () => {
 		"%s: no text meets other text, and no line runs through a commit or a label",
 		(direction) => {
 			for (const body of [FLOW, BUSY]) {
-				const drawn = renderer(`gitGraph ${direction}:${body}`);
+				const drawn = renderer(`gitgraph ${direction}:${body}`);
 				expect(drawn.diagnostics().segments.length).toBeGreaterThan(0);
 				expect(findProblems(drawn.diagnostics())).toEqual([]);
 			}
@@ -338,7 +338,7 @@ describe("the whole drawing", () => {
 	test.each(["LR", "TB", "BT"])(
 		"%s: everything drawn is inside the drawing",
 		(direction) => {
-			const drawn = renderer(`gitGraph ${direction}:${BUSY}`);
+			const drawn = renderer(`gitgraph ${direction}:${BUSY}`);
 			const { width, height } = size(drawn.render());
 			const { boxes, labels, segments } = drawn.diagnostics();
 			for (const { rect } of [...boxes, ...labels]) {
@@ -357,7 +357,7 @@ describe("the whole drawing", () => {
 	);
 
 	test("no element has an attribute twice", () => {
-		const out = svg(`gitGraph\n  title T${BUSY}`);
+		const out = svg(`gitgraph\n  title T${BUSY}`);
 		for (const [tag] of out.matchAll(/<[a-z][^>]*>/g)) {
 			const names = [...tag.matchAll(/ ([\w:-]+)="/g)].map((m) => m[1]);
 			expect(new Set(names).size, tag).toBe(names.length);
@@ -366,7 +366,7 @@ describe("the whole drawing", () => {
 
 	test("a graph with statements it refuses draws the rest", () => {
 		const drawn = renderer(
-			'gitGraph\n  commit id: "a"\n  checkout nowhere\n  merge nothing\n  commit id: "b"',
+			'gitgraph\n  commit id: "a"\n  checkout nowhere\n  merge nothing\n  commit id: "b"',
 		);
 		expect(drawn.render()).toContain(">b</text>");
 		expect(findProblems(drawn.diagnostics())).toEqual([]);
@@ -374,7 +374,7 @@ describe("the whole drawing", () => {
 
 	test("a commit whose id a later one took is gone, with the lines to it", () => {
 		const drawn = renderer(
-			'gitGraph\n  commit id: "a"\n  commit id: "b"\n  commit id: "a"',
+			'gitgraph\n  commit id: "a"\n  commit id: "b"\n  commit id: "a"',
 		);
 		expect(drawn.diagnostics().boxes.map((b) => b.id)).toEqual([
 			"branch main",

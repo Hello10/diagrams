@@ -11,34 +11,31 @@ beforeAll(() => {
 	registerDiagram(stateDiagram);
 });
 
-const BASIC_STATE = `stateDiagram-v2
+const BASIC_STATE = `state
   [*] --> Disconnected
   Disconnected --> Connected`;
 
 describe("stateDiagram detect()", () => {
-	test("detects stateDiagram-v2", () => {
+	test("detects state", () => {
+		expect(stateDiagram.detect("state")).toBe(true);
+		expect(stateDiagram.detect("  state  ")).toBe(true);
+	});
+
+	test("detects the two headers Mermaid has", () => {
 		expect(stateDiagram.detect("stateDiagram-v2")).toBe(true);
-	});
-
-	test("detects stateDiagram", () => {
 		expect(stateDiagram.detect("stateDiagram")).toBe(true);
-	});
-
-	test("the header is spelled as Mermaid spells it", () => {
-		expect(stateDiagram.detect("STATEDIAGRAM-V2")).toBe(false);
-	});
-
-	test("detects a header with a statement after it on the line", () => {
 		expect(stateDiagram.detect("stateDiagram-v2 a --> b")).toBe(true);
 	});
 
-	test("detects nothing but the two headers Mermaid has", () => {
-		expect(stateDiagram.detect("state")).toBe(false);
+	test("detects no other spelling", () => {
+		expect(stateDiagram.detect("State")).toBe(false);
+		expect(stateDiagram.detect("states")).toBe(false);
+		expect(stateDiagram.detect("STATEDIAGRAM-V2")).toBe(false);
 		expect(stateDiagram.detect("stateDiagram-v3")).toBe(false);
 	});
 
 	test("does not detect other types", () => {
-		expect(stateDiagram.detect("sequenceDiagram")).toBe(false);
+		expect(stateDiagram.detect("sequence")).toBe(false);
 		expect(stateDiagram.detect("ui")).toBe(false);
 	});
 });
@@ -51,7 +48,7 @@ describe("stateDiagram parse()", () => {
 
 	test("parses states and transitions successfully via global API", () => {
 		const ast = assertOk<StateDiagramAST>(parse(BASIC_STATE));
-		expect(ast.type).toBe("stateDiagram");
+		expect(ast.type).toBe("state");
 		expect(ast.transitions).toHaveLength(2);
 	});
 });
@@ -66,9 +63,7 @@ describe("stateDiagram render()", () => {
 
 	test("SVG contains state labels and titles", () => {
 		const ast = assertOk<StateDiagramAST>(
-			parse(
-				`---\ntitle: My Diagram\n---\nstateDiagram-v2\n  [*] --> Connected: MyLabel`,
-			),
+			parse(`---\ntitle: My Diagram\n---\nstate\n  [*] --> Connected: MyLabel`),
 		);
 		const svg = render(ast);
 		expect(svg).toContain("My Diagram");
@@ -82,7 +77,7 @@ describe("stateDiagram toPlaintext()", () => {
 		const src = `---
 title: Diagram Title
 ---
-stateDiagram-v2
+state
   note left of Idle: This is a note
   state "Active" as A
   A --> [*]: transition_label`;
@@ -103,7 +98,7 @@ stateDiagram-v2
 	});
 
 	test("round-trip produces structurally equivalent AST with nested states", () => {
-		const src = `stateDiagram-v2
+		const src = `state
   state "Active State" as Active {
     state "Idle State" as Idle
     state "Working State" as Working
@@ -138,14 +133,14 @@ describe("stateDiagram toPlaintext() writes what parses back to the same diagram
 
 	test("a transition goes back where its [*] means the same marker", () => {
 		expect(
-			rewrite(`stateDiagram-v2
+			rewrite(`state
   [*] --> First
   state First {
     [*] --> second
     second --> [*]
   }
   First --> [*]`),
-		).toBe(`stateDiagram-v2
+		).toBe(`state
   [*] --> First
   state First {
     [*] --> second
@@ -156,7 +151,7 @@ describe("stateDiagram toPlaintext() writes what parses back to the same diagram
 
 	test("descriptions, choice, fork, and join", () => {
 		expect(
-			rewrite(`stateDiagram-v2
+			rewrite(`state
   s1 : A "quoted" name
   s2 : Plain name
   s2 : and a second line
@@ -164,7 +159,7 @@ describe("stateDiagram toPlaintext() writes what parses back to the same diagram
   state bar [[fork]]
   s1 --> pick
   pick --> bar : go<br/>on`),
-		).toBe(`stateDiagram-v2
+		).toBe(`state
   state "A #quot;quoted#quot; name" as s1
   state "Plain name" as s2
   s2 : and a second line
@@ -176,7 +171,7 @@ describe("stateDiagram toPlaintext() writes what parses back to the same diagram
 
 	test("regions, and a state that only a note or a class names", () => {
 		expect(
-			rewrite(`stateDiagram-v2
+			rewrite(`state
   state Active {
     direction LR
     [*] --> NumLockOff
@@ -187,7 +182,7 @@ describe("stateDiagram toPlaintext() writes what parses back to the same diagram
     Lonely
   }
   note right of Lonely : alone`),
-		).toBe(`stateDiagram-v2
+		).toBe(`state
   state Active {
     direction LR
     [*] --> NumLockOff
@@ -201,13 +196,13 @@ describe("stateDiagram toPlaintext() writes what parses back to the same diagram
 	});
 
 	test("a state keeps its composite when the top level names it first", () => {
-		const text = rewrite(`stateDiagram-v2
+		const text = rewrite(`state
   Inactive --> Idle: ACT
   state Active {
     Idle --> Busy
   }
   Busy --> Inactive`);
-		expect(text).toBe(`stateDiagram-v2
+		expect(text).toBe(`state
   Inactive --> Idle: ACT
   state Active {
     Idle --> Busy
@@ -216,14 +211,14 @@ describe("stateDiagram toPlaintext() writes what parses back to the same diagram
 	});
 
 	test("states keep their order when transitions name them out of turn", () => {
-		const text = rewrite(`stateDiagram-v2
+		const text = rewrite(`state
   c
   b
   a
   a --> b
   b --> c`);
 		// `a` needs no line of its own: by then it is next in turn.
-		expect(text).toBe(`stateDiagram-v2
+		expect(text).toBe(`state
   c
   b
   a --> b
@@ -247,7 +242,7 @@ describe("stateDiagram toPlaintext() writes what parses back to the same diagram
   style A stroke:#333, stroke-width:2px
   click A "https://example.com" "Go"
   click B/C href "https://example.org"`),
-		).toBe(`stateDiagram-v2
+		).toBe(`state
   direction RL
   accTitle: The title
   accDescr {
@@ -267,7 +262,7 @@ describe("stateDiagram toPlaintext() writes what parses back to the same diagram
 
 	test("a note goes on one line unless its text needs the block", () => {
 		expect(
-			rewrite(`stateDiagram-v2
+			rewrite(`state
   A --> B
   note left of A : short
   note right of A
@@ -277,7 +272,7 @@ describe("stateDiagram toPlaintext() writes what parses back to the same diagram
   note right of B
     see: the docs
   end note`),
-		).toBe(`stateDiagram-v2
+		).toBe(`state
   A --> B
   note left of A: short
   note right of A
@@ -290,7 +285,7 @@ describe("stateDiagram toPlaintext() writes what parses back to the same diagram
 	});
 
 	test("text that would end early, or mean something else, is written in entity codes", () => {
-		const source = `stateDiagram-v2
+		const source = `state
   state "say #quot;hi#quot;<br/>twice" as s
   s : costs #35;1#59; a#58;:b
   s --> t: 100#37;#37; sure#58;
@@ -314,17 +309,17 @@ describe("stateDiagram toPlaintext() writes what parses back to the same diagram
 			rewrite(`---
 title: Simple sample
 ---
-stateDiagram-v2
+state
   [*] --> Still`),
 		).toBe(`---
 title: Simple sample
 ---
-stateDiagram-v2
+state
   [*] --> Still`);
 	});
 
 	test("nested composites with transitions between and across them", () => {
-		rewrite(`stateDiagram-v2
+		rewrite(`state
   [*] --> First
   First --> Second
   state First {

@@ -19,22 +19,23 @@ We classify every syntactic decision against Mermaid into one of four buckets: a
 
 ### 2.0 Headers
 
-The first line of a source names its diagram type. The Mermaid types take the headers Mermaid has:
+The first line of a source is the name of its diagram type. Mermaid's header for the type is read as well:
 
-| Diagram | Header | Also accepted | Case |
-|---------|--------|---------------|------|
-| Sequence | `sequenceDiagram` | | as written |
-| State | `stateDiagram-v2` | `stateDiagram` | any |
-| Flowchart | `flowchart` | `graph`, `flowchart-elk` | as written |
-| Class | `classDiagram` | `classDiagram-v2` | as written |
-| User journey | `journey` | | as written |
-| XY chart | `xychart` | `xychart-beta` | as written |
-| Sankey | `sankey` | `sankey-beta` | as written |
-| Git graph | `gitGraph` | | as written |
-| UI | `ui` | | any |
-| Story | none: opens with `persona:` | | as written |
+| Diagram | Header | Mermaid's, also read |
+|---------|--------|----------------------|
+| Sequence | `sequence` | `sequenceDiagram` |
+| State | `state` | `stateDiagram-v2`, `stateDiagram` |
+| Flowchart | `flowchart` | `graph`, `flowchart-elk` |
+| Class | `class` | `classDiagram`, `classDiagram-v2` |
+| Journey | `journey` | |
+| XY chart | `xychart` | `xychart-beta` |
+| Sankey | `sankey` | `sankey-beta` |
+| Git graph | `gitgraph` | `gitGraph` |
+| UI | `ui` | |
+| File tree | `filetree` | |
+| Story | none: opens with `persona:` | |
 
-A flowchart header may carry a direction (`flowchart LR`) and, after a `;`, statements. A sequence or state header may share its line with the first statement. A class or Sankey header is alone on its line. A journey, XY chart, or git graph header may share its line with the first statement; an XY chart header may carry an orientation (`xychart horizontal`) and a git graph header a direction (`gitGraph TB:`). Whichever header is written, the AST's `type` is the diagram's type key: `sequenceDiagram`, `stateDiagram`, `flowchart`, `classDiagram`, `journey`, `xychart`, `sankey`, `gitGraph`, or `ui`.
+A flowchart header may carry a direction (`flowchart LR`) and, after a `;`, statements. A sequence or state header may share its line with the first statement. A class or Sankey header is alone on its line. A journey, XY chart, or git graph header may share its line with the first statement; an XY chart header may carry an orientation (`xychart horizontal`) and a git graph header a direction (`gitGraph TB:`). Whichever header is written, the AST's `type` is the diagram's name: `sequence`, `state`, `flowchart`, `class`, `journey`, `xychart`, `sankey`, `gitgraph`, `ui`, `story`, or `filetree`.
 
 ### 2.1 Adopted verbatim
 

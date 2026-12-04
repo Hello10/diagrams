@@ -11,8 +11,8 @@ import type { DiagramAST } from "../../types.ts";
  * each backslash escape as the character it stands for.
  */
 export type GitGraphAST = DiagramAST & {
-	type: "gitGraph";
-	/** `LR:`, `TB:`, or `BT:` after `gitGraph`: the way the commits run.
+	type: "gitgraph";
+	/** `LR:`, `TB:`, or `BT:` after `gitgraph`: the way the commits run.
 	 * Left to right unless the header says. */
 	direction: GitGraphDirection;
 	statements: GitStatement[];

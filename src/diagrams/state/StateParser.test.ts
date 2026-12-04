@@ -18,7 +18,7 @@ function parse(source: string): StateDiagramAST {
 
 /** The body of a diagram, parsed. */
 function body(text: string): StateDiagramAST {
-	return parse(`stateDiagram-v2\n${text}`);
+	return parse(`state\n${text}`);
 }
 
 /** The errors and warnings a source gives, as `line:col message`. */
@@ -53,27 +53,27 @@ function find(ast: StateDiagramAST, id: string): StateNode | undefined {
 
 describe("states", () => {
 	test("[*] is an end of a transition, not a state", () => {
-		const ast = parse(`stateDiagram-v2
+		const ast = parse(`state
   [*] --> Offline`);
 		expect(ast.states.map((s) => s.id)).toEqual(["Offline"]);
 		expect(ast.transitions).toEqual([{ from: "[*]", to: "Offline" }]);
 	});
 
 	test("bare state identifier is registered", () => {
-		const ast = parse(`stateDiagram-v2
+		const ast = parse(`state
   Connecting`);
 		expect(ast.states.map((s) => s.id)).toContain("Connecting");
 	});
 
 	test("state with human-readable label", () => {
-		const ast = parse(`stateDiagram-v2
+		const ast = parse(`state
   state "Waiting for reply" as Pending`);
 		const s = ast.states.find((s) => s.id === "Pending");
 		expect(s?.label).toBe("Waiting for reply");
 	});
 
 	test("transitions from and back to the start pseudo-state", () => {
-		const ast = parse(`stateDiagram-v2
+		const ast = parse(`state
   [*] --> Connecting
   Connecting --> [*]`);
 		expect(ast.transitions).toHaveLength(2);
@@ -82,7 +82,7 @@ describe("states", () => {
 	});
 
 	test("transition labels are captured", () => {
-		const ast = parse(`stateDiagram-v2
+		const ast = parse(`state
   Idle --> Connecting : user initiated
   Connecting --> Connected : handshake ok`);
 		const labeled = ast.transitions.filter((t) => t.label);
@@ -91,7 +91,7 @@ describe("states", () => {
 	});
 
 	test("compound state with nested children", () => {
-		const ast = parse(`stateDiagram-v2
+		const ast = parse(`state
   state "Authenticated Session" as Session {
     state "Browsing" as Browsing
     state "Checking out" as Checkout
@@ -108,7 +108,7 @@ describe("states", () => {
 
 describe("notes", () => {
 	test("inline note right of a state", () => {
-		const ast = parse(`stateDiagram-v2
+		const ast = parse(`state
   Connected
   note right of Connected: max 30s idle timeout`);
 		expect(ast.notes).toHaveLength(1);
@@ -118,7 +118,7 @@ describe("notes", () => {
 	});
 
 	test("inline note left of a state", () => {
-		const ast = parse(`stateDiagram-v2
+		const ast = parse(`state
   Connecting
   note left of Connecting: exponential backoff`);
 		expect(ast.notes[0]?.position).toBe("left of");
@@ -129,7 +129,7 @@ describe("notes", () => {
 
 describe("metadata", () => {
 	test("there is no title statement: the title is front matter", () => {
-		const source = `stateDiagram-v2
+		const source = `state
   title WebSocket Connection Lifecycle
   [*] --> Disconnected`;
 		expect(parse(source).title).toBeUndefined();
@@ -138,7 +138,7 @@ describe("metadata", () => {
 
 	test("a diagram starts with its header", () => {
 		expect(problems("a --> b")).toEqual([
-			"error 1:1 A state diagram starts with stateDiagram-v2 or stateDiagram.",
+			"error 1:1 A state diagram starts with state, alone on its line.",
 		]);
 	});
 });
@@ -149,21 +149,21 @@ describe("metadata", () => {
 
 // Named sources — defined once, referenced in FIXTURES and ROUND_TRIP_CASES.
 const src = {
-	singleTransitionFromStart: `stateDiagram-v2
+	singleTransitionFromStart: `state
   [*] --> Disconnected`,
 
-	fullLifecycleWithReturn: `stateDiagram-v2
+	fullLifecycleWithReturn: `state
   [*] --> Disconnected
   Disconnected --> [*]`,
 
-	fanOutWithLabeledTransitions: `stateDiagram-v2
+	fanOutWithLabeledTransitions: `state
   [*] --> Idle
   Idle --> Connecting : connect
   Idle --> Maintenance : admin
   Idle --> ShuttingDown : shutdown
   Idle --> [*]`,
 
-	compoundStateWithInternalTransitions: `stateDiagram-v2
+	compoundStateWithInternalTransitions: `state
   state "Authenticated Session" as Session {
     state "Browsing" as Browsing
     state "Checkout" as Checkout
@@ -172,29 +172,29 @@ const src = {
     Checkout --> Browsing : back
   }`,
 
-	multiLineNoteBlock: `stateDiagram-v2
+	multiLineNoteBlock: `state
   Connected
   note right of Connected
   Idle connections are
   closed after 30s
   end note`,
 
-	aliasedStateWithReservedWordInLabel: `stateDiagram-v2
+	aliasedStateWithReservedWordInLabel: `state
   state "as needed" as OnDemand`,
 
 	plainHeader: `stateDiagram
   [*] --> Offline
   Offline --> Online`,
 
-	selfLoop: `stateDiagram-v2
+	selfLoop: `state
   Polling --> Polling : no new data`,
 
-	linearChainWithStartAndEnd: `stateDiagram-v2
+	linearChainWithStartAndEnd: `state
   [*] --> Pending
   Pending --> Processing
   Processing --> [*]`,
 
-	longLinearChain: `stateDiagram-v2
+	longLinearChain: `state
   [*] --> Init
   Init --> Connecting
   Connecting --> Authenticating
@@ -202,17 +202,17 @@ const src = {
   Ready --> [*]`,
 
 	// Round-trip sources
-	simpleLifecycle: `stateDiagram-v2
+	simpleLifecycle: `state
   [*] --> Disconnected
   Disconnected --> Connected
   Connected --> [*]`,
 
-	transitionsWithEventLabels: `stateDiagram-v2
+	transitionsWithEventLabels: `state
   [*] --> Offline
   Offline --> Online : connect
   Online --> [*] : disconnect`,
 
-	stateWithDisplayLabel: `stateDiagram-v2
+	stateWithDisplayLabel: `state
   state "Waiting for Input" as Waiting
   [*] --> Waiting`,
 };
@@ -254,16 +254,27 @@ describe("compatibility — must parse without error", () => {
 // ─── Mermaid 12 syntax ───────────────────────────────────────────────────────
 
 describe("header", () => {
-	test("a statement may follow the header on its line", () => {
+	test("state stands alone on its line", () => {
+		expect(problems("state a --> b\n")[0]).toBe(
+			"error 1:1 A state diagram starts with state, alone on its line.",
+		);
+		expect(problems("state %% the header\n  a --> b\n")).toEqual([]);
+	});
+
+	test("a statement may follow Mermaid's header on its line", () => {
 		const ast = parse("stateDiagram-v2 a --> b\n");
 		expect(placed(ast.states)).toEqual(["a", "b"]);
 		expect(ast.transitions).toHaveLength(1);
 	});
 
-	test("an init directive before the header leaves the header alone", () => {
-		const ast = parse(
-			'%%{init: {"theme": "dark"}}%%\nstateDiagram-v2\n  [*] --> A\n',
+	test("a diagram that opens with a state statement has no header", () => {
+		expect(problems("state Active {\n  a --> b\n}\n")[0]).toBe(
+			"error 1:1 A state diagram starts with state, alone on its line.",
 		);
+	});
+
+	test("an init directive before the header leaves the header alone", () => {
+		const ast = parse('%%{init: {"theme": "dark"}}%%\nstate\n  [*] --> A\n');
 		expect(placed(ast.states)).toEqual(["A"]);
 	});
 });
@@ -311,9 +322,7 @@ describe("state descriptions", () => {
 
 	test("a composite takes one description only", () => {
 		expect(
-			problems(
-				"stateDiagram-v2\n  A : one\n  A : two\n  state A {\n    x\n  }",
-			),
+			problems("state\n  A : one\n  A : two\n  state A {\n    x\n  }"),
 		).toEqual(["error 3:3 A composite state has one description; A has more."]);
 	});
 });
@@ -367,7 +376,7 @@ describe("state ids", () => {
 	test("state, note, class, and style open statements, as in Mermaid", () => {
 		expect(
 			problems(
-				"stateDiagram-v2\n  state --> x\n  note --> x\n  class --> x\n  style : y",
+				"state\n  state --> x\n  note --> x\n  class --> x\n  style : y",
 			),
 		).toEqual([
 			"error 2:9 state needs a name.",
@@ -405,9 +414,7 @@ describe("transitions", () => {
 	});
 
 	test("only --> is an arrow", () => {
-		expect(
-			problems("stateDiagram-v2\n  a -> b\n  c ==> d\n  e -.-> f"),
-		).toEqual([
+		expect(problems("state\n  a -> b\n  c ==> d\n  e -.-> f")).toEqual([
 			'error 2:5 Unexpected "->".',
 			'error 3:5 Unexpected "==>".',
 			'error 4:5 Unexpected "-.->".',
@@ -415,14 +422,14 @@ describe("transitions", () => {
 	});
 
 	test("an arrow needs a state after it, and a colon needs text", () => {
-		expect(problems("stateDiagram-v2\n  a -->\n  b --> c :")).toEqual([
+		expect(problems("state\n  a -->\n  b --> c :")).toEqual([
 			"error 2:8 Expected a state after -->.",
 			"error 3:11 Expected text after the colon.",
 		]);
 	});
 
 	test("one statement to a line", () => {
-		expect(problems("stateDiagram-v2\n  a b\n  c --> d --> e")).toEqual([
+		expect(problems("state\n  a b\n  c --> d --> e")).toEqual([
 			'error 2:5 Unexpected "b".',
 			'error 3:11 Unexpected "-->".',
 		]);
@@ -491,22 +498,20 @@ describe("composite states", () => {
 	});
 
 	test("a name of two words is an error, as is a missing brace", () => {
-		expect(problems("stateDiagram-v2\n  state invalid syntax { Y }")).toEqual([
+		expect(problems("state\n  state invalid syntax { Y }")).toEqual([
 			"error 2:9 State name must be a single word.",
 		]);
-		expect(problems("stateDiagram-v2\n  state A {\n    a --> b")).toEqual([
+		expect(problems("state\n  state A {\n    a --> b")).toEqual([
 			"error 2:3 state A { has no closing }.",
 		]);
-		expect(problems("stateDiagram-v2\n  }")).toEqual([
+		expect(problems("state\n  }")).toEqual([
 			"error 2:3 } without a composite state.",
 		]);
 	});
 
 	test("a state cannot hold itself", () => {
 		expect(
-			problems(
-				"stateDiagram-v2\n  state A {\n    state B {\n      A\n    }\n  }",
-			),
+			problems("state\n  state A {\n    state B {\n      A\n    }\n  }"),
 		).toEqual(["error 4:7 A cannot be inside itself."]);
 	});
 });
@@ -568,14 +573,12 @@ describe("notes (Mermaid 12)", () => {
 
 	test("a note with no end note is an error", () => {
 		expect(
-			problems(
-				"stateDiagram-v2\n  note right of A\n    never closed\n  A --> B",
-			),
+			problems("state\n  note right of A\n    never closed\n  A --> B"),
 		).toEqual(["error 2:3 The note has no end note."]);
 	});
 
 	test("a floating note is read, and reported as not drawn", () => {
-		const source = 'stateDiagram-v2\n  state foo\n  note "floating" as N1';
+		const source = 'state\n  state foo\n  note "floating" as N1';
 		expect(parse(source).notes).toEqual([]);
 		expect(placed(parse(source).states)).toEqual(["foo"]);
 		expect(problems(source)).toEqual([
@@ -584,9 +587,7 @@ describe("notes (Mermaid 12)", () => {
 	});
 
 	test("a note on one line holds no colon; a block note may", () => {
-		expect(
-			problems("stateDiagram-v2\n  note right of A : see: the docs"),
-		).toEqual([
+		expect(problems("state\n  note right of A : see: the docs")).toEqual([
 			'error 2:24 A note on one line cannot hold ":"; write it between note and end note.',
 		]);
 		const ast = body("  note right of A\n    see: the docs; twice\n  end note");
@@ -594,7 +595,7 @@ describe("notes (Mermaid 12)", () => {
 	});
 
 	test("a note needs a side", () => {
-		expect(problems("stateDiagram-v2\n  note over A : x")).toEqual([
+		expect(problems("state\n  note over A : x")).toEqual([
 			"error 2:3 note needs left of or right of, then a state.",
 		]);
 	});
@@ -635,7 +636,7 @@ describe("concurrency", () => {
 	});
 
 	test("-- outside a composite is an error", () => {
-		expect(problems("stateDiagram-v2\n  a\n  --\n  b")).toEqual([
+		expect(problems("state\n  a\n  --\n  b")).toEqual([
 			"error 3:3 -- separates regions inside a composite state.",
 		]);
 	});
@@ -668,7 +669,7 @@ describe("direction", () => {
 		]) {
 			expect(body(`  direction ${word}`).direction).toBe(direction);
 		}
-		expect(problems("stateDiagram-v2\n  direction XX")).toEqual([
+		expect(problems("state\n  direction XX")).toEqual([
 			"error 2:3 direction is one of TB, TD, BT, LR, RL.",
 		]);
 	});
@@ -708,9 +709,10 @@ describe("comments", () => {
 	test("text ends at a semicolon, unless it is an entity code's", () => {
 		expect(find(body("  c : say #quot;hi#quot;"), "c")?.label).toBe('say "hi"');
 		expect(find(body("  c : a:#58;b"), "c")?.label).toBe("a::b");
-		expect(problems("stateDiagram-v2\n  a --> b : go; on\n  c : x::y")).toEqual(
-			['error 2:15 Unexpected ";".', 'error 3:8 Unexpected "::y".'],
-		);
+		expect(problems("state\n  a --> b : go; on\n  c : x::y")).toEqual([
+			'error 2:15 Unexpected ";".',
+			'error 3:8 Unexpected "::y".',
+		]);
 	});
 });
 
@@ -782,9 +784,7 @@ describe("styling", () => {
 
 	test("statements short of what they need are errors", () => {
 		expect(
-			problems(
-				"stateDiagram-v2\n  classDef x\n  class a\n  style a\n  click a",
-			),
+			problems("state\n  classDef x\n  class a\n  style a\n  click a"),
 		).toEqual([
 			"error 2:3 classDef needs a name and at least one property:value.",
 			"error 3:3 class needs state ids and a class name.",
@@ -809,7 +809,7 @@ describe("links", () => {
 	test("a link alone, or href with a tooltip, is not a click Mermaid has", () => {
 		expect(
 			problems(
-				'stateDiagram-v2\n  a\n  click a "https://example.com"\n  click a href "x" "tip"',
+				'state\n  a\n  click a "https://example.com"\n  click a href "x" "tip"',
 			),
 		).toEqual([
 			'error 3:3 click takes href "link", or "link" "tooltip", each in quotes.',
@@ -819,7 +819,7 @@ describe("links", () => {
 
 	test("class and style take ids of word characters only", () => {
 		expect(
-			problems("stateDiagram-v2\n  a/b\n  class a/b hot\n  style a/b fill:red"),
+			problems("state\n  a/b\n  class a/b hot\n  style a/b fill:red"),
 		).toEqual([
 			"error 3:3 class needs state ids and a class name.",
 			"error 4:3 style needs state ids and at least one property:value.",
@@ -827,7 +827,7 @@ describe("links", () => {
 	});
 
 	test("a click on no state is reported", () => {
-		expect(problems('stateDiagram-v2\n  a\n  click nope href "x"')).toEqual([
+		expect(problems('state\n  a\n  click nope href "x"')).toEqual([
 			"warning 3:3 click names nope, which is not a state.",
 		]);
 	});
@@ -852,7 +852,7 @@ describe("accessibility and statements with no effect", () => {
 			"  hide empty description\n  scale 350 width\n  [*] --> State1",
 		);
 		expect(placed(ast.states)).toEqual(["State1"]);
-		expect(problems("stateDiagram-v2\n  scale 350")).toEqual([
+		expect(problems("state\n  scale 350")).toEqual([
 			"error 2:3 scale takes a number and width: scale 350 width.",
 		]);
 	});
@@ -860,7 +860,7 @@ describe("accessibility and statements with no effect", () => {
 
 describe("errors", () => {
 	test("each carries its line and column, and parsing goes on", () => {
-		const source = "stateDiagram-v2\n  a --> b\n  a -- b\n  c --> d";
+		const source = "state\n  a --> b\n  a -- b\n  c --> d";
 		expect(problems(source)).toEqual(['error 3:5 Unexpected "--".']);
 		expect(placed(parse(source).states)).toEqual(["a", "b", "c", "d"]);
 	});

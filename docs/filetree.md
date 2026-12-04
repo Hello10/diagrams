@@ -117,4 +117,4 @@ Each of these is reported with its line and column, and the rest of the tree is 
 
 ## Mermaid
 
-The file tree is this library's own type. Mermaid's `treeView-beta` diagram is a different syntax, and the library does not read it.
+The file tree is the library's own type. Mermaid's `treeView-beta` diagram is a different syntax, and the library does not read it.

@@ -6,11 +6,12 @@ import { StateRenderer } from "./StateRenderer.ts";
 import type { StateDiagramAST } from "./stateTypes.ts";
 
 export class StateDiagram extends Diagram<StateDiagramAST> {
-	readonly type = "stateDiagram";
-	readonly name = "State Diagram";
+	readonly type = "state";
+	readonly name = "State";
 
+	/** `state`, or `stateDiagram-v2` and `stateDiagram` as Mermaid has them. */
 	detect(firstLine: string): boolean {
-		return opensWith(firstLine, "stateDiagram-v2", "stateDiagram");
+		return opensWith(firstLine, "state", "stateDiagram-v2", "stateDiagram");
 	}
 
 	parse(source: string): ParseResult<StateDiagramAST> {

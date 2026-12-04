@@ -1,4 +1,4 @@
-sequenceDiagram
+sequence
   title User sign-in flow
 
   participant U as User

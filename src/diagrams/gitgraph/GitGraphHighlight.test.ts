@@ -18,7 +18,7 @@ function spans(source: string): string[] {
 
 /** The spans on the line of a diagram's body holding `needle`. */
 function line(body: string, needle: string): string[] {
-	const source = `gitGraph\n${body}`;
+	const source = `gitgraph\n${body}`;
 	const lines = source.split("\n");
 	const index = lines.findIndex((l) => l.includes(needle));
 	const text = lines[index] ?? "";
@@ -29,9 +29,9 @@ function line(body: string, needle: string): string[] {
 
 describe("git graph highlighting", () => {
 	test("the header is a keyword, and so is its direction", () => {
-		expect(spans("gitGraph")).toEqual(["keyword:gitGraph"]);
-		expect(spans("gitGraph:")).toEqual(["keyword:gitGraph"]);
-		expect(spans("gitGraph TB:")).toEqual(["keyword:gitGraph", "keyword:TB"]);
+		expect(spans("gitgraph")).toEqual(["keyword:gitgraph"]);
+		expect(spans("gitgraph:")).toEqual(["keyword:gitgraph"]);
+		expect(spans("gitgraph TB:")).toEqual(["keyword:gitgraph", "keyword:TB"]);
 	});
 
 	test("a commit: its keyword, option keys, strings, and type", () => {

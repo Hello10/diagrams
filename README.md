@@ -4,7 +4,7 @@ Plaintext diagram grammar, parser, and SVG renderer. Parse Mermaid-flavored text
 
 - ESM-only, fully typed (TypeScript)
 - Zero runtime dependencies — no DOM, no canvas, runs in Node, Workers, and the browser
-- Eleven diagram types: sequence, state, flowchart, class, user journey, XY chart, Sankey, git graph, ui, story, and file tree
+- Eleven diagram types: flowchart, sequence, state, class, journey, xychart, sankey, gitgraph, ui, story, and filetree
 - Errors are data, not exceptions; partial ASTs on failure
 - Extensible: register new diagram types against the `Diagram` contract
 
@@ -20,7 +20,7 @@ pnpm add @hello10/diagrams
 import { parse, render, toPlaintext } from "@hello10/diagrams";
 
 const result = parse(`
-sequenceDiagram
+sequence
   participant A as Alice
   participant B as Bob
   A->>B: Hello
@@ -52,7 +52,7 @@ config:
     primaryColor: "#002676"
     lineColor: "#FDB515"
 ---
-sequenceDiagram
+sequence
   A->>B: Hello
 ```
 
@@ -60,16 +60,18 @@ Variables are taken by name. None is derived from another, and Mermaid's named t
 
 ## Diagram types
 
-| Type | Keyword | Also accepted |
-|------|---------|---------------|
-| Sequence | `sequenceDiagram` | — |
-| State | `stateDiagram-v2` | `stateDiagram` |
+Each type has one name, in lowercase, and the first line of a diagram is that name. Mermaid's first line for the type is read as well.
+
+| Type | First line | Mermaid's, also read |
+|------|------------|----------------------|
 | Flowchart | `flowchart` | `graph`, `flowchart-elk` |
-| Class | `classDiagram` | `classDiagram-v2` |
-| User journey | `journey` | — |
+| Sequence | `sequence` | `sequenceDiagram` |
+| State | `state` | `stateDiagram-v2`, `stateDiagram` |
+| Class | `class` | `classDiagram`, `classDiagram-v2` |
+| Journey | `journey` | — |
 | XY chart | `xychart` | `xychart-beta` |
 | Sankey | `sankey` | `sankey-beta` |
-| Git graph | `gitGraph` | — |
+| Git graph | `gitgraph` | `gitGraph` |
 | UI | `ui` | — |
 | Story | none: opens with `persona:` | — |
 | File tree | `filetree` | — |

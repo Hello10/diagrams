@@ -9,14 +9,14 @@ import type {
 
 /** The AST of a diagram body, which must parse with no diagnostics. */
 function ast(body: string): ClassDiagramAST {
-	const result = parse<ClassDiagramAST>(`classDiagram\n${body}`);
+	const result = parse<ClassDiagramAST>(`class\n${body}`);
 	if (result.ok) expect(result.warnings ?? []).toEqual([]);
 	return assertOk<ClassDiagramAST>(result);
 }
 
 /** A diagram body's diagnostics, as `severity line:col message`. */
 function diagnostics(body: string): string[] {
-	const result = parse<ClassDiagramAST>(`classDiagram\n${body}`);
+	const result = parse<ClassDiagramAST>(`class\n${body}`);
 	const list = result.ok ? (result.warnings ?? []) : result.errors;
 	return list.map((d) => `${d.severity} ${d.line}:${d.col} ${d.message}`);
 }
@@ -37,32 +37,33 @@ const relationship = (
 ): ClassRelationship => ({ from, to, fromMarker, toMarker, line, ...rest });
 
 describe("header", () => {
-	test("classDiagram and classDiagram-v2 are class diagrams", () => {
-		for (const head of ["classDiagram", "classDiagram-v2"]) {
+	test("class, and Mermaid's classDiagram and classDiagram-v2, are class diagrams", () => {
+		for (const head of ["class", "classDiagram", "classDiagram-v2"]) {
 			const result = parse<ClassDiagramAST>(`${head}\n  class Foo`);
-			expect(assertOk<ClassDiagramAST>(result).type).toBe("classDiagram");
+			expect(assertOk<ClassDiagramAST>(result).type).toBe("class");
 			expect(ids(assertOk<ClassDiagramAST>(result))).toEqual(["Foo"]);
 		}
 	});
 
-	test("the header is as Mermaid writes it: no short form, no other case", () => {
+	test("the header is spelled one way: no other case", () => {
 		const diagram = new ClassDiagram();
+		expect(diagram.detect("class")).toBe(true);
 		expect(diagram.detect("classDiagram")).toBe(true);
 		expect(diagram.detect("  classDiagram-v2  ")).toBe(true);
-		expect(diagram.detect("class")).toBe(false);
+		expect(diagram.detect("Class")).toBe(false);
 		expect(diagram.detect("ClassDiagram")).toBe(false);
 		expect(diagram.detect("classdiagram")).toBe(false);
 	});
 
 	test("a statement on the header line is an error", () => {
-		const result = parse("classDiagram class A");
+		const result = parse("class class A");
 		expect(result.ok).toBe(false);
 	});
 
 	test("front matter gives the title, and its config is passed over", () => {
 		const diagram = assertOk<ClassDiagramAST>(
 			parse(
-				"---\ntitle: Animal example\nconfig:\n  class:\n    hideEmptyMembersBox: true\n---\nclassDiagram\n  class Duck",
+				"---\ntitle: Animal example\nconfig:\n  class:\n    hideEmptyMembersBox: true\n---\nclass\n  class Duck",
 			),
 		);
 		expect(diagram.title).toBe("Animal example");
@@ -71,7 +72,7 @@ describe("header", () => {
 
 	test("an empty diagram has every list, empty", () => {
 		expect(ast("")).toEqual({
-			type: "classDiagram",
+			type: "class",
 			direction: "TB",
 			classes: [],
 			relationships: [],
@@ -745,7 +746,7 @@ describe("direction, accessibility, comments", () => {
 	test("%% comments: whole lines anywhere, and after a statement", () => {
 		const diagram = assertOk<ClassDiagramAST>(
 			parse(
-				"%% before\nclassDiagram\n%% a comment classDiagram class Shape <<interface>>\nclass Shape{\n%% Class1 <|-- Class02\n  draw()\n}\nA --> B %% after\n%%{init: {}}%%\n%% end",
+				"%% before\nclass\n%% a comment class class Shape <<interface>>\nclass Shape{\n%% Class1 <|-- Class02\n  draw()\n}\nA --> B %% after\n%%{init: {}}%%\n%% end",
 			),
 		);
 		expect(ids(diagram)).toEqual(["Shape", "A", "B"]);
@@ -893,16 +894,14 @@ describe("what is not class diagram syntax is an error", () => {
 	];
 	for (const [name, source, message] of cases) {
 		test(name, () => {
-			const result = parse(`classDiagram\n${source}`);
+			const result = parse(`class\n${source}`);
 			expect(result.ok).toBe(false);
 			expect(diagnostics(source)).toContain(`error ${message}`);
 		});
 	}
 
 	test("an error leaves the statements around it in the partial AST", () => {
-		const result = parse<ClassDiagramAST>(
-			"classDiagram\nclass A\nA -> B\nclass C",
-		);
+		const result = parse<ClassDiagramAST>("class\nclass A\nA -> B\nclass C");
 		expect(result.ok).toBe(false);
 		if (result.ok) return;
 		expect(result.errors.map((e) => e.line)).toEqual([3]);
@@ -1029,10 +1028,10 @@ class A`,
 
 	test("a title goes back into front matter", () => {
 		const diagram = assertOk<ClassDiagramAST>(
-			parse("---\ntitle: Animal example\n---\nclassDiagram\nclass Duck"),
+			parse("---\ntitle: Animal example\n---\nclass\nclass Duck"),
 		);
 		expect(toPlaintext(diagram)).toBe(
-			"---\ntitle: Animal example\n---\nclassDiagram\n  class Duck",
+			"---\ntitle: Animal example\n---\nclass\n  class Duck",
 		);
 		expect(again(diagram)).toEqual(diagram);
 	});
@@ -1043,7 +1042,7 @@ class A`,
 		);
 		expect(toPlaintext(diagram)).toBe(
 			[
-				"classDiagram",
+				"class",
 				"  namespace Platform {",
 				"    namespace Auth {",
 				"      class UserService {",
@@ -1061,7 +1060,7 @@ class A`,
 		const diagram = ast('Animal "1" <|-- "*" Duck : is a\nbar ()-- foo');
 		expect(toPlaintext(diagram)).toBe(
 			[
-				"classDiagram",
+				"class",
 				"  class Animal",
 				"  class Duck",
 				"  class foo",

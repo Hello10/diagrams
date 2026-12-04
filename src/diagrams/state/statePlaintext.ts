@@ -30,7 +30,7 @@ export function statePlaintext(ast: StateDiagramAST): string {
 	const index = indexStates(ast);
 	const lines: string[] = [];
 	if (ast.title) lines.push(...titleFrontMatter(ast.title));
-	lines.push("stateDiagram-v2");
+	lines.push("state");
 	if (ast.direction !== "TB") lines.push(`  direction ${ast.direction}`);
 	lines.push(...accessibilitySource(ast));
 	for (const [name, styles] of Object.entries(ast.classDefs)) {

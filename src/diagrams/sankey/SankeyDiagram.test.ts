@@ -26,7 +26,7 @@ describe("sankey detect()", () => {
 	});
 
 	test("does not detect other types", () => {
-		expect(sankey.detect("sequenceDiagram")).toBe(false);
+		expect(sankey.detect("sequence")).toBe(false);
 		expect(sankey.detect("flowchart LR")).toBe(false);
 	});
 });

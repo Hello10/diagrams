@@ -589,7 +589,7 @@ export class ClassRenderer extends ScopedRenderer<
 		const ast = this.ast;
 		const head: string[] = [];
 		if (ast.title) head.push(...titleFrontMatter(ast.title));
-		head.push("classDiagram");
+		head.push("class");
 		if (ast.direction !== "TB") head.push(`  direction ${ast.direction}`);
 		head.push(...accessibilitySource(ast));
 

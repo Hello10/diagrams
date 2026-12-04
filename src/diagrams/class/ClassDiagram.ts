@@ -7,12 +7,12 @@ import { ClassRenderer } from "./ClassRenderer.ts";
 import type { ClassDiagramAST } from "./classTypes.ts";
 
 export class ClassDiagram extends Diagram<ClassDiagramAST> {
-	readonly type = "classDiagram";
-	readonly name = "Class Diagram";
+	readonly type = "class";
+	readonly name = "Class";
 
-	/** `classDiagram` or `classDiagram-v2`, as Mermaid has them. */
+	/** `class`, or `classDiagram` and `classDiagram-v2` as Mermaid has them. */
 	detect(firstLine: string): boolean {
-		return opensWith(firstLine, "classDiagram", "classDiagram-v2");
+		return opensWith(firstLine, "class", "classDiagram", "classDiagram-v2");
 	}
 
 	parse(source: string): ParseResult<ClassDiagramAST> {

@@ -17,11 +17,11 @@ import { GitGraphDiagram } from "./GitGraphDiagram.ts";
 import type { GitGraphAST } from "./gitGraphTypes.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const gitGraph = new GitGraphDiagram();
+const gitgraph = new GitGraphDiagram();
 
 beforeAll(() => {
 	clearRegistry();
-	registerDiagram(gitGraph);
+	registerDiagram(gitgraph);
 });
 
 /** Parse, write back, and parse again: the two ASTs. */
@@ -32,20 +32,22 @@ function roundTrip(source: string): [GitGraphAST, GitGraphAST] {
 
 describe("detect()", () => {
 	test.each([
+		"gitgraph",
+		"gitgraph:",
+		"gitgraph TB:",
+		"   gitgraph LR:",
+		"gitgraph commit",
+		"gitgraph:commit",
 		"gitGraph",
-		"gitGraph:",
 		"gitGraph TB:",
-		"   gitGraph LR:",
-		"gitGraph commit",
-		"gitGraph:commit",
 	])("detects %s", (line) => {
-		expect(gitGraph.detect(line)).toBe(true);
+		expect(gitgraph.detect(line)).toBe(true);
 	});
 
-	test.each(["gitgraph", "GitGraph", "gitGraphs", "git", "flowchart TD"])(
+	test.each(["GitGraph", "gitgraphs", "gitGraphs", "git", "flowchart TD"])(
 		"does not detect %s",
 		(line) => {
-			expect(gitGraph.detect(line)).toBe(false);
+			expect(gitgraph.detect(line)).toBe(false);
 		},
 	);
 });
@@ -53,7 +55,7 @@ describe("detect()", () => {
 describe("toPlaintext()", () => {
 	test("writes each statement on a line, its options in a fixed order", () => {
 		const ast = assertOk<GitGraphAST>(
-			parse(`gitGraph TB:
+			parse(`gitgraph TB:
 accTitle: The flow
 title Release flow
 commit tag:"v1" type:REVERSE "First" id:"a"
@@ -67,7 +69,7 @@ commit id:"d"
 checkout "release 2.0"
 cherry-pick tag:"picked" parent:"c" id:"m"`),
 		);
-		expect(toPlaintext(ast)).toBe(`gitGraph TB:
+		expect(toPlaintext(ast)).toBe(`gitgraph TB:
   title Release flow
   accTitle: The flow
   commit id: "a" msg: "First" type: REVERSE tag: "v1"
@@ -85,17 +87,17 @@ cherry-pick tag:"picked" parent:"c" id:"m"`),
 	test("writes only the ids the author wrote", () => {
 		const ast = assertOk<GitGraphAST>(
 			parse(
-				"gitGraph\n  commit\n  branch dev\n  commit\n  checkout main\n  commit\n  merge dev",
+				"gitgraph\n  commit\n  branch dev\n  commit\n  checkout main\n  commit\n  merge dev",
 			),
 		);
 		expect(toPlaintext(ast)).toBe(
-			"gitGraph\n  commit\n  branch dev\n  commit\n  checkout main\n  commit\n  merge dev",
+			"gitgraph\n  commit\n  branch dev\n  commit\n  checkout main\n  commit\n  merge dev",
 		);
 	});
 
 	test("quotes a branch name that cannot be written bare", () => {
 		const names = ["cherry-pick", "42", "0.1.0", "title-case", "two words", ""];
-		const source = `gitGraph\n  commit\n${names.map((name) => `  branch ${JSON.stringify(name)}`).join("\n")}`;
+		const source = `gitgraph\n  commit\n${names.map((name) => `  branch ${JSON.stringify(name)}`).join("\n")}`;
 		const [ast, again] = roundTrip(source);
 		expect(again).toEqual(ast);
 		expect(toPlaintext(ast)).toContain('branch "cherry-pick"');
@@ -103,7 +105,7 @@ cherry-pick tag:"picked" parent:"c" id:"m"`),
 	});
 
 	test("writes a string so that it reads back the same", () => {
-		const source = String.raw`gitGraph
+		const source = String.raw`gitgraph
   commit id: "say \"hi\"" msg: 'it''s' tag: "back\\slash" tag: "tab\there"
   commit msg: "two
 lines" tag: ""
@@ -115,13 +117,13 @@ lines" tag: ""
 	});
 
 	test.each([
-		"gitGraph",
-		"gitGraph:\n  commit",
-		"gitGraph LR:\n  commit",
-		"gitGraph BT:\n  commit\n  branch a order: 0\n  commit",
-		'gitGraph\n  accDescr {\n    one\n    two\n  }\n  commit id: ""',
-		'gitGraph\n  commit id: "a"\n  branch dev\n  commit id: "b"\n  checkout main\n  cherry-pick id: "b" tag: ""',
-		'gitGraph\n  commit id: "a"\n  commit id: "a"',
+		"gitgraph",
+		"gitgraph:\n  commit",
+		"gitgraph LR:\n  commit",
+		"gitgraph BT:\n  commit\n  branch a order: 0\n  commit",
+		'gitgraph\n  accDescr {\n    one\n    two\n  }\n  commit id: ""',
+		'gitgraph\n  commit id: "a"\n  branch dev\n  commit id: "b"\n  checkout main\n  cherry-pick id: "b" tag: ""',
+		'gitgraph\n  commit id: "a"\n  commit id: "a"',
 	])("round-trips %j", (source) => {
 		const [ast, again] = roundTrip(source);
 		expect(again).toEqual(ast);
@@ -131,7 +133,7 @@ lines" tag: ""
 
 describe("through the API", () => {
 	test("a front matter title names the graph, unless it names itself", () => {
-		const titled = "---\ntitle: From front matter\n---\ngitGraph\n  commit";
+		const titled = "---\ntitle: From front matter\n---\ngitgraph\n  commit";
 		expect(assertOk<GitGraphAST>(parse(titled)).title).toBe(
 			"From front matter",
 		);
@@ -144,7 +146,7 @@ describe("through the API", () => {
 
 	test("front matter config is not read: the defaults apply", () => {
 		const source =
-			"---\nconfig:\n  gitGraph:\n    mainBranchName: trunk\n---\ngitGraph\n  commit\n  checkout trunk";
+			"---\nconfig:\n  gitgraph:\n    mainBranchName: trunk\n---\ngitgraph\n  commit\n  checkout trunk";
 		const result = parse(source);
 		expect(!result.ok && result.errors).toEqual([
 			{
@@ -157,7 +159,7 @@ describe("through the API", () => {
 	});
 
 	test("highlight() marks the front matter and the graph", () => {
-		const spans = highlight("---\ntitle: T\n---\ngitGraph\n  commit");
+		const spans = highlight("---\ntitle: T\n---\ngitgraph\n  commit");
 		expect(spans.map((s) => `${s.line} ${s.kind}`)).toEqual([
 			"1 directive",
 			"2 directive",
@@ -186,11 +188,11 @@ describe("examples/diagrams/gitgraph.dgrm", () => {
 
 	test.each(["LR", "TB", "BT"])("draws %s with nothing overlapping", (to) => {
 		const ast = assertOk<GitGraphAST>(
-			parse(source.replace("gitGraph LR:", `gitGraph ${to}:`)),
+			parse(source.replace("gitgraph LR:", `gitgraph ${to}:`)),
 		);
 		expect(ast.direction).toBe(to);
 		expect(render(ast)).toContain("</svg>");
-		expect(findProblems(gitGraph.diagnostics(ast))).toEqual([]);
+		expect(findProblems(gitgraph.diagnostics(ast))).toEqual([]);
 	});
 
 	test("round-trips", () => {
@@ -209,7 +211,7 @@ describe("the examples in Mermaid's gitgraph documentation", () => {
 
 	/** The examples that cannot be read without a `config` setting, by
 	 * their place in the file, with the setting each needs. */
-	const NEEDS_CONFIG = new Map([[15, "gitGraph.mainBranchName"]]);
+	const NEEDS_CONFIG = new Map([[15, "gitgraph.mainBranchName"]]);
 
 	test("there are 35", () => {
 		expect(examples).toHaveLength(35);
@@ -227,7 +229,7 @@ describe("the examples in Mermaid's gitgraph documentation", () => {
 			expect(result.warnings, `example ${index + 1}`).toBeUndefined();
 			expect(render(ast)).toContain("</svg>");
 			expect(
-				findProblems(gitGraph.diagnostics(ast)),
+				findProblems(gitgraph.diagnostics(ast)),
 				`example ${index + 1}`,
 			).toEqual([]);
 			expect(highlight(source).length).toBeGreaterThan(0);

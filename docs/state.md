@@ -1,9 +1,9 @@
-# State diagram
+# State
 
 A state diagram shows the states a thing can be in, and what moves it from one to the next: an order, a document, a connection.
 
 ```dgrm
-stateDiagram-v2
+state
   [*] --> Draft
   Draft --> Review: submit
   Review --> Draft: changes requested
@@ -13,7 +13,7 @@ stateDiagram-v2
 
 ## The header
 
-The first line is `stateDiagram-v2`. After it comes one statement to a line. Indentation means nothing, and is there to be read.
+The first line is `state`, alone on its line. After it comes one statement to a line. Indentation means nothing, and is there to be read.
 
 ## States
 
@@ -22,7 +22,7 @@ A state exists once it is named, wherever that is. Its id is any run of characte
 A state shows its id unless it is given other text. `state "Text" as Id` gives it, and so does `Id: Text`. Each further `Id: Text` adds a line under the first.
 
 ```dgrm
-stateDiagram-v2
+state
   state "Awaiting payment" as Pending
   Pending: Holds stock for an hour
   Paid: Paid in full
@@ -34,7 +34,7 @@ stateDiagram-v2
 `From --> To` is a transition, and the text after a `:` says what causes it. `-->` is the only arrow.
 
 ```dgrm
-stateDiagram-v2
+state
   Idle --> Running: start
   Running --> Idle: stop
   Running --> Running: tick
@@ -45,7 +45,7 @@ stateDiagram-v2
 `[*]` is the start where a transition leaves it and the end where a transition reaches it. It is drawn as a filled dot for a start and a ringed dot for an end. It is not a state, and takes no text.
 
 ```dgrm
-stateDiagram-v2
+state
   [*] --> Open
   Open --> Closed: close
   Closed --> [*]
@@ -56,7 +56,7 @@ stateDiagram-v2
 A state with a body in braces holds states of its own. Inside the body, `[*]` is the start and the end of that state. Composite states nest to any depth.
 
 ```dgrm
-stateDiagram-v2
+state
   [*] --> Active
   state Active {
     [*] --> Picking
@@ -74,7 +74,7 @@ A transition may cross the border of a composite state, from a state inside it t
 `--` on a line of its own splits a composite state into regions that run at once. Each region has its own `[*]`.
 
 ```dgrm
-stateDiagram-v2
+state
   [*] --> Active
   state Active {
     [*] --> Picking
@@ -92,7 +92,7 @@ stateDiagram-v2
 `<<choice>>` after a state's name makes it a choice, drawn as a diamond: one way in, and a way out for each outcome.
 
 ```dgrm
-stateDiagram-v2
+state
   state Check <<choice>>
   [*] --> Check
   Check --> Done: all shipped
@@ -104,7 +104,7 @@ stateDiagram-v2
 `<<fork>>` and `<<join>>` make it a bar across the flow, where one path becomes several and several become one.
 
 ```dgrm
-stateDiagram-v2
+state
   state Split <<fork>>
   state Merge <<join>>
   [*] --> Split
@@ -122,7 +122,7 @@ Each may also be written in double brackets: `state Check [[choice]]`.
 A note sits beside a state. `note right of Id: text` and `note left of Id: text` are the one-line form. The block form takes lines of text and closes with `end note`.
 
 ```dgrm
-stateDiagram-v2
+state
   [*] --> Pending
   Pending --> Done
   note right of Pending: Every order starts here
@@ -139,7 +139,7 @@ In a diagram that flows sideways, a `left of` note is drawn above its state and 
 `direction` sets which way the diagram flows: `TB` from top to bottom, `BT`, `LR` from left to right, or `RL`. `TD` is read as `TB`. A diagram flows from top to bottom unless it says otherwise.
 
 ```dgrm
-stateDiagram-v2
+state
   direction LR
   [*] --> Draft
   Draft --> Review
@@ -154,7 +154,7 @@ Inside a composite state, `direction` sets the flow of that state alone.
 `classDef` names a set of style declarations, and `class` gives one or more states that name. `:::name` after a state, where it is used, does the same. `style` sets declarations on states directly. The class named `default` applies to every state.
 
 ```dgrm
-stateDiagram-v2
+state
   classDef failed fill:#fee,stroke:#c00
   classDef quiet fill:#f3f4f6,stroke:#9ca3af
   [*] --> Pending
@@ -171,7 +171,7 @@ A state is a dark box with a white name unless it is given a fill. Its name is t
 `click` makes a state a link: `click Id "url"`, with a second string for a tooltip, or `click Id href "url"`.
 
 ```dgrm
-stateDiagram-v2
+state
   [*] --> Done
   click Done "https://example.com/orders" "See the orders"
 ```
@@ -184,7 +184,7 @@ A title comes from front matter, the block between two `---` lines before the he
 ---
 title: Order lifecycle
 ---
-stateDiagram-v2
+state
   accTitle: The life of an order
   accDescr: An order is pending until it is paid, and then it ships.
   [*] --> Pending
@@ -199,7 +199,7 @@ A description of several lines is written `accDescr {`, its lines, and `}`.
 In a state's text, a transition's, or a note's, `<br>` or `\n` starts a new line, and an entity code is its character: `#quot;` is a quotation mark and `#9829;` a heart.
 
 ```dgrm
-stateDiagram-v2
+state
   Waiting: Waiting<br>for a reply
   Waiting --> Done: reply #9829;
 ```
@@ -209,7 +209,7 @@ stateDiagram-v2
 `%%` starts a comment that runs to the end of its line. A line that starts with `#` is a comment too.
 
 ```dgrm
-stateDiagram-v2
+state
   %% the happy path
   [*] --> Open
   Open --> Closed %% nothing else can happen
@@ -240,22 +240,18 @@ Keywords are read in any case.
 
 ## Mermaid
 
-The library reads Mermaid's state diagram syntax, as of Mermaid 12.4.0, and means the same by it. `stateDiagram` is read as `stateDiagram-v2` is.
+The library reads Mermaid's state diagram syntax, as of Mermaid 12.4.0, and means the same by it. Mermaid's first lines, `stateDiagram-v2` and `stateDiagram`, are read as `state` is, and a statement may follow either on its line. [Mermaid compatibility](mermaid.md) covers what holds for every type.
 
 It differs on purpose in these places:
 
-- Anything that is not state diagram syntax is an error with a line and a column, and every error is reported. Mermaid stops at the first.
 - A line holds one statement. Mermaid reads `a b` as two states, which turns a typo into a box.
 - A state id has no `-` in it, so `state a-b` is an error.
 - `<<choice>>`, `<<fork>>`, and `<<join>>` take effect wherever they are written, including after the state is first used.
 - `classDef`, `class`, and `style` apply inside a composite state. Mermaid ignores them there.
 - An id may begin with `click`, `href`, or `default`.
-- A comma inside a style value stays with the value, as in `stroke-dasharray: 9,5`. Mermaid needs it written `\,`.
 
 These are read and change nothing:
 
 - `hide empty description` and `scale <n> width`.
 - A floating note, `note "text" as N`. It is reported as a warning and not drawn, as in Mermaid.
 - `[*]` on a line of its own, and a class on `[*]`. Each is reported as a warning.
-
-The drawing is the library's own. A diagram's layout, and the look of its states, are not Mermaid's.

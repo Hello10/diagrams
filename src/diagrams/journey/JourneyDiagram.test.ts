@@ -43,7 +43,7 @@ describe("journey detect()", () => {
 	test("reads the header in its own case, whole", () => {
 		expect(journey.detect("Journey")).toBe(false);
 		expect(journey.detect("journeys")).toBe(false);
-		expect(journey.detect("sequenceDiagram")).toBe(false);
+		expect(journey.detect("sequence")).toBe(false);
 	});
 });
 

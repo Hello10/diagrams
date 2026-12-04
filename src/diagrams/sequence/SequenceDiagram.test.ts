@@ -4,41 +4,44 @@ import { assertOk } from "../../testUtils.ts";
 import { SequenceDiagram } from "./SequenceDiagram.ts";
 import type { SequenceDiagramAST } from "./sequenceTypes.ts";
 
-const sequenceDiagram = new SequenceDiagram();
+const sequence = new SequenceDiagram();
 
 beforeAll(() => {
 	clearRegistry();
-	registerDiagram(sequenceDiagram);
+	registerDiagram(sequence);
 });
 
-const BASIC_SEQUENCE = `sequenceDiagram
+const BASIC_SEQUENCE = `sequence
   participant Alice
   participant Bob
   Alice ->> Bob: Hello
   Bob -->> Alice: Hi there`;
 
-describe("sequenceDiagram detect()", () => {
-	test('detects "sequenceDiagram"', () => {
-		expect(sequenceDiagram.detect("sequenceDiagram")).toBe(true);
-		expect(sequenceDiagram.detect("    sequenceDiagram")).toBe(true);
+describe("sequence detect()", () => {
+	test('detects "sequence"', () => {
+		expect(sequence.detect("sequence")).toBe(true);
+		expect(sequence.detect("    sequence")).toBe(true);
 	});
 	test("detects a header that shares its line with statements", () => {
-		expect(sequenceDiagram.detect("sequenceDiagram;Alice->Bob: Hello")).toBe(
-			true,
-		);
+		expect(sequence.detect("sequence;Alice->Bob: Hello")).toBe(true);
 	});
-	test("reads the header as Mermaid's detector does: in its own case, whole", () => {
-		expect(sequenceDiagram.detect("SEQUENCEDIAGRAM")).toBe(false);
-		expect(sequenceDiagram.detect("sequence")).toBe(false);
-		expect(sequenceDiagram.detect("sequenceDiagrams")).toBe(false);
+	test("detects sequenceDiagram, as Mermaid has it", () => {
+		expect(sequence.detect("sequenceDiagram")).toBe(true);
+		expect(sequence.detect("sequenceDiagram;Alice->Bob: Hello")).toBe(true);
+	});
+	test("reads the header in its own case, whole", () => {
+		expect(sequence.detect("SEQUENCE")).toBe(false);
+		expect(sequence.detect("sequences")).toBe(false);
+		expect(sequence.detect("SEQUENCEDIAGRAM")).toBe(false);
+		expect(sequence.detect("sequenceDiagrams")).toBe(false);
 	});
 	test("does not detect other diagram types", () => {
-		expect(sequenceDiagram.detect("stateDiagram-v2")).toBe(false);
-		expect(sequenceDiagram.detect("ui")).toBe(false);
+		expect(sequence.detect("state")).toBe(false);
+		expect(sequence.detect("ui")).toBe(false);
 	});
 });
 
-describe("sequenceDiagram parse()", () => {
+describe("sequence parse()", () => {
 	test("parses participants", () => {
 		const ast = assertOk<SequenceDiagramAST>(parse(BASIC_SEQUENCE));
 		expect(ast.participants.map((p) => p.id)).toContain("Alice");
@@ -51,7 +54,7 @@ describe("sequenceDiagram parse()", () => {
 	});
 
 	test("parses loop groups", () => {
-		const src = `sequenceDiagram
+		const src = `sequence
   Alice ->> Bob: Start
   loop Retry
     Alice ->> Bob: Retry
@@ -62,7 +65,7 @@ describe("sequenceDiagram parse()", () => {
 	});
 
 	test("parses alt/else branches", () => {
-		const src = `sequenceDiagram
+		const src = `sequence
   alt success
     Alice ->> Bob: Ok
   else failure
@@ -75,7 +78,7 @@ describe("sequenceDiagram parse()", () => {
 	});
 
 	test("auto-registers implicit participants from messages", () => {
-		const src = `sequenceDiagram\n  X ->> Y: Go`;
+		const src = `sequence\n  X ->> Y: Go`;
 		const ast = assertOk<SequenceDiagramAST>(parse(src));
 		const actors = ast.participants.map((p) => p.id);
 		expect(actors).toContain("X");
@@ -85,7 +88,7 @@ describe("sequenceDiagram parse()", () => {
 	test("a front matter title names the diagram", () => {
 		const ast = assertOk<SequenceDiagramAST>(
 			parse(
-				"---\ntitle: My Sequence\nconfig:\n  theme: default\n---\nsequenceDiagram\n  Alice->>Bob: Hello",
+				"---\ntitle: My Sequence\nconfig:\n  theme: default\n---\nsequence\n  Alice->>Bob: Hello",
 			),
 		);
 		expect(ast.title).toBe("My Sequence");
@@ -98,7 +101,7 @@ describe("sequenceDiagram parse()", () => {
 	});
 });
 
-describe("sequenceDiagram render()", () => {
+describe("sequence render()", () => {
 	test("produces valid SVG output", () => {
 		const ast = assertOk<SequenceDiagramAST>(parse(BASIC_SEQUENCE));
 		const svg = render(ast);
@@ -114,7 +117,7 @@ describe("sequenceDiagram render()", () => {
 	});
 
 	test("SVG renders advanced statement types", () => {
-		const src = `sequenceDiagram
+		const src = `sequence
   note over Alice: test note
   loop L
     Alice->>Bob: test
@@ -126,7 +129,7 @@ describe("sequenceDiagram render()", () => {
 	});
 });
 
-describe("sequenceDiagram toPlaintext()", () => {
+describe("sequence toPlaintext()", () => {
 	test("round-trip produces structurally equivalent AST for basic", () => {
 		const ast1 = assertOk<SequenceDiagramAST>(parse(BASIC_SEQUENCE));
 		const text = toPlaintext(ast1);
@@ -136,7 +139,7 @@ describe("sequenceDiagram toPlaintext()", () => {
 	});
 
 	test("round-trip produces structurally equivalent AST for advanced blocks", () => {
-		const src = `sequenceDiagram
+		const src = `sequence
   title Advanced Spec
   accTitle: Accessibility Title
   accDescr: Accessibility Description
@@ -173,7 +176,7 @@ describe("sequenceDiagram toPlaintext()", () => {
 
 describe("testUtils coverage", () => {
 	test("assertOk throws on failure", () => {
-		const res = parse("sequenceDiagram\n  participant");
+		const res = parse("sequence\n  participant");
 		expect(() => assertOk(res)).toThrow();
 	});
 });

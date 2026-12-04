@@ -361,7 +361,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 		if (!ast.mirrorActors) {
 			lines.push('%%{init: {"sequence": {"mirrorActors": false}}}%%');
 		}
-		lines.push("sequenceDiagram");
+		lines.push("sequence");
 		if (ast.wrap) lines.push("  %%{wrap}%%");
 		if (ast.title) lines.push(`  title ${encodeLabel(plainLabel(ast.title))}`);
 		lines.push(...accessibilitySource(ast));

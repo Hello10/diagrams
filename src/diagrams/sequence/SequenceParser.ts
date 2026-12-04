@@ -26,6 +26,9 @@ import {
  * it does not recognise is an error rather than a guess.
  */
 
+/** The header: `sequence`, or `sequenceDiagram` as Mermaid has it. */
+const HEADER = /(?:sequenceDiagram|sequence)(?![A-Za-z0-9_])/y;
+
 /** Words Mermaid's lexer reads as keywords wherever a token starts, so none
  * of them can begin a participant id in a message or a note. */
 const KEYWORD = new RegExp(
@@ -89,8 +92,8 @@ export class SequenceParser extends SourceParser<SequenceDiagramAST> {
 
 	protected read(): SequenceDiagramAST {
 		this.skipBlankAndComments();
-		if (!this.keyword(/sequenceDiagram(?![A-Za-z0-9_])/y)) {
-			this.fail("A sequence diagram starts with sequenceDiagram.", this.at);
+		if (!this.keyword(HEADER)) {
+			this.fail("A sequence diagram starts with sequence.", this.at);
 		}
 		const statements: SequenceStatement[] = [];
 		this.parseDocument(statements, null);
@@ -107,7 +110,7 @@ export class SequenceParser extends SourceParser<SequenceDiagramAST> {
 			);
 		}
 		return {
-			type: "sequenceDiagram",
+			type: "sequence",
 			title: this.title,
 			accTitle: this.accTitle,
 			accDescr: this.accDescr,
@@ -250,6 +253,10 @@ export class SequenceParser extends SourceParser<SequenceDiagramAST> {
 			default:
 		}
 
+		if (this.match(/sequence(?=[ \t]*(?:[;\n]|%%|$))/y)) {
+			this.fail("sequence is the header: it appears once.", start);
+			return;
+		}
 		if (this.keyword(/(title):?[ \t]+(?=[^#\n;])/iy)) {
 			this.title = plainLabel(this.text("label", false).text) || undefined;
 			return;

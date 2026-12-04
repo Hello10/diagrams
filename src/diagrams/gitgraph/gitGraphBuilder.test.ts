@@ -34,7 +34,7 @@ const pick = (id?: string, more: object = {}): GitStatement => ({
 });
 
 function build(...statements: GitStatement[]): GitGraph {
-	const ast: GitGraphAST = { type: "gitGraph", direction: "LR", statements };
+	const ast: GitGraphAST = { type: "gitgraph", direction: "LR", statements };
 	return buildGitGraph(ast);
 }
 

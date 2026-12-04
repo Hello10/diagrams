@@ -114,6 +114,6 @@ describe("buildPages()", () => {
 	test("a page marks itself in the sidebar", () => {
 		const state = pages.find((page) => page.name === "state");
 		expect(state?.html).toContain('<a href="/state" aria-current="page">');
-		expect(state?.html).toContain("<title>State diagram · @hello10/diagrams");
+		expect(state?.html).toContain("<title>State · @hello10/diagrams");
 	});
 });

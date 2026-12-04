@@ -1,4 +1,4 @@
-classDiagram
+class
   class Draft {
     +String body
     +submit() Review

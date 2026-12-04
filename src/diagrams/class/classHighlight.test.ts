@@ -2,7 +2,7 @@ import { highlight } from "../../api.ts";
 
 /** The spans of each line of a class diagram body, as `kind:text`. */
 function lines(body: string): string[][] {
-	const source = `classDiagram\n${body}`;
+	const source = `class\n${body}`;
 	const out: string[][] = body.split("\n").map(() => []);
 	for (const span of highlight(source)) {
 		out[span.line - 2]?.push(
@@ -15,6 +15,11 @@ const line = (text: string) => lines(text)[0];
 
 describe("class diagram highlighting comes from the parse", () => {
 	test("the header", () => {
+		expect(highlight("class\nclass A")[0]).toMatchObject({
+			kind: "keyword",
+			from: 0,
+			to: 5,
+		});
 		expect(highlight("classDiagram-v2\nclass A")[0]).toMatchObject({
 			kind: "keyword",
 			from: 0,

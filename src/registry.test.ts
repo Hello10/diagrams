@@ -65,7 +65,7 @@ describe("registry", () => {
 
 	test("detectDiagram returns undefined when no type matches", () => {
 		registerDiagram(new MockDiagram());
-		expect(detectDiagram("sequenceDiagram")).toBeUndefined();
+		expect(detectDiagram("sequence")).toBeUndefined();
 	});
 
 	test("getRegisteredDiagrams returns all registered diagrams", () => {

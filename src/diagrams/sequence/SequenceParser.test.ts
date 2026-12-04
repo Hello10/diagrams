@@ -37,9 +37,9 @@ function errors(src: string): ParseError[] {
 	return result.ok ? [] : result.errors;
 }
 
-/** Statements under `sequenceDiagram`, one per line. */
+/** Statements under `sequence`, one per line. */
 function d(...lines: string[]): string {
-	return ["sequenceDiagram", ...lines.map((line) => `  ${line}`)].join("\n");
+	return ["sequence", ...lines.map((line) => `  ${line}`)].join("\n");
 }
 
 function flat(stmts: SequenceStatement[]): SequenceStatement[] {
@@ -598,7 +598,7 @@ describe("messages", () => {
 
 	test("the whole diagram may be on one line", () => {
 		const ast = parse(
-			"sequenceDiagram;Alice->Bob: Hello Bob;Bob-->Alice: I am good thanks!;",
+			"sequence;Alice->Bob: Hello Bob;Bob-->Alice: I am good thanks!;",
 		);
 		expect(messages(ast).map((m) => m.label)).toEqual([
 			"Hello Bob",
@@ -1353,14 +1353,14 @@ describe("metadata", () => {
 
 	test("comment lines and blank lines are skipped", () => {
 		const ast = parse(
-			"%% Payment flow\n\n    sequenceDiagram\n\n    %% A->>B: not a message\n    Client->>Payments: Charge card\n",
+			"%% Payment flow\n\n    sequence\n\n    %% A->>B: not a message\n    Client->>Payments: Charge card\n",
 		);
 		expect(messages(ast).map((m) => m.label)).toEqual(["Charge card"]);
 	});
 
 	test("an init directive can turn off the mirrored participants", () => {
 		const ast = parse(
-			"%%{init: {'sequence': {'mirrorActors': false}}}%%\nsequenceDiagram\nAlice->Bob: Hello",
+			"%%{init: {'sequence': {'mirrorActors': false}}}%%\nsequence\nAlice->Bob: Hello",
 		);
 		expect(ast.mirrorActors).toBe(false);
 		expect(messages(ast)).toHaveLength(1);
@@ -1368,23 +1368,20 @@ describe("metadata", () => {
 	});
 
 	test("%%{wrap}%% turns wrapping on for the diagram", () => {
-		expect(parse("sequenceDiagram\n%%{wrap}%%\nAlice->Bob: Hello").wrap).toBe(
-			true,
-		);
+		expect(parse("sequence\n%%{wrap}%%\nAlice->Bob: Hello").wrap).toBe(true);
 		expect(
-			parse("%%{init: {'theme': 'dark'}}%%\nsequenceDiagram\nAlice->Bob: Hello")
-				.wrap,
+			parse("%%{init: {'theme': 'dark'}}%%\nsequence\nAlice->Bob: Hello").wrap,
 		).toBe(false);
 	});
 
-	test("the header is sequenceDiagram, and nothing else", () => {
+	test("the header is sequence, and nothing else", () => {
 		for (const source of [
 			"A->>B: hi",
-			"sequence\n  A->>B: hi",
+			"Sequence\n  A->>B: hi",
 			"SEQUENCEDIAGRAM\n  A->>B: hi",
 		]) {
 			expect(errors(source)[0]).toMatchObject({
-				message: "A sequence diagram starts with sequenceDiagram.",
+				message: "A sequence diagram starts with sequence.",
 				line: 1,
 				col: 1,
 			});
@@ -1393,7 +1390,7 @@ describe("metadata", () => {
 
 	test("every diagram has its boxes, wrap, and mirrorActors", () => {
 		expect(parse(d("A->>B: hi"))).toEqual({
-			type: "sequenceDiagram",
+			type: "sequence",
 			participants: [
 				{ id: "A", kind: "participant" },
 				{ id: "B", kind: "participant" },
@@ -1407,8 +1404,14 @@ describe("metadata", () => {
 		});
 	});
 
+	test("sequenceDiagram, as Mermaid has it, is read the same", () => {
+		expect(parse("sequenceDiagram\n  A->>B: hi")).toEqual(
+			parse("sequence\n  A->>B: hi"),
+		);
+	});
+
 	test("a second header is an error", () => {
-		expect(errors(d("sequenceDiagram"))[0]?.message).toMatch(/appears once/);
+		expect(errors(d("sequence"))[0]?.message).toMatch(/appears once/);
 	});
 });
 
@@ -1425,7 +1428,7 @@ describe("the parser always returns", () => {
 		["box", d("box Purple Team", "participant A", "end", "A->>B: hi")],
 		["par_over", d("par_over x", "  A->>B: hi", "end")],
 		["a stray end", d("A->>B: hi", "end")],
-		["only end", "sequenceDiagram\nend"],
+		["only end", "sequence\nend"],
 		["end end end", d("end end end", "end")],
 		["unclosed blocks", d("loop a", "alt b", "par c", "critical d", "box e")],
 		["branch words alone", d("else", "and", "option", "end")],
@@ -1634,7 +1637,7 @@ describe("round-trip: parse → toPlaintext → parse", () => {
 		],
 		[
 			"an init directive",
-			"%%{init: {'sequence': {'mirrorActors': false}}}%%\nsequenceDiagram\n  Alice->Bob: Hello\n  accDescr: One line",
+			"%%{init: {'sequence': {'mirrorActors': false}}}%%\nsequence\n  Alice->Bob: Hello\n  accDescr: One line",
 		],
 	];
 
@@ -1666,7 +1669,7 @@ describe("round-trip: parse → toPlaintext → parse", () => {
 		);
 		expect(new SequenceRenderer(ast).toPlaintext()).toBe(
 			[
-				"sequenceDiagram",
+				"sequence",
 				"  title Sign in",
 				"  box Purple Front",
 				'    participant U@{ "type": "boundary" } as User',

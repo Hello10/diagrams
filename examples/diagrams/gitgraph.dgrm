@@ -1,4 +1,4 @@
-gitGraph LR:
+gitgraph LR:
   title Release flow
   accTitle: Release flow
   accDescr {

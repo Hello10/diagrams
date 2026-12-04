@@ -1,4 +1,4 @@
-stateDiagram-v2
+state
   accTitle: Order processing lifecycle
 
   %% Start/end markers + labeled transitions

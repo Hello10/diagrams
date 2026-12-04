@@ -30,7 +30,7 @@ describe("xychart detect()", () => {
 	});
 
 	test("does not detect other diagram types", () => {
-		expect(xyChart.detect("sequenceDiagram")).toBe(false);
+		expect(xyChart.detect("sequence")).toBe(false);
 		expect(xyChart.detect("quadrantChart")).toBe(false);
 	});
 });

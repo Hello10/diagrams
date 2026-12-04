@@ -5,7 +5,7 @@ import type { DiagramAST } from "../../types.ts";
  * relations between them, lollipop interfaces, notes, namespaces, and the
  * style classes `classDef` defines. `title` comes from front matter. */
 export type ClassDiagramAST = DiagramAST & {
-	type: "classDiagram";
+	type: "class";
 	/** `direction TB | BT | LR | RL`; `TB` when none is written. */
 	direction: ClassDirection;
 	classes: ClassNode[];

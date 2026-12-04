@@ -1,4 +1,4 @@
-classDiagram
+class
   namespace Company.Engineering.Backend {
     class Developer {
       +writeCode() void

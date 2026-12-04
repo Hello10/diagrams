@@ -3,7 +3,7 @@
 `@hello10/diagrams` draws diagrams written as text. A diagram is a few lines of plain text. The library reads it into a typed AST, draws the AST as SVG, and writes the AST back as text. It has no runtime dependencies and needs no browser, so it runs in Node, in a Worker, and on a page.
 
 ```dgrm
-stateDiagram-v2
+state
   [*] --> Draft
   Draft --> Review: submit
   Review --> Draft: changes requested
@@ -15,23 +15,23 @@ Every example in these pages is live. Edit the source and the drawing follows.
 
 ## Diagram types
 
-The first line of a diagram says which type it is.
+Each type has one name, in lowercase, and the first line of a diagram is that name.
 
 | Type | First line | Shows |
 |------|------------|-------|
 | Flowchart | `flowchart` | steps and the decisions between them |
-| Sequence | `sequenceDiagram` | messages between participants, in order |
-| [State](state.md) | `stateDiagram-v2` | the states of a thing and what moves it between them |
-| Class | `classDiagram` | types, their members, and how they relate |
-| User journey | `journey` | the tasks of a journey and how each goes |
+| Sequence | `sequence` | messages between participants, in order |
+| [State](state.md) | `state` | the states of a thing and what moves it between them |
+| Class | `class` | types, their members, and how they relate |
+| Journey | `journey` | the tasks of a journey and how each goes |
 | XY chart | `xychart` | values as bars and lines |
 | Sankey | `sankey` | where a quantity goes |
-| Git graph | `gitGraph` | commits, branches, and merges |
+| Git graph | `gitgraph` | commits, branches, and merges |
 | UI | `ui` | an app's screens, what they show, and what a person can do in them |
-| Story | `persona:` | a user story and its scenarios |
+| Story | none: it opens with `persona:` | a user story and its scenarios |
 | [File tree](filetree.md) | `filetree` | the files and directories of a project |
 
-Eight of these are also Mermaid diagram types. The library reads the syntax Mermaid reads for them, so a diagram written for one works in the other. Each of those pages ends with what differs.
+Eight of these are also Mermaid diagram types. The library reads Mermaid's syntax for them, Mermaid's first lines included, so a diagram written for Mermaid is read as it stands. [Mermaid compatibility](mermaid.md) says what is shared and what differs.
 
 ## Install
 
@@ -45,7 +45,7 @@ pnpm add @hello10/diagrams
 import { parse, render, toPlaintext } from "@hello10/diagrams";
 
 const result = parse(`
-stateDiagram-v2
+state
   [*] --> Draft
   Draft --> Published: approve
 `);

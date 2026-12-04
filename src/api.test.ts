@@ -24,34 +24,34 @@ describe("parse()", () => {
 		}
 	});
 
-	test("parses a sequenceDiagram successfully", () => {
-		const src = `sequenceDiagram\n  Alice ->> Bob: Hello`;
+	test("parses a sequence successfully", () => {
+		const src = `sequence\n  Alice ->> Bob: Hello`;
 		const result = parse(src);
 		expect(result.ok).toBe(true);
 		if (result.ok) {
-			expect(result.ast.type).toBe("sequenceDiagram");
+			expect(result.ast.type).toBe("sequence");
 		}
 	});
 
-	test("parses a stateDiagram-v2 successfully", () => {
-		const src = `stateDiagram-v2\n  [*] --> Idle\n  Idle --> Running`;
+	test("parses a state successfully", () => {
+		const src = `state\n  [*] --> Idle\n  Idle --> Running`;
 		const result = parse(src);
 		expect(result.ok).toBe(true);
 		if (result.ok) {
-			expect(result.ast.type).toBe("stateDiagram");
+			expect(result.ast.type).toBe("state");
 		}
 	});
 
 	test("skips leading comments before detecting diagram type", () => {
-		const src = `%% my diagram\nsequenceDiagram\n  A ->> B: hi`;
+		const src = `%% my diagram\nsequence\n  A ->> B: hi`;
 		const result = parse(src);
 		expect(result.ok).toBe(true);
 	});
 });
 
 describe("render()", () => {
-	test("renders a sequenceDiagram to SVG", () => {
-		const result = parse(`sequenceDiagram\n  Alice ->> Bob: Hello`);
+	test("renders a sequence to SVG", () => {
+		const result = parse(`sequence\n  Alice ->> Bob: Hello`);
 		if (!result.ok) throw new Error("parse failed");
 		const svg = render(result.ast);
 		expect(svg).toContain("<svg");
@@ -64,9 +64,9 @@ describe("render()", () => {
 });
 
 describe("toJSON / fromJSON round-trip", () => {
-	test("serialises and deserialises a sequenceDiagram AST", () => {
+	test("serialises and deserialises a sequence AST", () => {
 		const result = parse(
-			`sequenceDiagram\n  Alice ->> Bob: Hello\n  Bob -->> Alice: World`,
+			`sequence\n  Alice ->> Bob: Hello\n  Bob -->> Alice: World`,
 		);
 		if (!result.ok) throw new Error("parse failed");
 
@@ -74,18 +74,18 @@ describe("toJSON / fromJSON round-trip", () => {
 		expect(typeof json).toBe("string");
 
 		const restored = fromJSON(json);
-		expect(restored.type).toBe("sequenceDiagram");
+		expect(restored.type).toBe("sequence");
 	});
 });
 
 describe("toPlaintext()", () => {
-	test("converts a sequenceDiagram AST back to plaintext", () => {
-		const src = `sequenceDiagram\n  Alice ->> Bob: Hello`;
+	test("converts a sequence AST back to plaintext", () => {
+		const src = `sequence\n  Alice ->> Bob: Hello`;
 		const result = parse(src);
 		if (!result.ok) throw new Error("parse failed");
 
 		const text = toPlaintext(result.ast);
-		expect(text).toContain("sequenceDiagram");
+		expect(text).toContain("sequence");
 		expect(text).toContain("Alice");
 		expect(text).toContain("Bob");
 	});

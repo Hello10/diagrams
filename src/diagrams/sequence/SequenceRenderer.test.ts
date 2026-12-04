@@ -8,9 +8,9 @@ import { COLOR_ACTIVATION_BKG, COLOR_NOTE_BKG } from "../../style.ts";
 import { SequenceParser } from "./SequenceParser.ts";
 import { SequenceRenderer } from "./SequenceRenderer.ts";
 
-/** Statements under `sequenceDiagram`, one per line. */
+/** Statements under `sequence`, one per line. */
 function d(...lines: string[]): string {
-	return ["sequenceDiagram", ...lines.map((line) => `  ${line}`)].join("\n");
+	return ["sequence", ...lines.map((line) => `  ${line}`)].join("\n");
 }
 
 function svgOf(src: string): string {
@@ -772,7 +772,7 @@ describe("text", () => {
 	test("%%{wrap}%% wraps every message and note that does not say nowrap", () => {
 		const long =
 			"this note runs on and on and should be broken into several lines";
-		const src = `sequenceDiagram\n%%{wrap}%%\nA->>B: hi\nNote right of B: ${long}\nNote left of A: nowrap: ${long}`;
+		const src = `sequence\n%%{wrap}%%\nA->>B: hi\nNote right of B: ${long}\nNote left of A: nowrap: ${long}`;
 		expect(texts(src)).toContain(long);
 		expect(of(src, "tspan").length).toBeGreaterThan(1);
 	});
@@ -868,6 +868,6 @@ describe("the diagram", () => {
 	});
 
 	test("an empty diagram still renders", () => {
-		expect(svgOf("sequenceDiagram")).toMatch(/^<svg[\s\S]*<\/svg>$/);
+		expect(svgOf("sequence")).toMatch(/^<svg[\s\S]*<\/svg>$/);
 	});
 });

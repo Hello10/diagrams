@@ -8,7 +8,7 @@ import type { SankeyAST } from "./sankeyTypes.ts";
 
 export class SankeyDiagram extends Diagram<SankeyAST> {
 	readonly type = "sankey";
-	readonly name = "Sankey Diagram";
+	readonly name = "Sankey";
 
 	/** `sankey` or `sankey-beta`, the two headers Mermaid's detector takes. */
 	detect(firstLine: string): boolean {

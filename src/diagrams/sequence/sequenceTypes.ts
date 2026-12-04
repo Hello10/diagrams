@@ -3,7 +3,7 @@ import type { DiagramAST } from "../../types.ts";
 // ─── AST types ────────────────────────────────────────────────────────────────
 
 export type SequenceDiagramAST = DiagramAST & {
-	type: "sequenceDiagram";
+	type: "sequence";
 	/** Participants in order of appearance, left to right. */
 	participants: Participant[];
 	/** `box … end` groups of participants, in source order. */

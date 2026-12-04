@@ -15,7 +15,7 @@ export type StateDirection = FlowAxis;
  * codes are their characters.
  */
 export type StateDiagramAST = DiagramAST & {
-	type: "stateDiagram";
+	type: "state";
 	/** `direction LR` at the top level; top to bottom unless it says. */
 	direction: StateDirection;
 	/** The states at the top level; a composite holds its own in `children`.

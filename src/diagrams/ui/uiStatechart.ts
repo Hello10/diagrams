@@ -39,7 +39,7 @@ export function statechartAst(
 	transitions: ModeTransition[],
 ): StateDiagramAST {
 	return {
-		type: "stateDiagram",
+		type: "state",
 		direction: "TB",
 		classDefs: {},
 		states: component.modes.map((m) => ({ id: m.name, kind: "state" })),

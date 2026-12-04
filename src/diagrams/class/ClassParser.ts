@@ -93,7 +93,7 @@ export class ClassParser extends SourceParser<ClassDiagramAST> {
 		this.errors.sort((a, b) => a.line - b.line || a.col - b.col);
 
 		const ast: ClassDiagramAST = {
-			type: "classDiagram",
+			type: "class",
 			direction: this.direction,
 			classes: this.classes,
 			relationships: this.relationships,
@@ -109,10 +109,13 @@ export class ClassParser extends SourceParser<ClassDiagramAST> {
 
 	// ─── Document ────────────────────────────────────────────────────────────
 
-	/** `classDiagram` or `classDiagram-v2`, alone on the first line. */
+	/** `class`, alone on the first line. Mermaid's `classDiagram` and
+	 * `classDiagram-v2` are read too. */
 	private parseHeader(): void {
 		this.skipBlank();
-		const head = this.keyword(/classDiagram(?:-v2)?(?![\w-])/y);
+		const head = this.keyword(
+			/class(?=[ \t]*(?:;|%%|\r?\n|$))|classDiagram(?:-v2)?(?![\w-])/y,
+		);
 		if (!head) return;
 		if (!this.endStatement(null)) {
 			this.fail(

@@ -9,7 +9,7 @@ import { parse, render } from "../../api.ts";
 import { assertOk } from "../../testUtils.ts";
 
 function draw(body: string): string {
-	return render(assertOk(parse(`stateDiagram-v2\n${body}`)));
+	return render(assertOk(parse(`state\n${body}`)));
 }
 
 function count(svg: string, needle: string): number {
@@ -350,7 +350,7 @@ describe("accessibility and title", () => {
 
 	test("a front matter title is drawn above the diagram", () => {
 		const svg = render(
-			assertOk(parse("---\ntitle: Simple sample\n---\nstateDiagram-v2\n  a")),
+			assertOk(parse("---\ntitle: Simple sample\n---\nstate\n  a")),
 		);
 		expect(texts(svg)).toEqual(["Simple sample", "a"]);
 	});
