@@ -1,3 +1,4 @@
+story
 persona: &persona(owner)
 action: retire a project that is finished
 benefit: keep the dashboard to live work

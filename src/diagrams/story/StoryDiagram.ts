@@ -1,5 +1,5 @@
 import type { RenderDiagnostics } from "../../diagnostics.ts";
-import { Diagram } from "../../Diagram.ts";
+import { Diagram, opensWith } from "../../Diagram.ts";
 import type { HighlightRange } from "../../highlight.ts";
 import type { ParseResult, RenderOptions } from "../../types.ts";
 import { StoryParser } from "./StoryParser.ts";
@@ -10,9 +10,8 @@ export class StoryDiagram extends Diagram<StoryAST> {
 	readonly type = "story";
 	readonly name = "Story";
 
-	/** A story has no header: it opens with its persona. */
 	detect(firstLine: string): boolean {
-		return /^persona[ \t]*:/.test(firstLine.trim());
+		return opensWith(firstLine, "story");
 	}
 
 	parse(source: string): ParseResult<StoryAST> {

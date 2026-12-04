@@ -150,7 +150,7 @@ describe("canonical source", () => {
 			FLOW,
 			"sequence\n  A->>B: Hello",
 			"state\n  [*] --> A",
-			"persona: Visitor\naction: sign up\nbenefit: start",
+			"story\npersona: Visitor\naction: sign up\nbenefit: start",
 		]) {
 			const ast = assertOk(parse(`${front(...variables)}${diagram}`));
 			const text = toPlaintext(ast);

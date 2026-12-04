@@ -1,4 +1,4 @@
-import { diagramFence, fencedDiagrams, highlight, parse } from "./index.ts";
+import { diagramFence, fencedDiagrams, parse } from "./index.ts";
 
 describe("diagramFence()", () => {
 	test("a dgrm fence holds a diagram its first line picks", () => {
@@ -6,18 +6,11 @@ describe("diagramFence()", () => {
 		expect(diagramFence(" dgrm flow ")).toEqual({ name: "flow" });
 	});
 
-	test("a story fence holds a story", () => {
-		expect(diagramFence("story")).toEqual({ type: "story" });
-		expect(diagramFence("story checkout")).toEqual({
-			type: "story",
-			name: "checkout",
-		});
-	});
-
 	test("any other fence holds no diagram", () => {
 		expect(diagramFence("")).toBeUndefined();
 		expect(diagramFence("ts")).toBeUndefined();
 		expect(diagramFence("mermaid")).toBeUndefined();
+		expect(diagramFence("story")).toBeUndefined();
 		expect(diagramFence("dgrmx")).toBeUndefined();
 	});
 });
@@ -32,7 +25,8 @@ describe("fencedDiagrams()", () => {
 			"  A --> B",
 			"```",
 			"",
-			"```story",
+			"```dgrm",
+			"story",
 			"persona: Author",
 			"```",
 		].join("\n");
@@ -43,7 +37,7 @@ describe("fencedDiagrams()", () => {
 				line: 4,
 				indents: [0, 0],
 			},
-			{ type: "story", source: "persona: Author", line: 9, indents: [0] },
+			{ source: "story\npersona: Author", line: 9, indents: [0, 0] },
 		]);
 	});
 
@@ -97,52 +91,5 @@ describe("fencedDiagrams()", () => {
 		const [diagram] = fencedDiagrams("```dgrm flow\r\nflowchart TD\r\n```\r\n");
 		expect(diagram).toMatchObject({ name: "flow", line: 2 });
 		expect(parse(diagram?.source ?? "").ok).toBe(true);
-	});
-});
-
-describe("a source whose type is given", () => {
-	const story = [
-		"persona: Author",
-		"action: save a spec",
-		"benefit: keep it",
-	].join("\n");
-
-	test("is parsed as that type", () => {
-		expect(parse(story, "story")).toMatchObject({
-			ok: true,
-			ast: { type: "story" },
-		});
-	});
-
-	test("answers in that type's own words when its first line is wrong", () => {
-		const loose = parse(story.replace("persona", "persna"));
-		const held = parse(story.replace("persona", "persna"), "story");
-		expect(loose).toMatchObject({
-			ok: false,
-			errors: [{ message: expect.stringContaining("Unknown diagram type") }],
-		});
-		expect(held.ok).toBe(false);
-		expect(JSON.stringify(held)).not.toContain("Unknown diagram type");
-	});
-
-	test("is highlighted as that type", () => {
-		const source = story.replace("persona", "persna");
-		expect(highlight(source)).toEqual([]);
-		expect(highlight(source, "story").length).toBeGreaterThan(0);
-	});
-
-	test("a type no diagram has is an error", () => {
-		expect(parse("anything", "memo")).toEqual({
-			ok: false,
-			errors: [
-				{
-					message: 'Unknown diagram type "memo"',
-					line: 1,
-					col: 1,
-					severity: "error",
-				},
-			],
-		});
-		expect(highlight("anything", "memo")).toEqual([]);
 	});
 });

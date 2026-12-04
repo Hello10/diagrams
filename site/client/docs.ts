@@ -23,7 +23,6 @@ for (const example of document.querySelectorAll<HTMLElement>(".example")) {
 	const drawing = example.querySelector<HTMLElement>(".drawing");
 	const problems = example.querySelector<HTMLElement>(".problems");
 	if (!editor || !drawing || !problems) continue;
-	const type = example.dataset.type;
 
 	const open = document.createElement("a");
 	open.className = "open";
@@ -34,13 +33,13 @@ for (const example of document.querySelectorAll<HTMLElement>(".example")) {
 	link();
 	example.querySelector(".example-source")?.append(open);
 
-	paintHighlights(editor, type);
+	paintHighlights(editor);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	editor.addEventListener("input", () => {
-		paintHighlights(editor, type);
+		paintHighlights(editor);
 		clearTimeout(timer);
 		timer = setTimeout(() => {
-			const reading = read(editorText(editor), type);
+			const reading = read(editorText(editor));
 			if (reading.svg !== undefined) drawing.innerHTML = reading.svg;
 			drawing.classList.toggle("stale", reading.failed);
 			listProblems(problems, reading);

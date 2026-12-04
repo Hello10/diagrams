@@ -9,6 +9,7 @@ import { StoryDiagram } from "./StoryDiagram.ts";
 import type { StoryAST } from "./storyTypes.ts";
 
 const SOURCE = [
+	"story",
 	"persona: &persona(visitor)",
 	"action: sign up",
 	"benefit: start within a minute",
@@ -30,7 +31,7 @@ const SOURCE = [
 const ast = () => assertOk<StoryAST>(parse(SOURCE));
 
 describe("story rendering", () => {
-	test("is detected by its persona line", () => {
+	test("is detected by its first line", () => {
 		expect(ast().type).toBe("story");
 	});
 
@@ -58,6 +59,7 @@ describe("story rendering", () => {
 	test("frames a group, and an alternative that is several conditions", () => {
 		const frames = (step: string) => {
 			const source = [
+				"story",
 				"persona: a",
 				"action: b",
 				"benefit: c",
@@ -142,15 +144,16 @@ describe("story rendering", () => {
 
 describe("story highlighting", () => {
 	test("says what each stretch of a scenario is", () => {
-		const text = SOURCE.split("\n").slice(0, 9).join("\n");
+		const text = SOURCE.split("\n").slice(0, 10).join("\n");
 		const spans = highlightSpans(text, new StoryDiagram().highlight(text));
 		const line = (n: number) =>
 			spans
 				.filter((s) => s.line === n)
 				.map((s) => `${s.kind}:${text.slice(s.from, s.to)}`);
-		expect(line(1)).toEqual(["keyword:persona", "type:&persona(visitor)"]);
-		expect(line(5)).toEqual(["keyword:scenario", "type:Sign up"]);
-		expect(line(6)).toEqual([
+		expect(line(1)).toEqual(["keyword:story"]);
+		expect(line(2)).toEqual(["keyword:persona", "type:&persona(visitor)"]);
+		expect(line(6)).toEqual(["keyword:scenario", "type:Sign up"]);
+		expect(line(7)).toEqual([
 			"keyword:given",
 			"label:a",
 			"label:person",
@@ -165,11 +168,11 @@ describe("story highlighting", () => {
 			"label:owner",
 			"operator:)",
 		]);
-		expect(line(7).slice(-2)).toEqual([
+		expect(line(8).slice(-2)).toEqual([
 			"label:click",
 			"handle:&&app(SignUp #submit)",
 		]);
-		expect(line(9)).toEqual([
+		expect(line(10)).toEqual([
 			"keyword:emits",
 			"event:account.created",
 			"property:(account)",

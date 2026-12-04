@@ -24,7 +24,7 @@ function place(
 /** The errors and warnings of every diagram in a Markdown document. */
 export function markdownProblems(markdown: string): ParseError[] {
 	return fencedDiagrams(markdown).flatMap((fence) =>
-		read(fence.source, fence.type).problems.map((problem) => ({
+		read(fence.source).problems.map((problem) => ({
 			...problem,
 			...place(fence, problem.line, problem.col),
 		})),
@@ -34,7 +34,7 @@ export function markdownProblems(markdown: string): ParseError[] {
 /** The highlighting of every diagram in a Markdown document. */
 export function markdownHighlight(markdown: string): HighlightRange[] {
 	return fencedDiagrams(markdown).flatMap((fence) =>
-		highlight(fence.source, fence.type).map(({ line, col, endCol, kind }) => {
+		highlight(fence.source).map(({ line, col, endCol, kind }) => {
 			const at = place(fence, line, col);
 			return { ...at, endCol: endCol + at.col - col, kind };
 		}),
@@ -70,7 +70,7 @@ export function extendMarkdownIt(md: MarkdownIt): MarkdownIt {
 
 		// markdown-it ends the source with a line break the document's own
 		// reading (`fencedDiagrams`) leaves off; without it both count lines alike.
-		const reading = read(token.content.replace(/\n$/, ""), fence.type);
+		const reading = read(token.content.replace(/\n$/, ""));
 		// The fence is on the line before its source's first.
 		const fenceLine = (token.map?.[0] ?? 0) + 1;
 		const problems = reading.problems

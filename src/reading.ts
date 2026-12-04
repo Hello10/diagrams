@@ -11,9 +11,8 @@ export type Reading = {
 	failed: boolean;
 };
 
-/** `type` is the diagram type, where the place the source sits in gives it. */
-export function read(source: string, type?: string): Reading {
-	const result = parse(source, type);
+export function read(source: string): Reading {
+	const result = parse(source);
 	const problems = result.ok ? (result.warnings ?? []) : result.errors;
 	const ast = result.ok ? result.ast : result.partialAst;
 	try {

@@ -71,16 +71,15 @@ function markdown(): Markdown {
 			return plainFence?.(tokens, index, options, env, self) ?? "";
 		}
 		const source = token.content.replace(/\n$/, "");
-		const reading = read(source, fence.type);
+		const reading = read(source);
 		const problems = reading.problems
 			.map(
 				({ severity, line, message }) =>
 					`<li class="${severity}">${escape(`${line}: ${message}`)}</li>`,
 			)
 			.join("");
-		const type = fence.type ? ` data-type="${escape(fence.type)}"` : "";
 		return [
-			`<figure class="example"${type}>`,
+			`<figure class="example">`,
 			`<div class="example-source"><div class="editor" contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-multiline="true" aria-label="Diagram source">${escape(source)}</div></div>`,
 			`<div class="example-result"><ul class="problems">${problems}</ul><div class="drawing${reading.failed ? " stale" : ""}">${reading.svg ?? ""}</div></div>`,
 			"</figure>\n",

@@ -11,8 +11,8 @@ import type {
 /**
  * The one reader of story source.
  *
- * A story is a list of fields, one to a line, each a keyword, a colon, and
- * its text: `persona:`, `action:`, and `benefit:`, then scenarios. A
+ * A story is `story`, alone on its line, then a list of fields, one to a
+ * line, each a keyword, a colon, and its text: `persona:`, `action:`, and `benefit:`, then scenarios. A
  * scenario is a name, one `given:`, and one or more `when:` and `then:`
  * pairs, with an `emits:` after the `then:` an event happens at. A line
  * that starts with no keyword carries on the text of the field before it.
@@ -34,6 +34,7 @@ const KEYWORDS = [
 ] as const;
 type Keyword = (typeof KEYWORDS)[number];
 
+const HEADER = /story(?![\w-])/y;
 const FIELD = new RegExp(`(${KEYWORDS.join("|")})[ \\t]*:`, "y");
 const QUALIFIER = /@(?:now|next|\d+(?:\.\d+\.\d+)?)(?![\w.])/y;
 const EVENT = /^([\w.-]+)(?:\(([^()]*)\))?$/;
@@ -57,6 +58,7 @@ export class StoryParser extends SourceParser<StoryAST> {
 	private next = 0;
 
 	protected read(): StoryAST {
+		this.readHeader();
 		const fields = this.readFields();
 		const ast: StoryAST = {
 			type: "story",
@@ -149,6 +151,26 @@ export class StoryParser extends SourceParser<StoryAST> {
 			);
 		}
 		return ast;
+	}
+
+	// ─── Header ──────────────────────────────────────────────────────────────
+
+	/** `story`, alone on its line. A source without it is read on, so that
+	 * what else is wrong with it is reported too. */
+	private readHeader(): void {
+		this.skipBlank();
+		if (!this.keyword(HEADER)) {
+			this.fail("A story starts with story.", this.at);
+			return;
+		}
+		this.skipSpaces();
+		if (this.at < this.src.length && this.src[this.at] !== "\n") {
+			this.fail(
+				`Unexpected ${this.describeHere()} after story: the fields start on the next line.`,
+				this.at,
+			);
+		}
+		this.skipLine();
 	}
 
 	// ─── Fields ──────────────────────────────────────────────────────────────

@@ -13,7 +13,7 @@ describe("the pages of docs/", () => {
 
 		test(`${name}: every diagram reads with nothing to report`, () => {
 			const reported = fencedDiagrams(source).flatMap((fence) =>
-				read(fence.source, fence.type).problems.map(
+				read(fence.source).problems.map(
 					(problem) =>
 						`${name}.md:${fence.line + problem.line - 1} ${problem.message}`,
 				),
@@ -61,7 +61,8 @@ describe("renderDoc()", () => {
 			"  A --> B",
 			"```",
 			"",
-			"```story",
+			"```dgrm",
+			"story",
 			"persona: Author",
 			"```",
 			"",
@@ -91,14 +92,12 @@ describe("renderDoc()", () => {
 		expect(content).toMatch(/<div class="drawing"><svg /);
 	});
 
-	test("a story says its type, and lists what is wrong with it", () => {
-		expect(content).toContain('<figure class="example" data-type="story">');
+	test("a diagram that does not read lists what is wrong with it", () => {
 		expect(content).toMatch(/<li class="error">\d+: /);
 	});
 
 	test("any other fenced block is left as code", () => {
 		expect(content).toContain("const a = 1 &lt; 2;");
-		expect(content).not.toContain('data-type="ts"');
 	});
 });
 

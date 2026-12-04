@@ -529,6 +529,7 @@ export class StoryRenderer extends DiagramRenderer<StoryAST> {
 	toPlaintext(): string {
 		const { persona, action, benefit, scenarios } = this.ast;
 		const lines = [
+			"story",
 			`persona: ${writeParts(persona)}`,
 			`action: ${writeParts(action)}`,
 			`benefit: ${writeParts(benefit)}`,

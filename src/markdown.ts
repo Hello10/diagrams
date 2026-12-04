@@ -1,20 +1,14 @@
 /**
  * Diagrams written inside a Markdown document, each in a fenced code block.
- * The first word after the fence says what the block holds: `dgrm` is a
- * diagram of any type, which its first line picks, and `story` is a story.
- * A second word names the diagram.
+ * `dgrm` after the fence says the block holds a diagram, of the type its
+ * first line names. A second word names the diagram.
  */
 
-/** The diagram type each fence word fixes. `dgrm` fixes none. */
-const FENCE_WORDS = new Map<string, string | undefined>([
-	["dgrm", undefined],
-	["story", "story"],
-]);
+/** The word after a fence that holds a diagram. */
+const FENCE_WORD = "dgrm";
 
 /** What a fence says of the diagram it holds. */
 export type DiagramFence = {
-	/** The type the fence fixes. Absent where the source's first line picks. */
-	type?: string;
 	/** The name written after the fence word. */
 	name?: string;
 };
@@ -34,12 +28,8 @@ export type FencedDiagram = DiagramFence & {
  */
 export function diagramFence(info: string): DiagramFence | undefined {
 	const [word, name] = info.trim().split(/\s+/);
-	if (word === undefined || !FENCE_WORDS.has(word)) return undefined;
-	const type = FENCE_WORDS.get(word);
-	return {
-		...(type === undefined ? {} : { type }),
-		...(name === undefined ? {} : { name }),
-	};
+	if (word !== FENCE_WORD) return undefined;
+	return name === undefined ? {} : { name };
 }
 
 /**

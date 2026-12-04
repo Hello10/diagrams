@@ -1,4 +1,3 @@
-import type { Diagram } from "./Diagram.ts";
 // Explicit registration of built-in diagram types.
 import { ClassDiagram } from "./diagrams/class/index.ts";
 import { FileTreeDiagram } from "./diagrams/filetree/index.ts";
@@ -35,14 +34,11 @@ registerDiagram(new FileTreeDiagram());
 /**
  * Parse a plaintext diagram source string into a JSON AST.
  *
- * The first non-trivial line is used to detect the diagram type, unless
- * `type` gives it: the place a source sits in may say what it holds, as a
- * `story` fence in a Markdown document does.
+ * The first non-trivial line names the diagram type.
  * Returns a ParseResult — never throws.
  */
 export function parse<AST extends DiagramAST = DiagramAST>(
 	original: string,
-	type?: string,
 ): ParseResult<AST> {
 	const settings = readDocumentSettings(original);
 	const source = settings.body;
@@ -56,16 +52,13 @@ export function parse<AST extends DiagramAST = DiagramAST>(
 		};
 	}
 
-	const diagram = diagramOf(firstLine, type);
+	const diagram = detectDiagram(firstLine);
 	if (!diagram) {
 		return {
 			ok: false,
 			errors: [
 				{
-					message:
-						type === undefined
-							? `Unknown diagram type. First line: "${firstLine}"`
-							: `Unknown diagram type "${type}"`,
+					message: `Unknown diagram type. First line: "${firstLine}"`,
 					line: 1,
 					col: 1,
 					severity: "error",
@@ -94,13 +87,12 @@ export function parse<AST extends DiagramAST = DiagramAST>(
  * Classify a source string for syntax highlighting: spans of source text with
  * a kind, in order and never overlapping. Editor-neutral, and works on
  * half-typed source: each diagram highlights from the same reading it parses
- * with. Never throws. A source of no known type gets no spans. `type` is as
- * for `parse`.
+ * with. Never throws. A source of no known type gets no spans.
  */
-export function highlight(source: string, type?: string): HighlightSpan[] {
+export function highlight(source: string): HighlightSpan[] {
 	const { body, block } = readDocumentSettings(source);
 	const firstLine = getFirstMeaningfulLine(body);
-	const diagram = firstLine ? diagramOf(firstLine, type) : undefined;
+	const diagram = firstLine ? detectDiagram(firstLine) : undefined;
 	if (!diagram) return [];
 	const ranges = diagram.highlight(body);
 	// Front matter is settings, not diagram: one directive.
@@ -167,12 +159,6 @@ export function toPlaintext(ast: DiagramAST): string {
 }
 
 // ─── Internal helpers ─────────────────────────────────────────────────────────
-
-/** The diagram a source is: the type it is said to be, or the one its
- * first line picks. */
-function diagramOf(firstLine: string, type?: string): Diagram | undefined {
-	return type === undefined ? detectDiagram(firstLine) : getDiagram(type);
-}
 
 function getFirstMeaningfulLine(source: string): string | undefined {
 	for (const line of source.split("\n")) {

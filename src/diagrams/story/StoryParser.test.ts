@@ -6,7 +6,7 @@
 import { StoryParser } from "./StoryParser.ts";
 import { type StoryAST, type StoryExpr, storyRuns } from "./storyTypes.ts";
 
-const HEAD = ["persona: Author", "action: write", "benefit: ship"];
+const HEAD = ["story", "persona: Author", "action: write", "benefit: ship"];
 
 /** A story with one scenario holding `steps`. */
 function story(...steps: string[]): string {
@@ -68,7 +68,9 @@ describe("a story", () => {
 
 	test("a persona can be a reference", () => {
 		const ast = astOf(
-			["persona: &persona(visitor)", "action: a", "benefit: b"].join("\n"),
+			["story", "persona: &persona(visitor)", "action: a", "benefit: b"].join(
+				"\n",
+			),
 		);
 		expect(ast.persona).toEqual([
 			{ kind: "reference", type: "persona", id: "visitor" },
@@ -76,18 +78,30 @@ describe("a story", () => {
 	});
 
 	test("needs all three lines", () => {
-		expect(errorsOf("persona: Author\naction: write")).toEqual([
-			"1:1 A story needs persona:, action:, and benefit:. Missing: benefit.",
+		expect(errorsOf("story\npersona: Author\naction: write")).toEqual([
+			"2:1 A story needs persona:, action:, and benefit:. Missing: benefit.",
 		]);
+	});
+
+	test("starts with story, alone on its line", () => {
+		expect(errorsOf(HEAD.slice(1).join("\n"))).toEqual([
+			"1:1 A story starts with story.",
+		]);
+		expect(
+			errorsOf(["story persona: Author", ...HEAD.slice(2)].join("\n"))[0],
+		).toBe(
+			'1:7 Unexpected "persona:" after story: the fields start on the next line.',
+		);
 	});
 
 	test("each of the three is written once, before the scenarios", () => {
 		expect(errorsOf([...HEAD, "persona: Again"].join("\n"))).toEqual([
-			"4:1 persona: is written once.",
+			"5:1 persona: is written once.",
 		]);
 		expect(
 			errorsOf(
 				[
+					"story",
 					"persona: Author",
 					"action: write",
 					"scenario: One",
@@ -98,8 +112,8 @@ describe("a story", () => {
 				].join("\n"),
 			),
 		).toEqual([
-			"7:1 benefit: comes before the scenarios.",
-			"1:1 A story needs persona:, action:, and benefit:. Missing: benefit.",
+			"8:1 benefit: comes before the scenarios.",
+			"2:1 A story needs persona:, action:, and benefit:. Missing: benefit.",
 		]);
 	});
 
@@ -113,9 +127,9 @@ describe("a story", () => {
 	});
 
 	test("a line with no keyword and no field before it is an error", () => {
-		expect(errorsOf(["hello there", ...HEAD].join("\n"))[0]).toMatch(
-			/^1:1 Unexpected "hello": a line starts with persona:, /,
-		);
+		expect(
+			errorsOf(["story", "hello there", ...HEAD.slice(1)].join("\n"))[0],
+		).toMatch(/^2:1 Unexpected "hello": a line starts with persona:, /);
 	});
 });
 
@@ -176,13 +190,13 @@ describe("a scenario", () => {
 		const message =
 			"Scenario Example: steps must be given, then when and then in pairs.";
 		expect(errorsOf(story("when: b", "given: a", "then: c"))).toEqual([
-			`6:3 ${message}`,
+			`7:3 ${message}`,
 		]);
-		expect(errorsOf(story("given: a", "when: b"))).toEqual([`5:1 ${message}`]);
+		expect(errorsOf(story("given: a", "when: b"))).toEqual([`6:1 ${message}`]);
 		expect(
 			errorsOf(story("given: a", "when: b", "then: c", "then: d")),
-		).toEqual([`9:3 ${message}`]);
-		expect(errorsOf(story())).toEqual([`5:1 ${message}`]);
+		).toEqual([`10:3 ${message}`]);
+		expect(errorsOf(story())).toEqual([`6:1 ${message}`]);
 	});
 
 	test("names are unique, and a name is needed", () => {
@@ -197,30 +211,30 @@ describe("a scenario", () => {
 			"  when: b",
 			"  then: c",
 		].join("\n");
-		expect(errorsOf(twice)).toEqual(["8:1 Two scenarios are named Same."]);
+		expect(errorsOf(twice)).toEqual(["9:1 Two scenarios are named Same."]);
 		expect(errorsOf([...HEAD, "scenario:"].join("\n"))).toEqual([
-			"4:1 Expected a scenario name.",
+			"5:1 Expected a scenario name.",
 		]);
 	});
 
 	test("an unknown tag is an error", () => {
 		expect(
 			errorsOf([...HEAD, "scenario: @later One", "  given: a"].join("\n"))[0],
-		).toBe('4:11 "@later" is not a verification: write @automated or @manual.');
+		).toBe('5:11 "@later" is not a verification: write @automated or @manual.');
 	});
 
 	test("emits follows a then, and is name(field, field)", () => {
 		expect(
 			errorsOf(story("given: a", "emits: x.y(a)", "when: b", "then: c")),
-		).toEqual(["7:3 emits: follows the then: it happens at."]);
+		).toEqual(["8:3 emits: follows the then: it happens at."]);
 		expect(
 			errorsOf(story("given: a", "when: b", "then: c", "emits: not an event")),
-		).toEqual(["9:10 Expected an event as name(field, field)."]);
+		).toEqual(["10:10 Expected an event as name(field, field)."]);
 	});
 
 	test("a step outside a scenario is an error", () => {
 		expect(errorsOf([...HEAD, "given: a"].join("\n"))).toEqual([
-			"4:1 given: belongs to a scenario.",
+			"5:1 given: belongs to a scenario.",
 		]);
 	});
 });

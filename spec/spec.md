@@ -33,7 +33,7 @@ The first line of a source is the name of its diagram type. Mermaid's header for
 | Git graph | `gitgraph` | `gitGraph` |
 | UI | `ui` | |
 | File tree | `filetree` | |
-| Story | none: opens with `persona:` | |
+| Story | `story` | |
 
 A flowchart header may carry a direction (`flowchart LR`) and, after a `;`, statements. A sequence or state header may share its line with the first statement. A class or Sankey header is alone on its line. A journey, XY chart, or git graph header may share its line with the first statement; an XY chart header may carry an orientation (`xychart horizontal`) and a git graph header a direction (`gitGraph TB:`). Whichever header is written, the AST's `type` is the diagram's name: `sequence`, `state`, `flowchart`, `class`, `journey`, `xychart`, `sankey`, `gitgraph`, `ui`, `story`, or `filetree`.
 
@@ -120,7 +120,7 @@ The library's purpose is to support **living specifications** — documentation 
 | 4 | XY chart | `xychart` (also `xychart-beta`) | Implemented to the Mermaid 12.4.0 grammar (§5.7) |
 | 4 | Sankey | `sankey` (also `sankey-beta`) | Implemented to the Mermaid 12.4.0 grammar (§5.8) |
 | 4 | Git graph | `gitGraph` | Implemented to the Mermaid 12.4.0 grammar (§5.9) |
-| 5 | Story | `story` (no header; opens with `persona:`) | Implemented to §5.10: parser, three-column renderer, links |
+| 5 | Story | `story` | Implemented to §5.10: parser, three-column renderer, links |
 
 ### Further diagram types
 
@@ -310,16 +310,15 @@ The registry is a single global `Map<string, Diagram>`. `detectDiagram(firstLine
 ### 4.4 Top-level API (src/api.ts)
 
 ```ts
-parse(source: string, type?: string): ParseResult<AST>
+parse(source: string): ParseResult<AST>
 render(ast: DiagramAST, options?: RenderOptions): string
 toJSON(ast: DiagramAST): string
 fromJSON(json: string): DiagramAST
 toPlaintext(ast: DiagramAST): string
-highlight(source: string, type?: string): HighlightSpan[]
+highlight(source: string): HighlightSpan[]
 ```
 
 - `parse()` takes any front matter off (§4.7), finds the first line that is not blank and not a `%%` comment or directive, routes through `detectDiagram()`, and runs the matched diagram's parser. It never throws: an empty source, and a first line no registered diagram detects, are each a failed `ParseResult` with one error.
-- `type` names the diagram type where the place a source sits in says what it holds, as a `story` fence in a Markdown document does (§4.12). The source is then read as that type whatever its first line, so a slip on the first line is answered in the type's own words. A type no diagram has is a failed `ParseResult` with one error.
 - `highlight()` finds the diagram the same way and returns its highlighting as spans (§4.9). It never throws.
 - `render()` and `toPlaintext()` look up the diagram by `ast.type` and dispatch. They throw if the type is unregistered, since the AST should not exist without a corresponding registration.
 - `render()` takes two options. `link` says where a drawn thing leads (§5.10, "Links"). `themeVariables` is the faces and colours to draw in.
@@ -495,7 +494,7 @@ The flowchart, state, and class renderers lay out nested scopes (subgraphs, comp
 
 ### 4.12 Diagrams in Markdown
 
-A Markdown document holds a diagram in a fenced code block. The first word after the fence says what the block holds, and a second word names the diagram:
+A Markdown document holds a diagram in a fenced code block. `dgrm` after the fence says the block holds a diagram, and a second word names it:
 
 ````md
 ```dgrm checkout
@@ -503,22 +502,23 @@ flowchart TD
   Cart --> Pay
 ```
 
-```story
+```dgrm
+story
 persona: Author
 action: save a spec
 benefit: keep it
 ```
 ````
 
-A `dgrm` fence holds a diagram of any type, which its first line picks, as in a `.dgrm` file. A `story` fence holds a story (§5.10).
+A `dgrm` fence holds a diagram of any type, which its first line names, as in a `.dgrm` file.
 
 ```ts
-diagramFence(info: string): { type?: string; name?: string } | undefined
+diagramFence(info: string): { name?: string } | undefined
 fencedDiagrams(markdown: string): FencedDiagram[]
 ```
 
-- `diagramFence` reads the text after a fence. `type` is the diagram type the fence fixes, absent for `dgrm`. It returns undefined for a fence that holds something else. A host with a Markdown parser of its own gives it each fence's info string.
-- `fencedDiagrams` finds the diagrams in a document, in order, for a host with no Markdown parser. Each has what `diagramFence` gives, its `source`, the `line` of the document the source starts on, and `indents`, the columns of indentation taken off each source line, so a host can place an error or a highlight span in the document. Its `source` and `type` go to `parse` and `highlight`.
+- `diagramFence` reads the text after a fence. It returns undefined for a fence that holds something else. A host with a Markdown parser of its own gives it each fence's info string.
+- `fencedDiagrams` finds the diagrams in a document, in order, for a host with no Markdown parser. Each has what `diagramFence` gives, its `source`, the `line` of the document the source starts on, and `indents`, the columns of indentation taken off each source line, so a host can place an error or a highlight span in the document. Its `source` goes to `parse` and `highlight`.
 
 A fence is three or more backticks or tildes and may be indented, as inside a list item. It closes at a fence of the same character at least as long, or at the end of the document, so a block still being typed is found. A fence inside another code block is that block's text. `fencedDiagrams` reads fences line by line and knows nothing else of Markdown: a fence inside a block quote is not found.
 
@@ -1993,13 +1993,14 @@ Of the 35 examples in Mermaid's `gitgraph.md`, 34 parse, draw, highlight, and wr
 ### 5.10 Story
 
 **Type key:** `story`
-**Detection:** a story has no header. Its first line opens with `persona:`.
+**Header:** `story`, alone on its line.
 
 A story says who wants a behavior, what they do, and what they get, and gives the behavior as scenarios. It is not a Mermaid type. `StoryParser` is the one reader of the format: the drawing, the errors, and the highlighting all come from it.
 
 #### Grammar
 
 ```
+story
 persona: Visitor
 action: sign up and create a first project
 benefit: start using it within a minute
@@ -2019,7 +2020,7 @@ scenario: @manual Welcome email reads well
 ```
 
 - **Fields.** Every line is a keyword, a colon, and its text. A line that starts with no keyword carries on the text of the field before it. Indentation means nothing.
-- **Story.** `persona:`, `action:`, and `benefit:`, each once, before the scenarios.
+- **Story.** `story` on the first line, then `persona:`, `action:`, and `benefit:`, each once, before the scenarios.
 - **Scenario.** `scenario: [@automated|@manual] Name`. The tag is the scenario's verification and defaults to `@automated`. Names are unique within a story.
 - **Steps.** One `given:`, then one or more `when:` and `then:` pairs in order.
 - **Events.** `emits: name(field, field)` after the `then:` the event happens at. A `then:` may have several.

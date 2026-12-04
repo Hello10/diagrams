@@ -52,9 +52,8 @@ export function editorText(editor: HTMLElement): string {
  * set of highlights, so one editor's are painted along with the others'. */
 const painted = new Map<HTMLElement, Map<string, Range[]>>();
 
-/** Color an editor's text as the library reads it. `type` is the diagram
- * type, where the place the source sits in gives it. */
-export function paintHighlights(editor: HTMLElement, type?: string): void {
+/** Color an editor's text as the library reads it. */
+export function paintHighlights(editor: HTMLElement): void {
 	const all = pieces(editor);
 	const source = all.map((piece) => piece.text).join("");
 	// Chrome leaves a stray newline after everything is deleted, so `:empty`
@@ -63,7 +62,7 @@ export function paintHighlights(editor: HTMLElement, type?: string): void {
 	if (!("highlights" in CSS)) return;
 	const byKind = new Map<string, Range[]>();
 	let at = 0;
-	for (const span of highlight(source, type)) {
+	for (const span of highlight(source)) {
 		// Spans come in order, so the walk through the pieces only moves forward.
 		while (at < all.length - 1) {
 			const piece = all[at] as Piece;

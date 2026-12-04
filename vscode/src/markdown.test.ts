@@ -18,7 +18,8 @@ const DOCUMENT = [
 	"",
 	"- The story:",
 	"",
-	"  ```story",
+	"  ```dgrm",
+	"  story",
 	"  persona: Author",
 	"  action: save a spec",
 	"  benefit: keep it",
@@ -38,11 +39,11 @@ describe("markdownHighlight()", () => {
 		expect(ranges).toContainEqual({
 			line: 11,
 			col: 3,
-			endCol: 10,
+			endCol: 8,
 			kind: "keyword",
 		});
 		expect(new Set(ranges.map((range) => range.line))).toEqual(
-			new Set([4, 5, 11, 12, 13]),
+			new Set([4, 5, 11, 12, 13, 14]),
 		);
 	});
 
@@ -65,14 +66,8 @@ describe("markdownProblems()", () => {
 		).replace("  action: save a spec\n", "");
 		expect(markdownProblems(broken)).toEqual([
 			expect.objectContaining({ line: 6, severity: "error" }),
-			expect.objectContaining({ line: 12, col: 3, severity: "error" }),
+			expect.objectContaining({ line: 13, col: 3, severity: "error" }),
 		]);
-	});
-
-	test("a story fence is read as a story whatever its first line", () => {
-		const [problem] = markdownProblems("```story\nflowchart TD\n```");
-		expect(problem).toMatchObject({ line: 2, severity: "error" });
-		expect(problem?.message).not.toContain("Unknown diagram type");
 	});
 });
 
@@ -111,10 +106,10 @@ describe("extendMarkdownIt()", () => {
 		expect(html).not.toContain("<pre>");
 	});
 
-	test("draws a story fence as a story", () => {
+	test("draws a story", () => {
 		const html = rendered(
-			"story",
-			"persona: Author\naction: save a spec\nbenefit: keep it\n",
+			"dgrm",
+			"story\npersona: Author\naction: save a spec\nbenefit: keep it\n",
 		);
 		expect(html).toContain("<svg");
 		expect(html).toContain("Author");

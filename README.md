@@ -73,7 +73,7 @@ Each type has one name, in lowercase, and the first line of a diagram is that na
 | Sankey | `sankey` | `sankey-beta` |
 | Git graph | `gitgraph` | `gitGraph` |
 | UI | `ui` | — |
-| Story | none: opens with `persona:` | — |
+| Story | `story` | — |
 | File tree | `filetree` | — |
 
 Every type but UI, story, and file tree reads the Mermaid 12.4.0 grammar. Anything a diagram does not recognise is an error with a line and column. A Mermaid front matter block (`---` … `---`) before the keyword gives the diagram its `title`; its `config` is ignored.
@@ -200,7 +200,7 @@ ln -s "$PWD/vscode" ~/.vscode/extensions/hello10.diagrams-0.2.0
 
 Reload the VS Code window after linking, and after each `vp pack`. A ui document is read alone, so what it imports draws as placeholders.
 
-In a Markdown file the extension does the same for each diagram in a fenced block: a `dgrm` fence holds a diagram of any type and a `story` fence holds a story, and a word after either names the diagram. The source is colored and its errors marked in the editor, and VS Code's own Markdown preview draws the diagram in place of its source, with any errors listed above it.
+In a Markdown file the extension does the same for each diagram in a fenced block: a `dgrm` fence holds a diagram of any type, and a word after it names the diagram. The source is colored and its errors marked in the editor, and VS Code's own Markdown preview draws the diagram in place of its source, with any errors listed above it.
 
 ````md
 ```dgrm checkout

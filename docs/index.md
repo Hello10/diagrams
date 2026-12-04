@@ -28,7 +28,7 @@ Each type has one name, in lowercase, and the first line of a diagram is that na
 | Sankey | `sankey` | where a quantity goes |
 | Git graph | `gitgraph` | commits, branches, and merges |
 | UI | `ui` | an app's screens, what they show, and what a person can do in them |
-| Story | none: it opens with `persona:` | a user story and its scenarios |
+| Story | `story` | a user story and its scenarios |
 | [File tree](filetree.md) | `filetree` | the files and directories of a project |
 
 Eight of these are also Mermaid diagram types. The library reads Mermaid's syntax for them, Mermaid's first lines included, so a diagram written for Mermaid is read as it stands. [Mermaid compatibility](mermaid.md) says what is shared and what differs.
@@ -64,7 +64,7 @@ if (result.ok) {
 
 A diagram in a file of its own has the extension `.dgrm`. One extension covers every type, because the first line picks the type.
 
-A diagram in a Markdown document is a fenced block. A `dgrm` fence holds a diagram of any type, and a `story` fence holds a story. A word after either names the diagram.
+A diagram in a Markdown document is a fenced block. A `dgrm` fence holds a diagram of any type, and a word after it names the diagram.
 
 ````md
 ```dgrm checkout
