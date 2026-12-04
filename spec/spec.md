@@ -151,7 +151,6 @@ These Mermaid types exist but don't serve the living-spec goal. Documenting them
 
 - **Analytics / data viz** beyond the two a spec uses to show a measurement (XY chart) and where a quantity goes (Sankey): Pie chart, Quadrant chart, Radar, Treemap, Venn
 - **Task tracking** (dynamic operational state, not spec material): Kanban
-- **Display-only viewer:** TreeView
 - **Redundant with what we already cover:** ZenUML (alternative sequence-diagram syntax — `sequenceDiagram` covers it)
 - **Redundant with a planned type:** C4 (Architecture covers the same need with a lighter, more recent Mermaid surface)
 
