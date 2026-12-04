@@ -1,16 +1,17 @@
-import { parse, render } from "../src/api.ts";
-import classSource from "./diagrams/class.dgrm?raw";
-import filetreeSource from "./diagrams/filetree.dgrm?raw";
-import flowchartSource from "./diagrams/flowchart.dgrm?raw";
-import gitgraphSource from "./diagrams/gitgraph.dgrm?raw";
-import journeySource from "./diagrams/journey.dgrm?raw";
-import sankeySource from "./diagrams/sankey.dgrm?raw";
-import sequenceSource from "./diagrams/sequence.dgrm?raw";
-import stateSource from "./diagrams/state.dgrm?raw";
-import storySource from "./diagrams/story.dgrm?raw";
-import uiSource from "./diagrams/ui.dgrm?raw";
-import xychartSource from "./diagrams/xychart.dgrm?raw";
+import classSource from "../../examples/diagrams/class.dgrm?raw";
+import filetreeSource from "../../examples/diagrams/filetree.dgrm?raw";
+import flowchartSource from "../../examples/diagrams/flowchart.dgrm?raw";
+import gitgraphSource from "../../examples/diagrams/gitgraph.dgrm?raw";
+import journeySource from "../../examples/diagrams/journey.dgrm?raw";
+import sankeySource from "../../examples/diagrams/sankey.dgrm?raw";
+import sequenceSource from "../../examples/diagrams/sequence.dgrm?raw";
+import stateSource from "../../examples/diagrams/state.dgrm?raw";
+import storySource from "../../examples/diagrams/story.dgrm?raw";
+import uiSource from "../../examples/diagrams/ui.dgrm?raw";
+import xychartSource from "../../examples/diagrams/xychart.dgrm?raw";
+import { read } from "../../src/reading.ts";
 import { editorText, paintHighlights } from "./editorHighlight.ts";
+import { sourceFromHash } from "./share.ts";
 
 const EXAMPLES: Record<string, string> = {
 	ui: uiSource,
@@ -190,50 +191,21 @@ function loadExample(key: string) {
 	updatePreview();
 }
 
-function showError(message: string) {
-	errorBox.textContent = message;
-	errorBox.style.display = "block";
-}
-function clearError() {
-	errorBox.style.display = "none";
-	errorBox.textContent = "";
-}
-
 function updatePreview() {
 	const text = editorText(editor);
 	if (!text.trim()) {
 		preview.innerHTML = "";
-		clearError();
+		errorBox.style.display = "none";
 		return;
 	}
-
-	try {
-		const result = parse(text);
-		if (result.ok) {
-			preview.innerHTML = render(result.ast);
-			preview.style.opacity = "1";
-			applyZoom();
-			clearError();
-			return;
-		}
-
-		showError(
-			result.errors.map((e) => `L${e.line}:${e.col} ${e.message}`).join("\n"),
-		);
-		preview.innerHTML = "";
-		if (result.partialAst) {
-			try {
-				preview.innerHTML = render(result.partialAst);
-				preview.style.opacity = "0.5";
-				applyZoom();
-			} catch {
-				preview.innerHTML = "";
-			}
-		}
-	} catch (error) {
-		showError(String(error));
-		preview.innerHTML = "";
-	}
+	const reading = read(text);
+	preview.innerHTML = reading.svg ?? "";
+	preview.style.opacity = reading.failed ? "0.5" : "1";
+	applyZoom();
+	errorBox.textContent = reading.problems
+		.map((e) => `L${e.line}:${e.col} ${e.message}`)
+		.join("\n");
+	errorBox.style.display = reading.problems.length > 0 ? "block" : "none";
 }
 
 const DEBOUNCE_MS = 250;
@@ -262,4 +234,13 @@ window.addEventListener("hashchange", () => {
 applyStoredSourceWidth();
 attachResizer();
 restoreZoom();
-loadExample(readExampleFromUrl() ?? "ui");
+// A link from an example in the docs carries that example's source.
+const shared = sourceFromHash(window.location.hash);
+if (shared === undefined) {
+	loadExample(readExampleFromUrl() ?? "ui");
+} else {
+	exampleSelector.selectedIndex = -1;
+	editor.textContent = shared;
+	paintHighlights(editor);
+	updatePreview();
+}

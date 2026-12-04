@@ -7,13 +7,13 @@ import {
 	highlight,
 	type ParseError,
 } from "../../src/index.ts";
+import { read } from "../../src/reading.ts";
 import {
 	extendMarkdownIt,
 	markdownHighlight,
 	markdownProblems,
 } from "./markdown.ts";
 import { previewPage } from "./previewPage.ts";
-import { read } from "./reading.ts";
 
 const LANGUAGE = "dgrm";
 /** A Markdown document holds diagrams in fenced blocks. */

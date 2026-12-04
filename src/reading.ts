@@ -1,4 +1,5 @@
-import { type ParseError, parse, render } from "../../src/index.ts";
+import { parse, render } from "./api.ts";
+import type { ParseError } from "./types.ts";
 
 /** One reading of a document: what the preview draws and what the editor
  * underlines. */

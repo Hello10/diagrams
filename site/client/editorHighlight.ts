@@ -1,4 +1,4 @@
-import { highlight } from "../src/api.ts";
+import { highlight } from "../../src/api.ts";
 
 /** The editor is a plain-text `contenteditable`, so the browser owns typing,
  * the caret, and undo. Colors are CSS Custom Highlights over ranges of its
@@ -48,7 +48,13 @@ export function editorText(editor: HTMLElement): string {
 		.join("");
 }
 
-export function paintHighlights(editor: HTMLElement): void {
+/** What each editor on the page has painted, by kind. The page has one
+ * set of highlights, so one editor's are painted along with the others'. */
+const painted = new Map<HTMLElement, Map<string, Range[]>>();
+
+/** Color an editor's text as the library reads it. `type` is the diagram
+ * type, where the place the source sits in gives it. */
+export function paintHighlights(editor: HTMLElement, type?: string): void {
 	const all = pieces(editor);
 	const source = all.map((piece) => piece.text).join("");
 	// Chrome leaves a stray newline after everything is deleted, so `:empty`
@@ -57,7 +63,7 @@ export function paintHighlights(editor: HTMLElement): void {
 	if (!("highlights" in CSS)) return;
 	const byKind = new Map<string, Range[]>();
 	let at = 0;
-	for (const span of highlight(source)) {
+	for (const span of highlight(source, type)) {
 		// Spans come in order, so the walk through the pieces only moves forward.
 		while (at < all.length - 1) {
 			const piece = all[at] as Piece;
@@ -70,8 +76,15 @@ export function paintHighlights(editor: HTMLElement): void {
 		if (ranges) ranges.push(range);
 		else byKind.set(span.kind, [range]);
 	}
+	painted.set(editor, byKind);
+	const everywhere = new Map<string, Range[]>();
+	for (const kinds of painted.values()) {
+		for (const [kind, ranges] of kinds) {
+			everywhere.set(kind, [...(everywhere.get(kind) ?? []), ...ranges]);
+		}
+	}
 	CSS.highlights.clear();
-	for (const [kind, ranges] of byKind) {
+	for (const [kind, ranges] of everywhere) {
 		CSS.highlights.set(`hl-${kind}`, new Highlight(...ranges));
 	}
 }

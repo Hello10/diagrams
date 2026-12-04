@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 
-import { diagramExtensions } from "../../src/index.ts";
 import { read } from "./reading.ts";
 
 describe("read()", () => {
@@ -22,7 +21,7 @@ describe("read()", () => {
 	test("warnings ride along with the drawing", () => {
 		// A ui document that imports one the reading cannot see.
 		const source = readFileSync(
-			new URL("../../examples/diagrams/ui/account.dgrm", import.meta.url),
+			new URL("../examples/diagrams/ui/account.dgrm", import.meta.url),
 			"utf8",
 		);
 		const reading = read(source);
@@ -38,16 +37,5 @@ describe("read()", () => {
 			problems: [expect.objectContaining({ line: 1, col: 1 })],
 			failed: true,
 		});
-	});
-});
-
-describe("the extension manifest", () => {
-	test("claims the file extensions the library names", () => {
-		const manifest = JSON.parse(
-			readFileSync(new URL("../package.json", import.meta.url), "utf8"),
-		);
-		expect(manifest.contributes.languages[0].extensions).toEqual([
-			...diagramExtensions,
-		]);
 	});
 });

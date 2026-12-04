@@ -1,0 +1,52 @@
+<div class="columns" id="columns">
+	<div class="col col-source" id="col-source">
+		<div class="col-header with-tools">
+			<span>Source</span>
+			<select id="example-selector" aria-label="Example">
+				<option value="ui">UI</option>
+				<option value="flowchart">Flowchart</option>
+				<option value="sequence">Sequence Diagram</option>
+				<option value="state">State Diagram</option>
+				<option value="class">Class Diagram</option>
+				<option value="gitgraph">Git Graph</option>
+				<option value="xychart">XY Chart</option>
+				<option value="sankey">Sankey</option>
+				<option value="journey">User Journey</option>
+				<option value="story">Story</option>
+				<option value="filetree">File Tree</option>
+			</select>
+		</div>
+		<div
+			class="editor"
+			id="editor"
+			contenteditable="plaintext-only"
+			spellcheck="false"
+			role="textbox"
+			aria-multiline="true"
+			aria-label="Diagram source"
+		></div>
+	</div>
+	<div class="resizer" id="resizer" aria-hidden="true"></div>
+	<div class="col col-preview">
+		<div class="col-header with-tools">
+			<span>Preview</span>
+			<span class="zoom">
+				<button
+					type="button"
+					id="zoom-out"
+					title="Zoom out (⌘ or Ctrl + scroll)"
+				>
+					−
+				</button>
+				<output id="zoom-level">100%</output>
+				<button type="button" id="zoom-in" title="Zoom in (⌘ or Ctrl + scroll)">
+					+
+				</button>
+				<button type="button" id="zoom-reset" title="Actual size">100%</button>
+				<button type="button" id="zoom-fit" title="Fit to width">Fit</button>
+			</span>
+		</div>
+		<div class="preview" id="preview"></div>
+		<div id="error" class="error" style="display: none"></div>
+	</div>
+</div>

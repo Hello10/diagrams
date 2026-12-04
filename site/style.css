@@ -1,0 +1,475 @@
+/* The site wears the library's own default theme: its ink, its text, its
+ * rules and tints. The editor's colours are the ones the examples viewer
+ * has always used. */
+:root {
+	--ink: #1f2937;
+	--text: #333;
+	--soft: #4b5563;
+	--subdued: #777;
+	--line: #ddd;
+	--tint: #f3f4f6;
+	--paper: #fff;
+	--editor: #fafafa;
+	--link: #0550ae;
+	--error: #b42318;
+	--warning: #9a6700;
+	--sans: ui-sans-serif, system-ui, sans-serif;
+	--mono: ui-monospace, SFMono-Regular, monospace;
+}
+
+* {
+	box-sizing: border-box;
+}
+html {
+	scroll-padding-top: 64px;
+}
+body {
+	margin: 0;
+	font-family: var(--sans);
+	color: var(--text);
+	background: var(--paper);
+	line-height: 1.55;
+}
+a {
+	color: var(--link);
+}
+
+/* ─── Top bar ─────────────────────────────────────────────────────────── */
+
+.top {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	height: 48px;
+	padding: 0 20px;
+	background: var(--ink);
+	color: #fff;
+}
+.top a {
+	color: #fff;
+	text-decoration: none;
+}
+.top .brand {
+	font-family: var(--mono);
+	font-size: 14px;
+	font-weight: 600;
+}
+.top nav {
+	display: flex;
+	gap: 20px;
+	font-size: 14px;
+}
+.top nav a:hover {
+	text-decoration: underline;
+}
+
+/* ─── A page of the docs ──────────────────────────────────────────────── */
+
+.layout {
+	display: grid;
+	grid-template-columns: 220px minmax(0, 1fr);
+}
+.side {
+	position: sticky;
+	top: 48px;
+	align-self: start;
+	height: calc(100vh - 48px);
+	overflow: auto;
+	padding: 20px 16px 40px 20px;
+	border-right: 1px solid var(--line);
+	font-size: 14px;
+}
+.side h2 {
+	margin: 16px 0 6px;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+	color: var(--subdued);
+}
+.side h2:first-child {
+	margin-top: 0;
+}
+.side ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.side a {
+	display: block;
+	padding: 3px 8px;
+	border-radius: 4px;
+	color: var(--text);
+	text-decoration: none;
+}
+.side a:hover {
+	background: var(--tint);
+}
+.side a[aria-current="page"] {
+	background: var(--tint);
+	color: var(--ink);
+	font-weight: 600;
+}
+
+.page {
+	min-width: 0;
+	max-width: 1100px;
+	padding: 28px 40px 80px;
+}
+.page h1 {
+	margin: 0 0 12px;
+	font-size: 30px;
+	line-height: 1.2;
+	color: var(--ink);
+}
+.page h2 {
+	margin: 44px 0 10px;
+	padding-top: 16px;
+	border-top: 1px solid var(--line);
+	font-size: 21px;
+	color: var(--ink);
+}
+.page h3 {
+	margin: 28px 0 8px;
+	font-size: 16px;
+	color: var(--ink);
+}
+.page p,
+.page ul,
+.page ol {
+	max-width: 760px;
+}
+.page li {
+	margin: 4px 0;
+}
+.page code {
+	font-family: var(--mono);
+	font-size: 0.9em;
+	background: var(--tint);
+	padding: 1px 4px;
+	border-radius: 3px;
+}
+.page pre {
+	max-width: 760px;
+	overflow: auto;
+	padding: 12px 14px;
+	background: var(--editor);
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	font-size: 13px;
+	line-height: 1.5;
+}
+.page pre code {
+	background: none;
+	padding: 0;
+	font-size: inherit;
+}
+.page .table {
+	overflow: auto;
+	margin: 14px 0;
+}
+.page table {
+	border-collapse: collapse;
+	font-size: 14px;
+}
+.page th,
+.page td {
+	padding: 6px 12px;
+	border: 1px solid var(--line);
+	text-align: left;
+	vertical-align: top;
+}
+.page th {
+	background: var(--tint);
+	color: var(--ink);
+	font-weight: 600;
+}
+.page footer {
+	margin-top: 56px;
+	padding-top: 14px;
+	border-top: 1px solid var(--line);
+	font-size: 13px;
+}
+
+/* ─── An example: its source beside its drawing ───────────────────────── */
+
+.example {
+	display: grid;
+	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+	margin: 16px 0 22px;
+	border: 1px solid var(--line);
+	border-radius: 6px;
+	overflow: hidden;
+}
+.example-source {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	background: var(--editor);
+	border-right: 1px solid var(--line);
+}
+.example .editor {
+	flex: 1;
+	padding: 12px 14px;
+	white-space: pre;
+	overflow-wrap: normal;
+}
+.example .open {
+	align-self: flex-end;
+	margin: 0 10px 8px;
+	font-size: 12px;
+	color: var(--subdued);
+}
+.example-result {
+	min-width: 0;
+	padding: 14px;
+	overflow: auto;
+}
+.drawing svg {
+	display: block;
+	max-width: 100%;
+	height: auto;
+}
+.drawing.stale {
+	opacity: 0.4;
+}
+.problems {
+	list-style: none;
+	margin: 0 0 10px;
+	padding: 0;
+	font-family: var(--mono);
+	font-size: 12px;
+}
+.problems:empty {
+	display: none;
+}
+.problems li {
+	margin: 0;
+}
+.problems .error {
+	color: var(--error);
+}
+.problems .warning {
+	color: var(--warning);
+}
+
+/* ─── The editor ──────────────────────────────────────────────────────── */
+
+.editor {
+	position: relative;
+	overflow: auto;
+	font-family: var(--mono);
+	font-size: 13px;
+	line-height: 1.5;
+	outline: none;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.editor.is-empty::before {
+	content: "Type diagram syntax here...";
+	color: #9ca3af;
+	position: absolute;
+	pointer-events: none;
+}
+::highlight(hl-comment) {
+	color: #8a8f98;
+}
+::highlight(hl-directive) {
+	color: #8a8f98;
+}
+::highlight(hl-keyword) {
+	color: #7c3aed;
+}
+::highlight(hl-type) {
+	color: #0550ae;
+}
+::highlight(hl-string) {
+	color: #0a7f4f;
+}
+::highlight(hl-label) {
+	color: #4b5563;
+}
+::highlight(hl-operator) {
+	color: #9a6700;
+}
+::highlight(hl-property) {
+	color: #6e5494;
+}
+::highlight(hl-data) {
+	color: #0f766e;
+}
+::highlight(hl-handle) {
+	color: #b35900;
+}
+::highlight(hl-mode) {
+	color: #c026d3;
+}
+::highlight(hl-event) {
+	color: #be123c;
+}
+::highlight(hl-operation) {
+	color: #1d7fbf;
+}
+
+/* ─── The playground ──────────────────────────────────────────────────── */
+
+body.wide {
+	display: flex;
+	flex-direction: column;
+	height: 100vh;
+	background: #f9f9f9;
+}
+.columns {
+	display: flex;
+	flex: 1;
+	overflow: hidden;
+}
+.col {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+.col-source {
+	width: 33%;
+	min-width: 200px;
+}
+.col-preview {
+	flex: 1;
+	min-width: 0;
+}
+.col-header {
+	display: flex;
+	align-items: center;
+	height: 38px;
+	flex: none;
+	padding: 0 14px;
+	background: #f1f1f1;
+	border-bottom: 1px solid var(--line);
+	font-size: 12px;
+	font-weight: 600;
+	color: #555;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+}
+.col-header.with-tools {
+	justify-content: space-between;
+}
+.col-header select {
+	padding: 3px 8px;
+	border: 1px solid #ccc;
+	border-radius: 4px;
+	background: #fff;
+	font-size: 12px;
+}
+.columns .editor {
+	flex: 1;
+	min-height: 0;
+	padding: 16px;
+	background: var(--editor);
+}
+.preview {
+	flex: 1;
+	padding: 24px;
+	overflow: auto;
+	background: #fff;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 24px;
+}
+.preview svg {
+	border: 1px solid #eaeaea;
+	background: white;
+	flex: none;
+}
+.zoom {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	text-transform: none;
+	letter-spacing: 0;
+	font-weight: 500;
+}
+.zoom button {
+	border: 1px solid #ccc;
+	background: white;
+	border-radius: 4px;
+	padding: 2px 8px;
+	font-size: 12px;
+	cursor: pointer;
+	color: #333;
+}
+.zoom button:hover {
+	background: #f1f1f1;
+}
+.zoom output {
+	min-width: 44px;
+	text-align: center;
+	font-variant-numeric: tabular-nums;
+	color: #333;
+}
+.error {
+	color: #d32f2f;
+	background: #ffebee;
+	padding: 12px;
+	margin: 12px;
+	border-radius: 4px;
+	font-size: 12px;
+	font-family: monospace;
+	white-space: pre-wrap;
+}
+.resizer {
+	width: 6px;
+	cursor: col-resize;
+	background: transparent;
+	flex: 0 0 6px;
+	position: relative;
+}
+.resizer:hover,
+.resizer.dragging {
+	background: #c0c4cc;
+}
+.resizer::before {
+	content: "";
+	position: absolute;
+	left: 2px;
+	right: 2px;
+	top: 0;
+	bottom: 0;
+	background: #ddd;
+}
+body.resizing {
+	cursor: col-resize;
+	user-select: none;
+}
+body.resizing .editor {
+	pointer-events: none;
+}
+
+/* ─── Narrow screens ──────────────────────────────────────────────────── */
+
+@media (max-width: 860px) {
+	.layout {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.side {
+		position: static;
+		height: auto;
+		border-right: 0;
+		border-bottom: 1px solid var(--line);
+	}
+	.page {
+		padding: 20px 18px 60px;
+	}
+	.example {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.example-source {
+		border-right: 0;
+		border-bottom: 1px solid var(--line);
+	}
+}

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 
+import type { Reading } from "../../src/reading.ts";
 import { DRAWING_STYLE } from "./look.ts";
-import type { Reading } from "./reading.ts";
 
 declare function acquireVsCodeApi(): { postMessage(message: unknown): void };
 

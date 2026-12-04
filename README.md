@@ -4,7 +4,7 @@ Plaintext diagram grammar, parser, and SVG renderer. Parse Mermaid-flavored text
 
 - ESM-only, fully typed (TypeScript)
 - Zero runtime dependencies — no DOM, no canvas, runs in Node, Workers, and the browser
-- Ten diagram types: sequence, state, flowchart, class, user journey, XY chart, Sankey, git graph, ui, and story
+- Eleven diagram types: sequence, state, flowchart, class, user journey, XY chart, Sankey, git graph, ui, story, and file tree
 - Errors are data, not exceptions; partial ASTs on failure
 - Extensible: register new diagram types against the `Diagram` contract
 
@@ -72,8 +72,9 @@ Variables are taken by name. None is derived from another, and Mermaid's named t
 | Git graph | `gitGraph` | — |
 | UI | `ui` | — |
 | Story | none: opens with `persona:` | — |
+| File tree | `filetree` | — |
 
-Every type but UI reads the Mermaid 12.4.0 grammar. Anything a diagram does not recognise is an error with a line and column. A Mermaid front matter block (`---` … `---`) before the keyword gives the diagram its `title`; its `config` is ignored.
+Every type but UI, story, and file tree reads the Mermaid 12.4.0 grammar. Anything a diagram does not recognise is an error with a line and column. A Mermaid front matter block (`---` … `---`) before the keyword gives the diagram its `title`; its `config` is ignored.
 
 The UI diagram has no Mermaid analog. It describes an app's interface as screens, layouts, and components: what each is made of, what it shows, what data it reads and writes, what a person can do in it, and how it looks in each of its modes. One document renders as a storyboard: the flow of screens, then each layout with its actions, each screen inside its layout, and each component in every view, with numbered callouts for what a person can do. The flow and a text rendering are also available on their own. See [spec/spec.md](spec/spec.md) §5.4 for the language and the standard library, and [examples/diagrams/ui.dgrm](examples/diagrams/ui.dgrm) for a worked example. The `uiInk` and `uiAccent` theme variables set the interface color and the callout color; the defaults are neutral.
 
@@ -174,13 +175,17 @@ The grammar reference is [spec/spec.md](spec/spec.md): goals, Mermaid alignment 
 
 Example sources for every type are in [examples/diagrams/](examples/diagrams/).
 
-## Examples viewer
+## Docs
+
+The docs are the Markdown pages in [docs/](docs/), one to a topic. They ship in the package and are served, with every example live, at https://diagrams.hello10.com.
 
 ```sh
-vp run examples
+vp run site         # serve the site, rebuilding a page when its Markdown changes
+vp run site:build   # build it to site/dist
+vp run site:deploy  # build it and put it on diagrams.hello10.com
 ```
 
-Live editor with the rendered SVG beside it. Pick a diagram type from the dropdown; the URL hash tracks the selection.
+The site's playground is a live editor with the drawing beside it. Pick a diagram type from the dropdown; the URL hash tracks the selection.
 
 ## VS Code
 

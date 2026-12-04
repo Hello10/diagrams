@@ -9,12 +9,18 @@ export default defineConfig({
 		ignorePatterns: [
 			...fmt.ignorePatterns,
 			"src/__snapshots__/**",
-			"examples/index.html",
+			"site/*.html",
+			"site/dist/**",
+			"site/public/**",
 		],
 	},
 	test: {
 		globals: true,
-		include: ["src/**/*.test.ts", "vscode/src/**/*.test.ts"],
+		include: [
+			"src/**/*.test.ts",
+			"vscode/src/**/*.test.ts",
+			"site/**/*.test.ts",
+		],
 	},
 	pack: [
 		{

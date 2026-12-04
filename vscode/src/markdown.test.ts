@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 
+import { diagramExtensions } from "../../src/index.ts";
 import {
 	extendMarkdownIt,
 	type MarkdownIt,
@@ -143,6 +144,12 @@ describe("the extension manifest", () => {
 	const manifest = JSON.parse(
 		readFileSync(new URL("../package.json", import.meta.url), "utf8"),
 	);
+
+	test("claims the file extensions the library names", () => {
+		expect(manifest.contributes.languages[0].extensions).toEqual([
+			...diagramExtensions,
+		]);
+	});
 
 	test("wakes for Markdown and offers its preview a plugin", () => {
 		expect(manifest.activationEvents).toContain("onLanguage:markdown");

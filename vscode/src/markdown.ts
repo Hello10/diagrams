@@ -6,8 +6,8 @@ import {
 	highlight,
 	type ParseError,
 } from "../../src/index.ts";
+import { read } from "../../src/reading.ts";
 import { DRAWING_STYLE } from "./look.ts";
-import { read } from "./reading.ts";
 
 /** A place in a fenced diagram's source, as a place in its document. */
 function place(
