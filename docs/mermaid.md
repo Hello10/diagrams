@@ -33,7 +33,7 @@ Each type has one name, and that name is its first line. Mermaid's first line fo
 
 - **Comments.** `%%` to the end of the line.
 - **Front matter.** A block between two `---` lines before the first line. Its `title` is the diagram's title, and its `config.themeVariables` are the colours and fonts the diagram is drawn in. The rest of its `config` is passed over.
-- **Directives.** The `themeVariables` of an `%%{init: …}%%` directive are laid over the front matter's. Any other setting configures Mermaid's own renderer and changes nothing here.
+- **Directives.** The `themeVariables` of an `%%{init: …}%%` directive are laid over the front matter's. A [sequence](sequence.md#wrapping) diagram also reads its `wrap` and `mirrorActors` settings. Any other setting configures Mermaid's own renderer and changes nothing here.
 - **Accessibility.** `accTitle` and `accDescr`.
 - **Styling and links.** `classDef`, `class`, `:::`, `style`, `linkStyle`, and `click`, in the types Mermaid has them in.
 

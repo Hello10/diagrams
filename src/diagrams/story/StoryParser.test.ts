@@ -323,6 +323,25 @@ describe("a step", () => {
 		});
 	});
 
+	test("a qualifier may have a full stop against it", () => {
+		const ast = astOf(
+			story("given: a", "when: b", "then: they are on &&app(Home)@next."),
+		);
+		expect(ast.scenarios[0]?.acts[0]?.then).toEqual({
+			kind: "condition",
+			parts: [
+				{ kind: "text", text: "they are on" },
+				{
+					kind: "element",
+					interface: "app",
+					element: "Home",
+					qualifier: "next",
+				},
+				{ kind: "text", text: "." },
+			],
+		});
+	});
+
 	test("warns when an operator has punctuation against it", () => {
 		const result = new StoryParser(
 			story("given: a OR, failing that, b", "when: c", "then: d"),

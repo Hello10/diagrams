@@ -1,8 +1,26 @@
 /** The pages of the site, in the order the sidebar lists them. A page is
  * a file in `docs/`, named here without its extension. */
 export const NAV: ReadonlyArray<{ group: string; pages: readonly string[] }> = [
-	{ group: "Guide", pages: ["index", "mermaid"] },
-	{ group: "Diagram types", pages: ["state", "filetree"] },
+	{
+		group: "Guide",
+		pages: ["index", "api", "theming", "markdown", "vscode", "mermaid"],
+	},
+	{
+		group: "Diagram types",
+		pages: [
+			"flowchart",
+			"sequence",
+			"state",
+			"class",
+			"journey",
+			"xychart",
+			"sankey",
+			"gitgraph",
+			"ui",
+			"story",
+			"filetree",
+		],
+	},
 ];
 
 /** Where the site is served, and where its source lives. */

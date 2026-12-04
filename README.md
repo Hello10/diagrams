@@ -78,7 +78,7 @@ Each type has one name, in lowercase, and the first line of a diagram is that na
 
 Every type but UI, story, and file tree reads the Mermaid 12.4.0 grammar. Anything a diagram does not recognise is an error with a line and column. A Mermaid front matter block (`---` … `---`) before the keyword gives the diagram its `title`; its `config` is ignored.
 
-The UI diagram has no Mermaid analog. It describes an app's interface as screens, layouts, and components: what each is made of, what it shows, what data it reads and writes, what a person can do in it, and how it looks in each of its modes. One document renders as a storyboard: the flow of screens, then each layout with its actions, each screen inside its layout, and each component in every view, with numbered callouts for what a person can do. The flow and a text rendering are also available on their own. See [spec/spec.md](spec/spec.md) §5.4 for the language and the standard library, and [examples/diagrams/ui.dgrm](examples/diagrams/ui.dgrm) for a worked example. The `uiInk` and `uiAccent` theme variables set the interface color and the callout color; the defaults are neutral.
+The UI diagram has no Mermaid analog. It describes an app's interface as screens, layouts, and components: what each is made of, what it shows, what data it reads and writes, what a person can do in it, and how it looks in each of its modes. One document renders as a storyboard: the flow of screens, then each layout with its actions, each screen inside its layout, and each component in every view, with numbered callouts for what a person can do. The flow and a text rendering are also available on their own. See [docs/ui.md](docs/ui.md) for the language and the standard library, and [examples/diagrams/ui.dgrm](examples/diagrams/ui.dgrm) for a worked example. The `uiInk` and `uiAccent` theme variables set the interface color and the callout color; the defaults are neutral.
 
 ```
 ui
@@ -156,7 +156,7 @@ highlight('ui\n  use "@hello10/diagrams/ui" Text');
 // { line: 1, col: 1, endCol: 3, from: 0, to: 2, kind: "keyword" }, …
 ```
 
-See [spec/spec.md](spec/spec.md) §4.9.
+See [docs/api.md](docs/api.md#highlight).
 
 ## File extension
 
@@ -169,17 +169,13 @@ diagramExtensions;                    // [".dgrm", ".dgrm.txt"]
 isDiagramPath("flows/sign-in.dgrm");  // true
 ```
 
-Use these instead of hard-coding either spelling. See [spec/spec.md](spec/spec.md) §4.10.
-
-## Grammar
-
-The grammar reference is [spec/spec.md](spec/spec.md): goals, Mermaid alignment (what is adopted verbatim, what is additive, where we diverge), architecture, and per-type grammar, AST shape, and coverage.
-
-Example sources for every type are in [examples/diagrams/](examples/diagrams/).
+Use these instead of hard-coding either spelling. See [docs/markdown.md](docs/markdown.md).
 
 ## Docs
 
-The docs are the Markdown pages in [docs/](docs/), one to a topic. They ship in the package and are served, with every example live, at https://diagrams.hello10.com.
+The docs are the Markdown pages in [docs/](docs/): one for each diagram type, and one each for the API, theming, Markdown and files, VS Code, and Mermaid compatibility. They ship in the package and are served, with every example live, at https://diagrams.hello10.com. Start at [docs/index.md](docs/index.md).
+
+Example sources for every type are in [examples/diagrams/](examples/diagrams/).
 
 ```sh
 vp run site         # serve the site, rebuilding a page when its Markdown changes

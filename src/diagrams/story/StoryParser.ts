@@ -36,7 +36,7 @@ type Keyword = (typeof KEYWORDS)[number];
 
 const HEADER = /story(?![\w-])/y;
 const FIELD = new RegExp(`(${KEYWORDS.join("|")})[ \\t]*:`, "y");
-const QUALIFIER = /@(?:now|next|\d+(?:\.\d+\.\d+)?)(?![\w.])/y;
+const QUALIFIER = /@(?:now|next|\d+(?:\.\d+\.\d+)?)(?!\w|\.\w)/y;
 const EVENT = /^([\w.-]+)(?:\(([^()]*)\))?$/;
 
 /** A field as written: its keyword and the stretches of text it has, one
