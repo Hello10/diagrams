@@ -4,6 +4,7 @@
 	"description": "Syntax colors, parse errors, and a live preview for .dgrm files and for diagrams in Markdown",
 	"version": "0.2.0",
 	"publisher": "hello10",
+	"icon": "icon.png",
 	"private": true,
 	"license": "MIT",
 	"repository": {

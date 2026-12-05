@@ -19,17 +19,17 @@ Each type has one name, in lowercase, and the first line of a diagram is that na
 
 | Type | First line | Shows |
 |------|------------|-------|
+| [Class](class.md) | `class` | types, their members, and how they relate |
+| [File Tree](filetree.md) | `filetree` | the files and directories of a project |
 | [Flowchart](flowchart.md) | `flowchart` | steps and the decisions between them |
+| [Git Graph](gitgraph.md) | `gitgraph` | commits, branches, and merges |
+| [Journey](journey.md) | `journey` | the tasks of a journey and how each goes |
+| [Sankey](sankey.md) | `sankey` | where a quantity goes |
 | [Sequence](sequence.md) | `sequence` | messages between participants, in order |
 | [State](state.md) | `state` | the states of a thing and what moves it between them |
-| [Class](class.md) | `class` | types, their members, and how they relate |
-| [Journey](journey.md) | `journey` | the tasks of a journey and how each goes |
-| [XY Chart](xychart.md) | `xychart` | values as bars and lines |
-| [Sankey](sankey.md) | `sankey` | where a quantity goes |
-| [Git Graph](gitgraph.md) | `gitgraph` | commits, branches, and merges |
-| [UI](ui.md) | `ui` | an app's screens, what they show, and what a person can do in them |
 | [Story](story.md) | `story` | a user story and its scenarios |
-| [File Tree](filetree.md) | `filetree` | the files and directories of a project |
+| [UI](ui.md) | `ui` | an app's screens, what they show, and what a person can do in them |
+| [XY Chart](xychart.md) | `xychart` | values as bars and lines |
 
 [Overview](overview.md) shows one small diagram of each.
 

@@ -19,17 +19,17 @@ import { detectDiagram, getDiagram, registerDiagram } from "./registry.ts";
 import { withThemeVariables } from "./style.ts";
 import type { DiagramAST, ParseResult, RenderOptions } from "./types.ts";
 
+registerDiagram(new ClassDiagram());
+registerDiagram(new FileTreeDiagram());
 registerDiagram(new FlowchartDiagram());
+registerDiagram(new GitGraphDiagram());
+registerDiagram(new JourneyDiagram());
+registerDiagram(new SankeyDiagram());
 registerDiagram(new SequenceDiagram());
 registerDiagram(new StateDiagram());
-registerDiagram(new ClassDiagram());
-registerDiagram(new UiDiagram());
-registerDiagram(new GitGraphDiagram());
-registerDiagram(new XyChartDiagram());
-registerDiagram(new SankeyDiagram());
-registerDiagram(new JourneyDiagram());
 registerDiagram(new StoryDiagram());
-registerDiagram(new FileTreeDiagram());
+registerDiagram(new UiDiagram());
+registerDiagram(new XyChartDiagram());
 
 /**
  * Parse a plaintext diagram source string into a JSON AST.

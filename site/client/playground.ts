@@ -14,17 +14,17 @@ import { editorText, paintHighlights } from "./editorHighlight.ts";
 import { sourceFromHash } from "./share.ts";
 
 const EXAMPLES: Record<string, string> = {
-	ui: uiSource,
+	class: classSource,
+	filetree: filetreeSource,
 	flowchart: flowchartSource,
+	gitgraph: gitgraphSource,
+	journey: journeySource,
+	sankey: sankeySource,
 	sequence: sequenceSource,
 	state: stateSource,
-	class: classSource,
-	gitgraph: gitgraphSource,
-	xychart: xychartSource,
-	sankey: sankeySource,
-	journey: journeySource,
 	story: storySource,
-	filetree: filetreeSource,
+	ui: uiSource,
+	xychart: xychartSource,
 };
 
 const SOURCE_WIDTH_KEY = "diagrams-examples:source-width";

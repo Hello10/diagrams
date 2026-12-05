@@ -4,7 +4,7 @@ Plaintext diagram grammar, parser, and SVG renderer. Parse Mermaid-flavored text
 
 - ESM-only, fully typed (TypeScript)
 - Zero runtime dependencies — no DOM, no canvas, runs in Node, Workers, and the browser
-- Eleven diagram types: flowchart, sequence, state, class, journey, xychart, sankey, gitgraph, ui, story, and filetree
+- Eleven diagram types: class, filetree, flowchart, gitgraph, journey, sankey, sequence, state, story, ui, and xychart
 - Errors are data, not exceptions; partial ASTs on failure
 - Extensible: register new diagram types against the `Diagram` contract
 
@@ -64,19 +64,19 @@ Each type has one name, in lowercase, and the first line of a diagram is that na
 
 | Type | First line | Mermaid's, also read |
 |------|------------|----------------------|
+| Class | `class` | `classDiagram`, `classDiagram-v2` |
+| File Tree | `filetree` | — |
 | Flowchart | `flowchart` | `graph`, `flowchart-elk` |
+| Git Graph | `gitgraph` | `gitGraph` |
+| Journey | `journey` | — |
+| Sankey | `sankey` | `sankey-beta` |
 | Sequence | `sequence` | `sequenceDiagram` |
 | State | `state` | `stateDiagram-v2`, `stateDiagram` |
-| Class | `class` | `classDiagram`, `classDiagram-v2` |
-| Journey | `journey` | — |
-| XY Chart | `xychart` | `xychart-beta` |
-| Sankey | `sankey` | `sankey-beta` |
-| Git Graph | `gitgraph` | `gitGraph` |
-| UI | `ui` | — |
 | Story | `story` | — |
-| File Tree | `filetree` | — |
+| UI | `ui` | — |
+| XY Chart | `xychart` | `xychart-beta` |
 
-Every type but UI, story, and file tree reads the Mermaid 12.4.0 grammar. Anything a diagram does not recognise is an error with a line and column. A Mermaid front matter block (`---` … `---`) before the keyword gives the diagram its `title`; its `config` is ignored.
+Every type but file tree, story, and UI reads the Mermaid 12.4.0 grammar. Anything a diagram does not recognise is an error with a line and column. A Mermaid front matter block (`---` … `---`) before the keyword gives the diagram its `title`; its `config` is ignored.
 
 The UI diagram has no Mermaid analog. It describes an app's interface as screens, layouts, and components: what each is made of, what it shows, what data it reads and writes, what a person can do in it, and how it looks in each of its modes. One document renders as a storyboard: the flow of screens, then each layout with its actions, each screen inside its layout, and each component in every view, with numbered callouts for what a person can do. The flow and a text rendering are also available on their own. See [docs/ui.md](docs/ui.md) for the language and the standard library, and [examples/diagrams/ui.dgrm](examples/diagrams/ui.dgrm) for a worked example. The `uiInk` and `uiAccent` theme variables set the interface color and the callout color; the defaults are neutral.
 
@@ -227,4 +227,4 @@ The toolchain is [Vite+](https://viteplus.dev/guide/); all of its configuration 
 
 ## License
 
-[MIT](LICENSE). Copyright (c) 2026 Hello10.
+[MIT](LICENSE). Copyright (c) 2026 Hello10 Inc.

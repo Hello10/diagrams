@@ -2,6 +2,33 @@
 
 One small diagram of each type. A heading leads to the type's page, and each example opens in the playground.
 
+## [Class](class.md)
+
+Types, their members, and how they relate.
+
+```dgrm
+class
+  Animal <|-- Dog
+  class Animal {
+    +String name
+    +speak()
+  }
+```
+
+## [File Tree](filetree.md)
+
+The files and directories of a project.
+
+```dgrm
+filetree
+src/
+  index.ts   # what the package exports
+  api.ts     # parse, render, toPlaintext
+docs/
+  index.md
+README.md
+```
+
 ## [Flowchart](flowchart.md)
 
 The steps of a process and the decisions between them.
@@ -11,6 +38,41 @@ flowchart LR
   Cart --> Paid{Paid?}
   Paid -->|yes| Ship
   Paid -->|no| Cart
+```
+
+## [Git Graph](gitgraph.md)
+
+Commits, branches, and merges.
+
+```dgrm
+gitgraph
+  commit
+  branch feature
+  commit
+  checkout main
+  merge feature
+```
+
+## [Journey](journey.md)
+
+The tasks a person goes through and how each one goes.
+
+```dgrm
+journey
+  section Order
+    Choose a meal: 4: Guest
+    Pay: 2: Guest, Waiter
+```
+
+## [Sankey](sankey.md)
+
+Where a quantity goes.
+
+```dgrm
+sankey
+Pay,Rent,1200
+Pay,Food,500
+Pay,Savings,300
 ```
 
 ## [Sequence](sequence.md)
@@ -35,63 +97,20 @@ state
   Published --> [*]
 ```
 
-## [Class](class.md)
+## [Story](story.md)
 
-Types, their members, and how they relate.
-
-```dgrm
-class
-  Animal <|-- Dog
-  class Animal {
-    +String name
-    +speak()
-  }
-```
-
-## [Journey](journey.md)
-
-The tasks a person goes through and how each one goes.
+A user story and its scenarios.
 
 ```dgrm
-journey
-  section Order
-    Choose a meal: 4: Guest
-    Pay: 2: Guest, Waiter
-```
+story
+persona: Visitor
+action: sign up
+benefit: start within a minute
 
-## [XY Chart](xychart.md)
-
-Values as bars and lines over two axes.
-
-```dgrm
-xychart
-  x-axis [Jan, Feb, Mar]
-  bar [12, 18, 15]
-  line [10, 14, 19]
-```
-
-## [Sankey](sankey.md)
-
-Where a quantity goes.
-
-```dgrm
-sankey
-Pay,Rent,1200
-Pay,Food,500
-Pay,Savings,300
-```
-
-## [Git Graph](gitgraph.md)
-
-Commits, branches, and merges.
-
-```dgrm
-gitgraph
-  commit
-  branch feature
-  commit
-  checkout main
-  merge feature
+scenario: Sign up
+  given: a person with no account
+  when: they sign up
+  then: an account exists
 ```
 
 ## [UI](ui.md)
@@ -111,32 +130,13 @@ ui
 end
 ```
 
-## [Story](story.md)
+## [XY Chart](xychart.md)
 
-A user story and its scenarios.
-
-```dgrm
-story
-persona: Visitor
-action: sign up
-benefit: start within a minute
-
-scenario: Sign up
-  given: a person with no account
-  when: they sign up
-  then: an account exists
-```
-
-## [File Tree](filetree.md)
-
-The files and directories of a project.
+Values as bars and lines over two axes.
 
 ```dgrm
-filetree
-src/
-  index.ts   # what the package exports
-  api.ts     # parse, render, toPlaintext
-docs/
-  index.md
-README.md
+xychart
+  x-axis [Jan, Feb, Mar]
+  bar [12, 18, 15]
+  line [10, 14, 19]
 ```
