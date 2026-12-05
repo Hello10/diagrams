@@ -227,4 +227,4 @@ The toolchain is [Vite+](https://viteplus.dev/guide/); all of its configuration 
 
 ## License
 
-MIT
+[MIT](LICENSE). Copyright (c) 2026 Hello10.
