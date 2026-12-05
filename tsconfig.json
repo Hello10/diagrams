@@ -3,7 +3,12 @@
 	"extends": "@hello10/config-typescript/base",
 	"compilerOptions": {
 		"lib": ["ES2022", "DOM", "DOM.Iterable"],
-		"types": ["vite-plus/test/globals", "vite-plus/client", "node"],
+		"types": [
+			"vite-plus/test/globals",
+			"vite-plus/client",
+			"node",
+			"@diso.io/doc/markdown"
+		],
 		"emitDeclarationOnly": false,
 		"noEmit": true,
 		"sourceMap": true,

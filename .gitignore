@@ -12,6 +12,5 @@ coverage
 .env.*
 !.env.example
 
-# The site's pages, written from docs/ when it is served or built
-site/*.html
-site/public/*.md
+# The site, as built
+site/dist

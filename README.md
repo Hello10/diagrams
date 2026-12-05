@@ -178,9 +178,11 @@ The docs are the Markdown pages in [docs/](docs/): one for each diagram type, an
 Example sources for every type are in [examples/diagrams/](examples/diagrams/).
 
 ```sh
-vp run site         # serve the site, rebuilding a page when its Markdown changes
+vp run site         # serve the site; a page follows its Markdown as it changes
 vp run site:build   # build it to site/dist
 ```
+
+The site is built with [`@diso.io/doc`](https://github.com/Hello10/diso/tree/main/packages/doc). [site/site.ts](site/site.ts) lists its pages, and the build writes each one as HTML with its drawings in it, as Markdown, and into an `llms.txt` and a search index.
 
 The site's playground is a live editor with the drawing beside it. Pick a diagram type from the dropdown; the URL hash tracks the selection.
 
@@ -230,7 +232,7 @@ The toolchain is [Vite+](https://viteplus.dev/guide/); all of its configuration 
 vp run release patch   # or minor, or major
 ```
 
-One command builds, checks and tests, raises the version, and pushes the release commit and its tag. The tag starts the [Release workflow](.github/workflows/release.yml), which publishes the library to npm, the extension to the VS Code Marketplace, and the docs to https://diagrams.hello10.com. The workflow holds no tokens: npm, the Marketplace and GitHub Pages each trust it by its identity.
+One command builds, checks and tests, raises the version, and pushes the release commit and its tag. The tag starts the [Release workflow](.github/workflows/release.yml), which publishes the library to npm and the extension to the VS Code Marketplace. The docs are published to https://diagrams.hello10.com by the [Site workflow](.github/workflows/site.yml) whenever `main` changes. Neither workflow holds tokens: npm, the Marketplace and GitHub Pages each trust them by their identity.
 
 ## License
 

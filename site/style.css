@@ -1,7 +1,10 @@
 /* The site wears the library's own default theme: its ink, its text, its
  * rules and tints. The editor's colours are the ones the examples viewer
- * has always used. */
+ * has always used. The layout is @diso.io/doc's; this file gives it those
+ * colours and adds what is the site's own: an example, the overview, the
+ * editor and the playground. */
 :root {
+	color-scheme: light;
 	--ink: #1f2937;
 	--text: #333;
 	--soft: #4b5563;
@@ -15,188 +18,69 @@
 	--warning: #9a6700;
 	--sans: ui-sans-serif, system-ui, sans-serif;
 	--mono: ui-monospace, SFMono-Regular, monospace;
+
+	--docs-text: var(--text);
+	--docs-quiet: var(--soft);
+	--docs-background: var(--paper);
+	--docs-surface: var(--tint);
+	--docs-line: var(--line);
+	--docs-accent: var(--link);
+	--docs-code-text: var(--text);
+	--docs-font: var(--sans);
+	--docs-mono: var(--mono);
+	--docs-header: 48px;
+	--docs-width: 1100px;
 }
 
 * {
 	box-sizing: border-box;
 }
-html {
-	scroll-padding-top: 64px;
-}
-body {
-	margin: 0;
-	font-family: var(--sans);
-	color: var(--text);
-	background: var(--paper);
-	line-height: 1.55;
-}
-a {
-	color: var(--link);
-}
 
 /* ─── Top bar ─────────────────────────────────────────────────────────── */
 
-.top {
-	position: sticky;
-	top: 0;
-	z-index: 2;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 16px;
-	height: 48px;
-	padding: 0 20px;
+.docs-header {
+	border-bottom: 0;
 	background: var(--ink);
-	color: #fff;
 }
-.top a {
+.docs-header .docs-title {
 	color: #fff;
-	text-decoration: none;
-}
-.top .brand {
 	font-family: var(--mono);
 	font-size: 14px;
 	font-weight: 600;
 }
-.top nav {
-	display: flex;
-	gap: 20px;
-	font-size: 14px;
+.docs-header nav a {
+	color: #fff;
 }
-.top nav a:hover {
+.docs-header nav a:hover {
 	text-decoration: underline;
 }
 
 /* ─── A page of the docs ──────────────────────────────────────────────── */
 
-.layout {
-	display: grid;
-	grid-template-columns: 220px minmax(0, 1fr);
-}
-.side {
-	position: sticky;
-	top: 48px;
-	align-self: start;
-	height: calc(100vh - 48px);
-	overflow: auto;
-	padding: 20px 16px 40px 20px;
-	border-right: 1px solid var(--line);
-	font-size: 14px;
-}
-.side h2 {
-	margin: 16px 0 6px;
-	font-size: 11px;
-	font-weight: 600;
-	letter-spacing: 0.06em;
-	text-transform: uppercase;
-	color: var(--subdued);
-}
-.side h2:first-child {
-	margin-top: 0;
-}
-.side ul {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-}
-.side a {
-	display: block;
-	padding: 3px 8px;
-	border-radius: 4px;
-	color: var(--text);
-	text-decoration: none;
-}
-.side a:hover {
-	background: var(--tint);
-}
-.side a[aria-current="page"] {
-	background: var(--tint);
-	color: var(--ink);
-	font-weight: 600;
-}
-
-.page {
-	min-width: 0;
-	max-width: 1100px;
-	padding: 28px 40px 80px;
-}
-.page h1 {
-	margin: 0 0 12px;
-	font-size: 30px;
-	line-height: 1.2;
+.docs-nav a[aria-current="page"] {
 	color: var(--ink);
 }
-.page h2 {
-	margin: 44px 0 10px;
-	padding-top: 16px;
-	border-top: 1px solid var(--line);
-	font-size: 21px;
+.docs-page h1,
+.docs-page h2,
+.docs-page h3,
+.docs-page th {
 	color: var(--ink);
 }
-.page h3 {
-	margin: 28px 0 8px;
-	font-size: 16px;
-	color: var(--ink);
-}
-.page p,
-.page ul,
-.page ol {
+.docs-page p,
+.docs-page ul,
+.docs-page ol,
+.docs-page pre {
 	max-width: 760px;
 }
-.page li {
-	margin: 4px 0;
-}
-.page code {
-	font-family: var(--mono);
-	font-size: 0.9em;
-	background: var(--tint);
-	padding: 1px 4px;
-	border-radius: 3px;
-}
-.page pre {
-	max-width: 760px;
-	overflow: auto;
-	padding: 12px 14px;
+.docs-page pre {
 	background: var(--editor);
-	border: 1px solid var(--line);
-	border-radius: 6px;
-	font-size: 13px;
-	line-height: 1.5;
-}
-.page pre code {
-	background: none;
-	padding: 0;
-	font-size: inherit;
-}
-.page .table {
-	overflow: auto;
-	margin: 14px 0;
-}
-.page table {
-	border-collapse: collapse;
-	font-size: 14px;
-}
-.page th,
-.page td {
-	padding: 6px 12px;
-	border: 1px solid var(--line);
-	text-align: left;
-	vertical-align: top;
-}
-.page th {
-	background: var(--tint);
-	color: var(--ink);
-	font-weight: 600;
-}
-.page footer {
-	margin-top: 56px;
-	padding-top: 14px;
-	border-top: 1px solid var(--line);
-	font-size: 13px;
 }
 
 /* ─── An example: its source beside its drawing ───────────────────────── */
 
+dgrm-example {
+	display: contents;
+}
 .example {
 	display: grid;
 	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
@@ -259,20 +143,20 @@ a {
 
 /* ─── The overview: each type as a small drawing with its text beside ─── */
 
-.page[data-page="overview"] {
+article[data-path="/overview"] {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 	gap: 14px;
 	align-content: start;
 }
-.page[data-page="overview"] > :not(section) {
+article[data-path="/overview"] > :not(section) {
 	grid-column: 1 / -1;
 }
-.page[data-page="overview"] > h1,
-.page[data-page="overview"] > p {
+article[data-path="/overview"] > h1,
+article[data-path="/overview"] > p {
 	margin: 0;
 }
-.page[data-page="overview"] section {
+article[data-path="/overview"] section {
 	display: grid;
 	grid-template-columns: 240px minmax(0, 1fr);
 	grid-template-rows: auto 1fr;
@@ -281,19 +165,19 @@ a {
 	border: 1px solid var(--line);
 	border-radius: 6px;
 }
-.page[data-page="overview"] h2 {
+article[data-path="/overview"] h2 {
 	grid-column: 2;
 	margin: 0 0 4px;
 	padding: 0;
 	border: 0;
 	font-size: 17px;
 }
-.page[data-page="overview"] section p {
+article[data-path="/overview"] section p {
 	grid-column: 2;
 	margin: 0;
 	font-size: 14px;
 }
-.page[data-page="overview"] .example {
+article[data-path="/overview"] .example {
 	grid-column: 1;
 	grid-row: 1 / span 2;
 	display: flex;
@@ -302,22 +186,22 @@ a {
 	border: 0;
 	border-radius: 0;
 }
-.page[data-page="overview"] .example-source {
+article[data-path="/overview"] .example-source {
 	background: none;
 	border: 0;
 }
-.page[data-page="overview"] .editor {
+article[data-path="/overview"] .editor {
 	display: none;
 }
-.page[data-page="overview"] .example .open {
+article[data-path="/overview"] .example .open {
 	align-self: center;
 	margin: 6px 0 0;
 }
-.page[data-page="overview"] .example-result {
+article[data-path="/overview"] .example-result {
 	padding: 0;
 	overflow: hidden;
 }
-.page[data-page="overview"] .drawing svg {
+article[data-path="/overview"] .drawing svg {
 	width: 100%;
 	height: 140px;
 }
@@ -382,10 +266,10 @@ a {
 
 /* ─── The playground ──────────────────────────────────────────────────── */
 
-body.wide {
+dgrm-playground {
 	display: flex;
 	flex-direction: column;
-	height: 100vh;
+	height: calc(100vh - var(--docs-header));
 	background: #f9f9f9;
 }
 .columns {
@@ -518,18 +402,6 @@ body.resizing .editor {
 /* ─── Narrow screens ──────────────────────────────────────────────────── */
 
 @media (max-width: 860px) {
-	.layout {
-		grid-template-columns: minmax(0, 1fr);
-	}
-	.side {
-		position: static;
-		height: auto;
-		border-right: 0;
-		border-bottom: 1px solid var(--line);
-	}
-	.page {
-		padding: 20px 18px 60px;
-	}
 	.example {
 		grid-template-columns: minmax(0, 1fr);
 	}
@@ -537,7 +409,7 @@ body.resizing .editor {
 		border-right: 0;
 		border-bottom: 1px solid var(--line);
 	}
-	.page[data-page="overview"] {
+	article[data-path="/overview"] {
 		grid-template-columns: minmax(0, 1fr);
 	}
 }

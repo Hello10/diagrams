@@ -2,8 +2,8 @@
 # Release a new version of everything: vp run release patch|minor|major
 #
 # Raises the version, then pushes the release commit and its tag. The tag
-# starts the Release workflow, which publishes the library to npm, the
-# extension to the VS Code Marketplace, and the docs to diagrams.hello10.com.
+# starts the Release workflow, which publishes the library to npm and the
+# extension to the VS Code Marketplace.
 # It starts from a clean working tree.
 set -eu
 cd "$(dirname "$0")/.."
