@@ -19,7 +19,7 @@ A ui document is read on its own. What it imports from another ui document draws
 
 ## Install
 
-The extension is built from the repository and linked into VS Code's extensions folder.
+The extension is not on the VS Code Marketplace yet. Until it is, it is built from the repository and linked into VS Code's extensions folder. These steps are temporary and go when the extension is published.
 
 ```sh
 git clone https://github.com/Hello10/diagrams

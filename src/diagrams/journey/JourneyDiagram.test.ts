@@ -12,7 +12,7 @@ import { highlight, parse, render, toPlaintext } from "../../api.ts";
 import { registerDiagram } from "../../registry.ts";
 import { assertOk } from "../../testUtils.ts";
 import { JourneyDiagram } from "./JourneyDiagram.ts";
-import type { JourneyDiagramAST } from "./journeyTypes.ts";
+import type { JourneyAST } from "./journeyTypes.ts";
 
 const journey = new JourneyDiagram();
 
@@ -24,13 +24,13 @@ const here = dirname(fileURLToPath(import.meta.url));
 
 /** `source`, written back out and read again. */
 function roundTrip(source: string): {
-	ast: JourneyDiagramAST;
+	ast: JourneyAST;
 	text: string;
-	again: JourneyDiagramAST;
+	again: JourneyAST;
 } {
-	const ast = assertOk<JourneyDiagramAST>(parse(source));
+	const ast = assertOk<JourneyAST>(parse(source));
 	const text = toPlaintext(ast);
-	return { ast, text, again: assertOk<JourneyDiagramAST>(parse(text)) };
+	return { ast, text, again: assertOk<JourneyAST>(parse(text)) };
 }
 
 describe("journey detect()", () => {
@@ -49,9 +49,7 @@ describe("journey detect()", () => {
 
 describe("journey through the API", () => {
 	test("parse finds the diagram by its header", () => {
-		const ast = assertOk<JourneyDiagramAST>(
-			parse("journey\n  Make tea: 5: Me"),
-		);
+		const ast = assertOk<JourneyAST>(parse("journey\n  Make tea: 5: Me"));
 		expect(ast.type).toBe("journey");
 		expect(render(ast)).toContain("Make tea");
 	});
@@ -200,7 +198,7 @@ describe("Mermaid's user journey documentation", () => {
 	);
 
 	test("the first example is read as written", () => {
-		expect(assertOk<JourneyDiagramAST>(parse(examples[0] ?? ""))).toEqual({
+		expect(assertOk<JourneyAST>(parse(examples[0] ?? ""))).toEqual({
 			type: "journey",
 			title: "My working day",
 			accTitle: undefined,

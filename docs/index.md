@@ -24,12 +24,14 @@ Each type has one name, in lowercase, and the first line of a diagram is that na
 | [State](state.md) | `state` | the states of a thing and what moves it between them |
 | [Class](class.md) | `class` | types, their members, and how they relate |
 | [Journey](journey.md) | `journey` | the tasks of a journey and how each goes |
-| [XY chart](xychart.md) | `xychart` | values as bars and lines |
+| [XY Chart](xychart.md) | `xychart` | values as bars and lines |
 | [Sankey](sankey.md) | `sankey` | where a quantity goes |
-| [Git graph](gitgraph.md) | `gitgraph` | commits, branches, and merges |
+| [Git Graph](gitgraph.md) | `gitgraph` | commits, branches, and merges |
 | [UI](ui.md) | `ui` | an app's screens, what they show, and what a person can do in them |
 | [Story](story.md) | `story` | a user story and its scenarios |
-| [File tree](filetree.md) | `filetree` | the files and directories of a project |
+| [File Tree](filetree.md) | `filetree` | the files and directories of a project |
+
+[Overview](overview.md) shows one small diagram of each.
 
 Eight of these are also Mermaid diagram types. The library reads Mermaid's syntax for them, Mermaid's first lines included, so a diagram written for Mermaid is read as it stands. [Mermaid compatibility](mermaid.md) says what is shared and what differs.
 

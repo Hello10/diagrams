@@ -11,7 +11,7 @@ import {
 	TO_MARKERS,
 } from "./classText.ts";
 import type {
-	ClassDiagramAST,
+	ClassAST,
 	ClassDirection,
 	ClassInterface,
 	ClassMarker,
@@ -65,7 +65,7 @@ type Operand = { id: string; typeParam?: string };
 /** One side of an arrow as written. */
 type End = { operand: Operand; marker: ClassMarker; cardinality?: string };
 
-export class ClassParser extends SourceParser<ClassDiagramAST> {
+export class ClassParser extends SourceParser<ClassAST> {
 	/** Set by `fail`: the statement being read is abandoned. */
 	private failed = false;
 	private direction: ClassDirection = "TB";
@@ -86,13 +86,13 @@ export class ClassParser extends SourceParser<ClassDiagramAST> {
 	private pendingClasses: Array<{ id: string; name: string; at: number }> = [];
 	private pendingClicks: Array<{ id: string; click: Click; at: number }> = [];
 
-	protected read(): ClassDiagramAST {
+	protected read(): ClassAST {
 		this.parseHeader();
 		this.parseStatements(null);
 		this.applyPending();
 		this.errors.sort((a, b) => a.line - b.line || a.col - b.col);
 
-		const ast: ClassDiagramAST = {
+		const ast: ClassAST = {
 			type: "class",
 			direction: this.direction,
 			classes: this.classes,

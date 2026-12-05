@@ -4,14 +4,14 @@
  */
 
 import { JourneyParser } from "./JourneyParser.ts";
-import type { JourneyDiagramAST } from "./journeyTypes.ts";
+import type { JourneyAST } from "./journeyTypes.ts";
 
 /** Statements under `journey`, one per line. */
 function d(...lines: string[]): string {
 	return ["journey", ...lines.map((line) => `  ${line}`)].join("\n");
 }
 
-function astOf(src: string): JourneyDiagramAST {
+function astOf(src: string): JourneyAST {
 	const result = new JourneyParser(src).parse();
 	if (!result.ok) {
 		throw new Error(

@@ -49,7 +49,7 @@ import type {
 	ParticipantKind,
 	RectStatement,
 	BlockStatement,
-	SequenceDiagramAST,
+	SequenceAST,
 	SequenceStatement,
 } from "./sequenceTypes.ts";
 
@@ -205,7 +205,7 @@ type Section = { label: string; statements: SequenceStatement[] };
 
 // ─── Class entry point ──────────────────────────────────────────────────────
 
-export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
+export class SequenceRenderer extends DiagramRenderer<SequenceAST> {
 	private readonly columns: Column[];
 	private readonly columnOf = new Map<string, Column>();
 	private readonly actorHeight: number;
@@ -219,7 +219,7 @@ export class SequenceRenderer extends DiagramRenderer<SequenceDiagramAST> {
 	protected readonly width: number;
 	protected readonly height: number;
 
-	constructor(ast: SequenceDiagramAST) {
+	constructor(ast: SequenceAST) {
 		super(ast);
 		this.columns = ast.participants.map((participant) => {
 			const lines = labelLines(participant.label ?? participant.id);

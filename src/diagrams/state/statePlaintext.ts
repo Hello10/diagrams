@@ -15,7 +15,7 @@ import {
 	starHome,
 } from "./stateScopes.ts";
 import type {
-	StateDiagramAST,
+	StateAST,
 	StateNode,
 	StateNote,
 	Transition,
@@ -26,7 +26,7 @@ import type {
  * diagram: each state is declared in the composite and region that holds
  * it, and each transition is written where its `[*]` means the same marker.
  */
-export function statePlaintext(ast: StateDiagramAST): string {
+export function statePlaintext(ast: StateAST): string {
 	const index = indexStates(ast);
 	const lines: string[] = [];
 	if (ast.title) lines.push(...titleFrontMatter(ast.title));
@@ -129,7 +129,7 @@ class Writer {
 	private readonly firstInside = new Map<string, number>();
 
 	constructor(
-		ast: StateDiagramAST,
+		ast: StateAST,
 		private readonly index: StateIndex,
 	) {
 		// Each transition goes in the scope that holds both its ends, or the

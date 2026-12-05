@@ -85,6 +85,12 @@ describe("renderDoc()", () => {
 		expect(content).toContain('<h2 id="two-words">');
 	});
 
+	test("a second-level heading and what follows it are a section", () => {
+		expect(content).toMatch(
+			/<\/p>\n<section>\n<h2 id="two-words">[\s\S]*<\/pre>\n<\/section>\n$/,
+		);
+	});
+
 	test("a diagram is drawn, beside its source", () => {
 		expect(content).toMatch(
 			/<figure class="example"><div class="example-source"><div class="editor"[^>]*>flowchart TD\n {2}A --&gt; B<\/div>/,
@@ -114,5 +120,10 @@ describe("buildPages()", () => {
 		const state = pages.find((page) => page.name === "state");
 		expect(state?.html).toContain('<a href="/state" aria-current="page">');
 		expect(state?.html).toContain("<title>State · @hello10/diagrams");
+	});
+
+	test("a page of docs/ says which page it is", () => {
+		const state = pages.find((page) => page.name === "state");
+		expect(state?.html).toContain('<main class="page" data-page="state">');
 	});
 });

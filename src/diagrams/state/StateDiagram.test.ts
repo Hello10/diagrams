@@ -2,7 +2,7 @@ import { parse, render, toPlaintext } from "../../api.ts";
 import { clearRegistry, registerDiagram } from "../../registry.ts";
 import { assertOk } from "../../testUtils.ts";
 import { StateDiagram } from "./StateDiagram.ts";
-import type { StateDiagramAST } from "./stateTypes.ts";
+import type { StateAST } from "./stateTypes.ts";
 
 const stateDiagram = new StateDiagram();
 
@@ -47,7 +47,7 @@ describe("stateDiagram parse()", () => {
 	});
 
 	test("parses states and transitions successfully via global API", () => {
-		const ast = assertOk<StateDiagramAST>(parse(BASIC_STATE));
+		const ast = assertOk<StateAST>(parse(BASIC_STATE));
 		expect(ast.type).toBe("state");
 		expect(ast.transitions).toHaveLength(2);
 	});
@@ -55,14 +55,14 @@ describe("stateDiagram parse()", () => {
 
 describe("stateDiagram render()", () => {
 	test("produces valid SVG output", () => {
-		const ast = assertOk<StateDiagramAST>(parse(BASIC_STATE));
+		const ast = assertOk<StateAST>(parse(BASIC_STATE));
 		const svg = render(ast);
 		expect(svg).toMatch(/^<svg/);
 		expect(svg).toContain("</svg>");
 	});
 
 	test("SVG contains state labels and titles", () => {
-		const ast = assertOk<StateDiagramAST>(
+		const ast = assertOk<StateAST>(
 			parse(`---\ntitle: My Diagram\n---\nstate\n  [*] --> Connected: MyLabel`),
 		);
 		const svg = render(ast);
@@ -81,18 +81,18 @@ state
   note left of Idle: This is a note
   state "Active" as A
   A --> [*]: transition_label`;
-		const ast1 = assertOk<StateDiagramAST>(parse(src));
+		const ast1 = assertOk<StateAST>(parse(src));
 		const text = toPlaintext(ast1);
-		const ast2 = assertOk<StateDiagramAST>(parse(text));
+		const ast2 = assertOk<StateAST>(parse(text));
 		expect(ast2.title).toBe("Diagram Title");
 		expect(ast2.notes).toHaveLength(1);
 		expect(ast2.transitions).toHaveLength(1);
 	});
 	test("round-trip produces structurally equivalent AST for basic state", () => {
-		const ast1 = assertOk<StateDiagramAST>(parse(BASIC_STATE));
+		const ast1 = assertOk<StateAST>(parse(BASIC_STATE));
 
 		const text = toPlaintext(ast1);
-		const ast2 = assertOk<StateDiagramAST>(parse(text));
+		const ast2 = assertOk<StateAST>(parse(text));
 
 		expect(ast2.transitions).toHaveLength(ast1.transitions.length);
 	});
@@ -106,9 +106,9 @@ state
   }
   [*] --> Active`;
 
-		const ast1 = assertOk<StateDiagramAST>(parse(src));
+		const ast1 = assertOk<StateAST>(parse(src));
 		const text = toPlaintext(ast1);
-		const ast2 = assertOk<StateDiagramAST>(parse(text));
+		const ast2 = assertOk<StateAST>(parse(text));
 
 		expect(ast2).toEqual(ast1);
 		expect(ast2.states.map((s) => s.id)).toEqual(["Active"]);
@@ -122,9 +122,9 @@ state
 describe("stateDiagram toPlaintext() writes what parses back to the same diagram", () => {
 	/** The source `src` is written back as; parsing it must give `src`'s AST. */
 	function rewrite(src: string): string {
-		const ast1 = assertOk<StateDiagramAST>(parse(src));
+		const ast1 = assertOk<StateAST>(parse(src));
 		const text = toPlaintext(ast1);
-		const ast2 = assertOk<StateDiagramAST>(parse(text));
+		const ast2 = assertOk<StateAST>(parse(text));
 		expect(ast2).toEqual(ast1);
 		// And writing that again changes nothing.
 		expect(toPlaintext(ast2)).toBe(text);
@@ -294,7 +294,7 @@ describe("stateDiagram toPlaintext() writes what parses back to the same diagram
     a: b; c
     #35;quot; is not a quote
   end note`;
-		const ast = assertOk<StateDiagramAST>(parse(source));
+		const ast = assertOk<StateAST>(parse(source));
 		expect(ast.states[0]).toMatchObject({
 			label: 'say "hi"\ntwice',
 			descriptions: ["costs #1; a::b"],

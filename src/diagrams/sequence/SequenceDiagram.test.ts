@@ -2,7 +2,7 @@ import { parse, render, toPlaintext } from "../../api.ts";
 import { clearRegistry, registerDiagram } from "../../registry.ts";
 import { assertOk } from "../../testUtils.ts";
 import { SequenceDiagram } from "./SequenceDiagram.ts";
-import type { SequenceDiagramAST } from "./sequenceTypes.ts";
+import type { SequenceAST } from "./sequenceTypes.ts";
 
 const sequence = new SequenceDiagram();
 
@@ -43,12 +43,12 @@ describe("sequence detect()", () => {
 
 describe("sequence parse()", () => {
 	test("parses participants", () => {
-		const ast = assertOk<SequenceDiagramAST>(parse(BASIC_SEQUENCE));
+		const ast = assertOk<SequenceAST>(parse(BASIC_SEQUENCE));
 		expect(ast.participants.map((p) => p.id)).toContain("Alice");
 	});
 
 	test("parses messages", () => {
-		const ast = assertOk<SequenceDiagramAST>(parse(BASIC_SEQUENCE));
+		const ast = assertOk<SequenceAST>(parse(BASIC_SEQUENCE));
 		const messages = ast.statements.filter((s) => s.kind === "message");
 		expect(messages).toHaveLength(2);
 	});
@@ -59,7 +59,7 @@ describe("sequence parse()", () => {
   loop Retry
     Alice ->> Bob: Retry
   end`;
-		const ast = assertOk<SequenceDiagramAST>(parse(src));
+		const ast = assertOk<SequenceAST>(parse(src));
 		const loops = ast.statements.filter((s) => s.kind === "loop");
 		expect(loops).toHaveLength(1);
 	});
@@ -71,7 +71,7 @@ describe("sequence parse()", () => {
   else failure
     Alice ->> Bob: Error
   end`;
-		const ast = assertOk<SequenceDiagramAST>(parse(src));
+		const ast = assertOk<SequenceAST>(parse(src));
 		const alts = ast.statements.filter((s) => s.kind === "alt");
 		expect(alts).toHaveLength(1);
 		expect(alts[0]?.branches).toHaveLength(2);
@@ -79,14 +79,14 @@ describe("sequence parse()", () => {
 
 	test("auto-registers implicit participants from messages", () => {
 		const src = `sequence\n  X ->> Y: Go`;
-		const ast = assertOk<SequenceDiagramAST>(parse(src));
+		const ast = assertOk<SequenceAST>(parse(src));
 		const actors = ast.participants.map((p) => p.id);
 		expect(actors).toContain("X");
 		expect(actors).toContain("Y");
 	});
 
 	test("a front matter title names the diagram", () => {
-		const ast = assertOk<SequenceDiagramAST>(
+		const ast = assertOk<SequenceAST>(
 			parse(
 				"---\ntitle: My Sequence\nconfig:\n  theme: default\n---\nsequence\n  Alice->>Bob: Hello",
 			),
@@ -103,14 +103,14 @@ describe("sequence parse()", () => {
 
 describe("sequence render()", () => {
 	test("produces valid SVG output", () => {
-		const ast = assertOk<SequenceDiagramAST>(parse(BASIC_SEQUENCE));
+		const ast = assertOk<SequenceAST>(parse(BASIC_SEQUENCE));
 		const svg = render(ast);
 		expect(svg).toMatch(/^<svg/);
 		expect(svg).toContain("</svg>");
 	});
 
 	test("SVG contains actor labels", () => {
-		const ast = assertOk<SequenceDiagramAST>(parse(BASIC_SEQUENCE));
+		const ast = assertOk<SequenceAST>(parse(BASIC_SEQUENCE));
 		const svg = render(ast);
 		expect(svg).toContain("Alice");
 		expect(svg).toContain("Bob");
@@ -122,7 +122,7 @@ describe("sequence render()", () => {
   loop L
     Alice->>Bob: test
   end`;
-		const ast = assertOk<SequenceDiagramAST>(parse(src));
+		const ast = assertOk<SequenceAST>(parse(src));
 		const svg = render(ast);
 		expect(svg).toContain("test note");
 		expect(svg).toContain("LOOP");
@@ -131,9 +131,9 @@ describe("sequence render()", () => {
 
 describe("sequence toPlaintext()", () => {
 	test("round-trip produces structurally equivalent AST for basic", () => {
-		const ast1 = assertOk<SequenceDiagramAST>(parse(BASIC_SEQUENCE));
+		const ast1 = assertOk<SequenceAST>(parse(BASIC_SEQUENCE));
 		const text = toPlaintext(ast1);
-		const ast2 = assertOk<SequenceDiagramAST>(parse(text));
+		const ast2 = assertOk<SequenceAST>(parse(text));
 		expect(ast2.participants).toHaveLength(ast1.participants.length);
 		expect(ast2.statements).toHaveLength(ast1.statements.length);
 	});
@@ -166,9 +166,9 @@ describe("sequence toPlaintext()", () => {
   rect rgb(0,0,0)
     Alice ->> Bob: e
   end`;
-		const ast1 = assertOk<SequenceDiagramAST>(parse(src));
+		const ast1 = assertOk<SequenceAST>(parse(src));
 		const text = toPlaintext(ast1);
-		const ast2 = assertOk<SequenceDiagramAST>(parse(text));
+		const ast2 = assertOk<SequenceAST>(parse(text));
 		expect(ast2.statements).toHaveLength(ast1.statements.length);
 		expect(ast2.title).toBe(ast1.title);
 	});

@@ -1,4 +1,4 @@
-# Git graph
+# Git Graph
 
 A git graph shows the history of a repository: the commits on each branch, where a branch leaves another, and where it is merged back.
 
@@ -112,7 +112,7 @@ gitgraph
 
 Three kinds of name are written in quotes wherever they are used:
 
-- One of the words `gitGraph`, `commit`, `branch`, `merge`, `checkout`, `switch`, `cherry-pick`, `NORMAL`, `REVERSE`, `HIGHLIGHT`, `LR`, `TB`, and `BT`.
+- One of the words `gitgraph`, `gitGraph`, `commit`, `branch`, `merge`, `checkout`, `switch`, `cherry-pick`, `NORMAL`, `REVERSE`, `HIGHLIGHT`, `LR`, `TB`, and `BT`.
 - A name that starts with a digit: `42`, `2024-release`, `0.1.0`. One digit from 1 to 9 and then a `.` may start a bare name, as in `1.0.1`.
 - A name that starts with `title`.
 

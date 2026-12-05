@@ -1,5 +1,5 @@
 import { ROOT_SCOPE } from "../../scope.ts";
-import type { StateDiagramAST, StateNode, Transition } from "./stateTypes.ts";
+import type { StateAST, StateNode, Transition } from "./stateTypes.ts";
 
 /**
  * Where things live in a state diagram: each state in the top level, a
@@ -17,7 +17,7 @@ export interface StateIndex {
 	home: Map<string, Home>;
 }
 
-export function indexStates(ast: StateDiagramAST): StateIndex {
+export function indexStates(ast: StateAST): StateIndex {
 	const index: StateIndex = { byId: new Map(), home: new Map() };
 	const walk = (states: StateNode[], parent: StateNode | undefined): void => {
 		for (const s of states) {

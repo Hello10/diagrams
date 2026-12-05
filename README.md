@@ -69,12 +69,12 @@ Each type has one name, in lowercase, and the first line of a diagram is that na
 | State | `state` | `stateDiagram-v2`, `stateDiagram` |
 | Class | `class` | `classDiagram`, `classDiagram-v2` |
 | Journey | `journey` | — |
-| XY chart | `xychart` | `xychart-beta` |
+| XY Chart | `xychart` | `xychart-beta` |
 | Sankey | `sankey` | `sankey-beta` |
-| Git graph | `gitgraph` | `gitGraph` |
+| Git Graph | `gitgraph` | `gitGraph` |
 | UI | `ui` | — |
 | Story | `story` | — |
-| File tree | `filetree` | — |
+| File Tree | `filetree` | — |
 
 Every type but UI, story, and file tree reads the Mermaid 12.4.0 grammar. Anything a diagram does not recognise is an error with a line and column. A Mermaid front matter block (`---` … `---`) before the keyword gives the diagram its `title`; its `config` is ignored.
 
@@ -188,6 +188,8 @@ The site's playground is a live editor with the drawing beside it. Pick a diagra
 ## VS Code
 
 [vscode/](vscode/) is an extension for `.dgrm` files. It colors the source with `highlight`, marks the errors and warnings of `parse` as you type, and draws a preview beside the editor that follows the source, including changes made on disk. Open the preview with the button in the editor's title bar, `Cmd+K V`, or **Diagrams: Open Preview to the Side**. Click a drawing wider than its pane to see it full size.
+
+The extension is not on the VS Code Marketplace yet. Until it is, build it and link it into VS Code's extensions folder:
 
 ```sh
 vp pack

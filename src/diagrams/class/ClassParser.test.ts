@@ -1,32 +1,28 @@
 import { parse, toPlaintext } from "../../api.ts";
 import { assertOk } from "../../testUtils.ts";
 import { ClassDiagram } from "./ClassDiagram.ts";
-import type {
-	ClassDiagramAST,
-	ClassMarker,
-	ClassRelationship,
-} from "./classTypes.ts";
+import type { ClassAST, ClassMarker, ClassRelationship } from "./classTypes.ts";
 
 /** The AST of a diagram body, which must parse with no diagnostics. */
-function ast(body: string): ClassDiagramAST {
-	const result = parse<ClassDiagramAST>(`class\n${body}`);
+function ast(body: string): ClassAST {
+	const result = parse<ClassAST>(`class\n${body}`);
 	if (result.ok) expect(result.warnings ?? []).toEqual([]);
-	return assertOk<ClassDiagramAST>(result);
+	return assertOk<ClassAST>(result);
 }
 
 /** A diagram body's diagnostics, as `severity line:col message`. */
 function diagnostics(body: string): string[] {
-	const result = parse<ClassDiagramAST>(`class\n${body}`);
+	const result = parse<ClassAST>(`class\n${body}`);
 	const list = result.ok ? (result.warnings ?? []) : result.errors;
 	return list.map((d) => `${d.severity} ${d.line}:${d.col} ${d.message}`);
 }
 
-const cls = (diagram: ClassDiagramAST, id: string) => {
+const cls = (diagram: ClassAST, id: string) => {
 	const node = diagram.classes.find((c) => c.id === id);
 	if (!node) throw new Error(`no class ${id}`);
 	return node;
 };
-const ids = (diagram: ClassDiagramAST) => diagram.classes.map((c) => c.id);
+const ids = (diagram: ClassAST) => diagram.classes.map((c) => c.id);
 const relationship = (
 	from: string,
 	fromMarker: ClassMarker,
@@ -39,9 +35,9 @@ const relationship = (
 describe("header", () => {
 	test("class, and Mermaid's classDiagram and classDiagram-v2, are class diagrams", () => {
 		for (const head of ["class", "classDiagram", "classDiagram-v2"]) {
-			const result = parse<ClassDiagramAST>(`${head}\n  class Foo`);
-			expect(assertOk<ClassDiagramAST>(result).type).toBe("class");
-			expect(ids(assertOk<ClassDiagramAST>(result))).toEqual(["Foo"]);
+			const result = parse<ClassAST>(`${head}\n  class Foo`);
+			expect(assertOk<ClassAST>(result).type).toBe("class");
+			expect(ids(assertOk<ClassAST>(result))).toEqual(["Foo"]);
 		}
 	});
 
@@ -61,7 +57,7 @@ describe("header", () => {
 	});
 
 	test("front matter gives the title, and its config is passed over", () => {
-		const diagram = assertOk<ClassDiagramAST>(
+		const diagram = assertOk<ClassAST>(
 			parse(
 				"---\ntitle: Animal example\nconfig:\n  class:\n    hideEmptyMembersBox: true\n---\nclass\n  class Duck",
 			),
@@ -744,7 +740,7 @@ describe("direction, accessibility, comments", () => {
 	});
 
 	test("%% comments: whole lines anywhere, and after a statement", () => {
-		const diagram = assertOk<ClassDiagramAST>(
+		const diagram = assertOk<ClassAST>(
 			parse(
 				"%% before\nclass\n%% a comment class class Shape <<interface>>\nclass Shape{\n%% Class1 <|-- Class02\n  draw()\n}\nA --> B %% after\n%%{init: {}}%%\n%% end",
 			),
@@ -901,7 +897,7 @@ describe("what is not class diagram syntax is an error", () => {
 	}
 
 	test("an error leaves the statements around it in the partial AST", () => {
-		const result = parse<ClassDiagramAST>("class\nclass A\nA -> B\nclass C");
+		const result = parse<ClassAST>("class\nclass A\nA -> B\nclass C");
 		expect(result.ok).toBe(false);
 		if (result.ok) return;
 		expect(result.errors.map((e) => e.line)).toEqual([3]);
@@ -930,8 +926,8 @@ describe("what Mermaid reads and ignores is a warning", () => {
 });
 
 describe("toPlaintext writes source that reads back the same", () => {
-	const again = (diagram: ClassDiagramAST) =>
-		assertOk<ClassDiagramAST>(parse(toPlaintext(diagram)));
+	const again = (diagram: ClassAST) =>
+		assertOk<ClassAST>(parse(toPlaintext(diagram)));
 	const sources: Record<string, string> = {
 		"labels, backticks, generics, style classes, annotations": `class Animal["Animal with a label"]:::warm {
   <<abstract>>
@@ -1027,7 +1023,7 @@ class A`,
 	}
 
 	test("a title goes back into front matter", () => {
-		const diagram = assertOk<ClassDiagramAST>(
+		const diagram = assertOk<ClassAST>(
 			parse("---\ntitle: Animal example\n---\nclass\nclass Duck"),
 		);
 		expect(toPlaintext(diagram)).toBe(

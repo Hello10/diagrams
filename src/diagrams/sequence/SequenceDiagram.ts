@@ -3,9 +3,9 @@ import type { HighlightRange } from "../../highlight.ts";
 import type { ParseResult } from "../../types.ts";
 import { SequenceParser } from "./SequenceParser.ts";
 import { SequenceRenderer } from "./SequenceRenderer.ts";
-import type { SequenceDiagramAST } from "./sequenceTypes.ts";
+import type { SequenceAST } from "./sequenceTypes.ts";
 
-export class SequenceDiagram extends Diagram<SequenceDiagramAST> {
+export class SequenceDiagram extends Diagram<SequenceAST> {
 	readonly type = "sequence";
 	readonly name = "Sequence";
 
@@ -15,7 +15,7 @@ export class SequenceDiagram extends Diagram<SequenceDiagramAST> {
 		return opensWith(firstLine, "sequence", "sequenceDiagram");
 	}
 
-	parse(source: string): ParseResult<SequenceDiagramAST> {
+	parse(source: string): ParseResult<SequenceAST> {
 		return new SequenceParser(source).parse();
 	}
 
@@ -23,11 +23,11 @@ export class SequenceDiagram extends Diagram<SequenceDiagramAST> {
 		return new SequenceParser(source).highlight();
 	}
 
-	render(ast: SequenceDiagramAST): string {
+	render(ast: SequenceAST): string {
 		return new SequenceRenderer(ast).render();
 	}
 
-	toPlaintext(ast: SequenceDiagramAST): string {
+	toPlaintext(ast: SequenceAST): string {
 		return new SequenceRenderer(ast).toPlaintext();
 	}
 }

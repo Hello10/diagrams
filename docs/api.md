@@ -69,12 +69,12 @@ type DiagramAST = {
 };
 ```
 
-Each type's AST is exported as a type: `FlowchartAST`, `SequenceDiagramAST`, `StateDiagramAST`, `ClassDiagramAST`, `JourneyDiagramAST`, `XyChartAST`, `SankeyAST`, `GitGraphAST`, `UiAST`, `StoryAST`, and `FileTreeAST`. Give one to `parse` to have the result typed:
+Each type's AST is exported as a type: `FlowchartAST`, `SequenceAST`, `StateAST`, `ClassAST`, `JourneyAST`, `XyChartAST`, `SankeyAST`, `GitGraphAST`, `UiAST`, `StoryAST`, and `FileTreeAST`. Give one to `parse` to have the result typed:
 
 ```ts
-import { parse, type StateDiagramAST } from "@hello10/diagrams";
+import { parse, type StateAST } from "@hello10/diagrams";
 
-const result = parse<StateDiagramAST>(source);
+const result = parse<StateAST>(source);
 ```
 
 ## render

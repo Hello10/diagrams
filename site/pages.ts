@@ -47,6 +47,7 @@ export function pagePath(name: string): string {
 export function slug(heading: string): string {
 	return heading
 		.toLowerCase()
+		.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
 		.replace(/`/g, "")
 		.replace(/[^\w\s-]/g, "")
 		.trim()
@@ -99,6 +100,28 @@ function markdown(): Markdown {
 		if (token && href) token.attrSet("href", siteLink(String(href)));
 		return self.renderToken(tokens, index, options);
 	};
+
+	// A second-level heading and what follows it, up to the next, are a
+	// section.
+	md.core.ruler.push("sections", (state) => {
+		const sectioned: typeof state.tokens = [];
+		let open = false;
+		const mark = (html: string) => {
+			const token = new state.Token("html_block", "", 0);
+			token.content = html;
+			sectioned.push(token);
+		};
+		for (const token of state.tokens) {
+			if (token.type === "heading_open" && token.tag === "h2") {
+				if (open) mark("</section>\n");
+				mark("<section>\n");
+				open = true;
+			}
+			sectioned.push(token);
+		}
+		if (open) mark("</section>\n");
+		state.tokens = sectioned;
+	});
 
 	// A table wider than the page scrolls on its own.
 	md.renderer.rules.table_open = () => '<div class="table"><table>';
@@ -167,7 +190,7 @@ export function buildPages(): Page[] {
 			title,
 			side: sidebar(name, titles),
 			script: "/client/docs.ts",
-			main: `<main class="page">${content}<footer><a href="/${name}.md">This page as Markdown</a></footer></main>`,
+			main: `<main class="page" data-page="${name}">${content}<footer><a href="/${name}.md">This page as Markdown</a></footer></main>`,
 		}),
 	}));
 	pages.push({

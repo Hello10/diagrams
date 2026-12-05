@@ -2,7 +2,7 @@ import type { DiagramAST } from "../../types.ts";
 
 // ─── AST types ────────────────────────────────────────────────────────────────
 
-export type SequenceDiagramAST = DiagramAST & {
+export type SequenceAST = DiagramAST & {
 	type: "sequence";
 	/** Participants in order of appearance, left to right. */
 	participants: Participant[];

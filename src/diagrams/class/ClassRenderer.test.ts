@@ -3,10 +3,9 @@ import { findProblems } from "../../diagnostics.ts";
 import type { Rect } from "../../geometry.ts";
 import { assertOk } from "../../testUtils.ts";
 import { ClassRenderer } from "./ClassRenderer.ts";
-import type { ClassDiagramAST } from "./classTypes.ts";
+import type { ClassAST } from "./classTypes.ts";
 
-const ast = (body: string) =>
-	assertOk<ClassDiagramAST>(parse(`class\n${body}`));
+const ast = (body: string) => assertOk<ClassAST>(parse(`class\n${body}`));
 const svg = (body: string) => render(ast(body));
 /** Where each box was drawn, by class id (a namespace is `` `Name#frame ``). */
 const boxes = (body: string): Record<string, Rect> =>

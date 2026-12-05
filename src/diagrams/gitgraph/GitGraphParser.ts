@@ -33,6 +33,7 @@ const STRING = /"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/y;
 /** The words that are tokens of their own, so a branch of that name is
  * written in quotes. */
 const KEYWORDS = new Set<string>([
+	"gitgraph",
 	"gitGraph",
 	"commit",
 	"branch",

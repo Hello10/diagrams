@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 
 import { parse, render, toPlaintext } from "./api.ts";
 import type { FlowchartAST } from "./diagrams/flowchart/flowchartTypes.ts";
-import type { SequenceDiagramAST } from "./diagrams/sequence/sequenceTypes.ts";
-import type { StateDiagramAST } from "./diagrams/state/stateTypes.ts";
+import type { SequenceAST } from "./diagrams/sequence/sequenceTypes.ts";
+import type { StateAST } from "./diagrams/state/stateTypes.ts";
 import { renderUiFlow } from "./diagrams/ui/index.ts";
 import type { UiAST } from "./diagrams/ui/uiTypes.ts";
 import { assertOk } from "./testUtils.ts";
@@ -146,7 +146,7 @@ describe("canonical example fixtures", () => {
 });
 
 describe("state.dgrm structural assertions", () => {
-	const ast = assertOk<StateDiagramAST>(parse(readFixture("state")));
+	const ast = assertOk<StateAST>(parse(readFixture("state")));
 
 	test("captures accTitle", () => {
 		expect(ast.accTitle).toBe("Order processing lifecycle");
@@ -193,7 +193,7 @@ describe("state.dgrm structural assertions", () => {
 });
 
 describe("sequence.dgrm structural assertions", () => {
-	const ast = assertOk<SequenceDiagramAST>(parse(readFixture("sequence")));
+	const ast = assertOk<SequenceAST>(parse(readFixture("sequence")));
 
 	test("captures title", () => {
 		expect(ast.title).toBe("User sign-in flow");

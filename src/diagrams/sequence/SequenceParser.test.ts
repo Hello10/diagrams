@@ -11,7 +11,7 @@ import type {
 	ActivationStatement,
 	MessageStatement,
 	NoteStatement,
-	SequenceDiagramAST,
+	SequenceAST,
 	SequenceStatement,
 } from "./sequenceTypes.ts";
 
@@ -20,7 +20,7 @@ function run(src: string) {
 }
 
 /** The AST of a source that must parse without errors. */
-function parse(src: string): SequenceDiagramAST {
+function parse(src: string): SequenceAST {
 	const result = run(src);
 	if (!result.ok) {
 		throw new Error(
@@ -51,25 +51,25 @@ function flat(stmts: SequenceStatement[]): SequenceStatement[] {
 	]);
 }
 
-function messages(ast: SequenceDiagramAST): MessageStatement[] {
+function messages(ast: SequenceAST): MessageStatement[] {
 	return flat(ast.statements).filter(
 		(s): s is MessageStatement => s.kind === "message",
 	);
 }
 
-function notes(ast: SequenceDiagramAST): NoteStatement[] {
+function notes(ast: SequenceAST): NoteStatement[] {
 	return flat(ast.statements).filter(
 		(s): s is NoteStatement => s.kind === "note",
 	);
 }
 
-function activations(ast: SequenceDiagramAST): ActivationStatement[] {
+function activations(ast: SequenceAST): ActivationStatement[] {
 	return flat(ast.statements).filter(
 		(s): s is ActivationStatement => s.kind === "activation",
 	);
 }
 
-const ids = (ast: SequenceDiagramAST) => ast.participants.map((p) => p.id);
+const ids = (ast: SequenceAST) => ast.participants.map((p) => p.id);
 const kinds = (stmts: SequenceStatement[]) => stmts.map((s) => s.kind);
 
 // ─── Participants ─────────────────────────────────────────────────────────────

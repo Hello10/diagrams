@@ -6,10 +6,10 @@
  */
 
 import { StateParser } from "./StateParser.ts";
-import type { StateDiagramAST, StateNode } from "./stateTypes.ts";
+import type { StateAST, StateNode } from "./stateTypes.ts";
 
 /** The AST of a source, whole or as far as its errors let it get. */
-function parse(source: string): StateDiagramAST {
+function parse(source: string): StateAST {
 	const result = new StateParser(source).parse();
 	const ast = result.ok ? result.ast : result.partialAst;
 	if (!ast) throw new Error("no AST");
@@ -17,7 +17,7 @@ function parse(source: string): StateDiagramAST {
 }
 
 /** The body of a diagram, parsed. */
-function body(text: string): StateDiagramAST {
+function body(text: string): StateAST {
 	return parse(`state\n${text}`);
 }
 
@@ -37,7 +37,7 @@ function placed(states: StateNode[], parent = "", out: string[] = []) {
 	return out;
 }
 
-function find(ast: StateDiagramAST, id: string): StateNode | undefined {
+function find(ast: StateAST, id: string): StateNode | undefined {
 	const walk = (states: StateNode[]): StateNode | undefined => {
 		for (const s of states) {
 			if (s.id === id) return s;

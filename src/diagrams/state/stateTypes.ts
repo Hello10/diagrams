@@ -14,7 +14,7 @@ export type StateDirection = FlowAxis;
  * reads: `<br>` and `\n` in the source are line breaks here, and entity
  * codes are their characters.
  */
-export type StateDiagramAST = DiagramAST & {
+export type StateAST = DiagramAST & {
 	type: "state";
 	/** `direction LR` at the top level; top to bottom unless it says. */
 	direction: StateDirection;

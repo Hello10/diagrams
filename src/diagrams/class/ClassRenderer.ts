@@ -66,7 +66,7 @@ import {
 	relationshipSource,
 } from "./classText.ts";
 import type {
-	ClassDiagramAST,
+	ClassAST,
 	ClassDirection,
 	ClassMarker,
 	ClassMember,
@@ -207,7 +207,7 @@ const CHANNEL_LABEL_ROOM = 48;
 // ─── Renderer ────────────────────────────────────────────────────────────────
 
 export class ClassRenderer extends ScopedRenderer<
-	ClassDiagramAST,
+	ClassAST,
 	LayoutNode,
 	ClassRelationship
 > {
@@ -253,7 +253,7 @@ export class ClassRenderer extends ScopedRenderer<
 	protected readonly width: number;
 	protected readonly height: number;
 
-	constructor(ast: ClassDiagramAST) {
+	constructor(ast: ClassAST) {
 		super(ast);
 		for (const c of ast.classes) this.paints.set(c, paintOf(ast, c));
 		this.containing = this.buildContainment();
@@ -1902,7 +1902,7 @@ interface ClassPaint {
 
 /** A class's look from the `default` class, its own style classes, and its
  * `style` statements. */
-function paintOf(ast: ClassDiagramAST, cls: ClassNode): ClassPaint {
+function paintOf(ast: ClassAST, cls: ClassNode): ClassPaint {
 	const styles = stylesOf(ast.classDefs, cls);
 	const map = declarations(styles);
 	const stroke = map.get("stroke");

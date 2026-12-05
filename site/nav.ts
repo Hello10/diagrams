@@ -3,7 +3,15 @@
 export const NAV: ReadonlyArray<{ group: string; pages: readonly string[] }> = [
 	{
 		group: "Guide",
-		pages: ["index", "api", "theming", "markdown", "vscode", "mermaid"],
+		pages: [
+			"index",
+			"overview",
+			"api",
+			"theming",
+			"markdown",
+			"vscode",
+			"mermaid",
+		],
 	},
 	{
 		group: "Diagram types",

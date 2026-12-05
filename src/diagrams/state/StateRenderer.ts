@@ -67,7 +67,7 @@ import {
 	scopeKey,
 	starHome,
 } from "./stateScopes.ts";
-import type { StateDiagramAST, StateNode, StateNote } from "./stateTypes.ts";
+import type { StateAST, StateNode, StateNote } from "./stateTypes.ts";
 
 // ─── Layout constants (diagram-specific; style tokens come from ../../style.ts) ───
 
@@ -199,7 +199,7 @@ function lineText(line: TextLine | undefined): string {
 // ─── Class entry point ──────────────────────────────────────────────────────
 
 export class StateRenderer extends ScopedRenderer<
-	StateDiagramAST,
+	StateAST,
 	LayoutNode,
 	ResolvedTx
 > {
@@ -226,7 +226,7 @@ export class StateRenderer extends ScopedRenderer<
 	private readonly offsetX: number;
 	private readonly offsetY: number;
 
-	constructor(ast: StateDiagramAST) {
+	constructor(ast: StateAST) {
 		super(ast);
 		this.index = indexStates(ast);
 		for (const [id, state] of this.index.byId) {

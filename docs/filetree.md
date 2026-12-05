@@ -1,4 +1,4 @@
-# File tree
+# File Tree
 
 A file tree shows the files and directories of a project, with a few words beside the ones that need them.
 
@@ -52,7 +52,7 @@ app/
   package.json
 ```
 
-A tree may start with more than one entry. Only a directory can hold entries: a name with entries under it ends in `/`.
+A file tree may start with more than one entry. Only a directory can hold entries: a name with entries under it ends in `/`.
 
 ## Descriptions
 
@@ -84,7 +84,7 @@ README.md
 
 ## Comments and blank lines
 
-A line that starts with `%%` is a comment. A comment or a blank line may come anywhere, and neither changes the tree.
+A line that starts with `%%` is a comment. A comment or a blank line may come anywhere, and neither changes the file tree.
 
 ```dgrm
 filetree
@@ -99,7 +99,7 @@ test/
 
 ## What is an error
 
-Each of these is reported with its line and column, and the rest of the tree is still read and drawn.
+Each of these is reported with its line and column, and the rest of the file tree is still read and drawn.
 
 | Written | Error |
 |---------|-------|
@@ -113,7 +113,7 @@ Each of these is reported with its line and column, and the rest of the tree is 
 
 ## Written out
 
-`toPlaintext` writes a tree with two spaces to a level and every `#` in one column, two spaces past the longest entry.
+`toPlaintext` writes a file tree with two spaces to a level and every `#` in one column, two spaces past the longest entry.
 
 ## Mermaid
 

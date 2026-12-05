@@ -9,7 +9,7 @@ export {
 export { Diagram } from "./Diagram.ts";
 export { DiagramRenderer } from "./DiagramRenderer.ts";
 export { SourceParser } from "./SourceParser.ts";
-export type { ClassDiagramAST } from "./diagrams/class/classTypes.ts";
+export type { ClassAST } from "./diagrams/class/classTypes.ts";
 export { ClassDiagram } from "./diagrams/class/index.ts";
 export type {
 	FileTreeAST,
@@ -19,7 +19,7 @@ export { FileTreeDiagram } from "./diagrams/filetree/index.ts";
 export type { FlowchartAST } from "./diagrams/flowchart/flowchartTypes.ts";
 export { FlowchartDiagram } from "./diagrams/flowchart/index.ts";
 export { JourneyDiagram } from "./diagrams/journey/index.ts";
-export type { JourneyDiagramAST } from "./diagrams/journey/journeyTypes.ts";
+export type { JourneyAST } from "./diagrams/journey/journeyTypes.ts";
 export { SankeyDiagram } from "./diagrams/sankey/index.ts";
 export type { SankeyAST } from "./diagrams/sankey/sankeyTypes.ts";
 export { XyChartDiagram } from "./diagrams/xychart/index.ts";
@@ -27,7 +27,7 @@ export type { XyChartAST } from "./diagrams/xychart/xyChartTypes.ts";
 export { GitGraphDiagram } from "./diagrams/gitgraph/index.ts";
 export type { GitGraphAST } from "./diagrams/gitgraph/gitGraphTypes.ts";
 export { SequenceDiagram } from "./diagrams/sequence/index.ts";
-export type { SequenceDiagramAST } from "./diagrams/sequence/sequenceTypes.ts";
+export type { SequenceAST } from "./diagrams/sequence/sequenceTypes.ts";
 export { StateDiagram } from "./diagrams/state/index.ts";
 export { StoryDiagram, storyRuns } from "./diagrams/story/index.ts";
 export type {
@@ -38,7 +38,7 @@ export type {
 	StoryPart,
 	StoryScenario,
 } from "./diagrams/story/storyTypes.ts";
-export type { StateDiagramAST } from "./diagrams/state/stateTypes.ts";
+export type { StateAST } from "./diagrams/state/stateTypes.ts";
 export {
 	clearUiLibraryAdapters,
 	getUiLibraryAdapter,

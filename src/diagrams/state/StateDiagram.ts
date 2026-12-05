@@ -3,9 +3,9 @@ import type { HighlightRange } from "../../highlight.ts";
 import type { ParseResult } from "../../types.ts";
 import { StateParser } from "./StateParser.ts";
 import { StateRenderer } from "./StateRenderer.ts";
-import type { StateDiagramAST } from "./stateTypes.ts";
+import type { StateAST } from "./stateTypes.ts";
 
-export class StateDiagram extends Diagram<StateDiagramAST> {
+export class StateDiagram extends Diagram<StateAST> {
 	readonly type = "state";
 	readonly name = "State";
 
@@ -14,7 +14,7 @@ export class StateDiagram extends Diagram<StateDiagramAST> {
 		return opensWith(firstLine, "state", "stateDiagram-v2", "stateDiagram");
 	}
 
-	parse(source: string): ParseResult<StateDiagramAST> {
+	parse(source: string): ParseResult<StateAST> {
 		return new StateParser(source).parse();
 	}
 
@@ -22,11 +22,11 @@ export class StateDiagram extends Diagram<StateDiagramAST> {
 		return new StateParser(source).highlight();
 	}
 
-	render(ast: StateDiagramAST): string {
+	render(ast: StateAST): string {
 		return new StateRenderer(ast).render();
 	}
 
-	toPlaintext(ast: StateDiagramAST): string {
+	toPlaintext(ast: StateAST): string {
 		return new StateRenderer(ast).toPlaintext();
 	}
 }

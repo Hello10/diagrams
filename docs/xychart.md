@@ -1,4 +1,4 @@
-# XY chart
+# XY Chart
 
 An XY chart shows values as bars and lines over two axes: sales by month, latency by release, a plan and what came of it.
 

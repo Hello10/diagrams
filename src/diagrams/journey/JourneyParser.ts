@@ -2,7 +2,7 @@ import type { HighlightKind } from "../../highlight.ts";
 import { SourceParser } from "../../SourceParser.ts";
 import { decodeMarkup, plainLabel } from "../../text.ts";
 import type {
-	JourneyDiagramAST,
+	JourneyAST,
 	JourneySection,
 	JourneyTask,
 } from "./journeyTypes.ts";
@@ -40,11 +40,11 @@ const HEADER_AGAIN = /journey(?!\w)/iy;
 
 const SCORE = /^\d+(?:\.\d+)?$/;
 
-export class JourneyParser extends SourceParser<JourneyDiagramAST> {
+export class JourneyParser extends SourceParser<JourneyAST> {
 	private title: string | undefined;
 	private readonly sections: JourneySection[] = [];
 
-	protected read(): JourneyDiagramAST {
+	protected read(): JourneyAST {
 		this.skipBlankAndComments();
 		if (!this.keyword(HEADER)) {
 			this.fail("A user journey starts with journey.", this.at);

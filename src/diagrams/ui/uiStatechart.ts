@@ -1,5 +1,5 @@
 import { StateRenderer } from "../state/StateRenderer.ts";
-import type { StateDiagramAST } from "../state/stateTypes.ts";
+import type { StateAST } from "../state/stateTypes.ts";
 import { allHandlers, handlerLabel } from "./uiCallouts.ts";
 import type { UiComponent } from "./uiTypes.ts";
 
@@ -37,7 +37,7 @@ export function modeTransitions(component: UiComponent): ModeTransition[] {
 export function statechartAst(
 	component: UiComponent,
 	transitions: ModeTransition[],
-): StateDiagramAST {
+): StateAST {
 	return {
 		type: "state",
 		direction: "TB",
@@ -51,7 +51,7 @@ export function statechartAst(
 }
 
 /** The chart as a positioned group, for embedding in the storyboard. */
-export function renderStatechart(chart: StateDiagramAST): {
+export function renderStatechart(chart: StateAST): {
 	svg: string;
 	width: number;
 	height: number;

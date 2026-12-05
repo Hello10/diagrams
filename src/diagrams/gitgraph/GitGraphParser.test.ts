@@ -246,6 +246,10 @@ describe("branch, checkout, and switch", () => {
 			'"HIGHLIGHT" is a keyword: as a branch name it is written in quotes.',
 		],
 		["LR", '"LR" is a keyword: as a branch name it is written in quotes.'],
+		[
+			"gitgraph",
+			'"gitgraph" is a keyword: as a branch name it is written in quotes.',
+		],
 		["42", '"42" starts as a number: write the name in quotes.'],
 		[
 			"2024-release",

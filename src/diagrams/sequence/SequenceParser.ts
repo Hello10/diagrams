@@ -12,7 +12,7 @@ import {
 	type Participant,
 	type ParticipantBox,
 	type ParticipantKind,
-	type SequenceDiagramAST,
+	type SequenceAST,
 	type SequenceStatement,
 } from "./sequenceTypes.ts";
 
@@ -67,7 +67,7 @@ const BRANCH_OF: Partial<Record<Block, string>> = {
 
 type Section = { label: string; statements: SequenceStatement[] };
 
-export class SequenceParser extends SourceParser<SequenceDiagramAST> {
+export class SequenceParser extends SourceParser<SequenceAST> {
 	private participants: Participant[] = [];
 	private byId = new Map<string, Participant>();
 	private boxOf = new Map<string, ParticipantBox>();
@@ -90,7 +90,7 @@ export class SequenceParser extends SourceParser<SequenceDiagramAST> {
 		}
 	}
 
-	protected read(): SequenceDiagramAST {
+	protected read(): SequenceAST {
 		this.skipBlankAndComments();
 		if (!this.keyword(HEADER)) {
 			this.fail("A sequence diagram starts with sequence.", this.at);

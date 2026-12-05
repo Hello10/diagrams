@@ -37,7 +37,7 @@ import {
 	wrapLabel,
 } from "../../text.ts";
 import type {
-	JourneyDiagramAST,
+	JourneyAST,
 	JourneySection,
 	JourneyTask,
 } from "./journeyTypes.ts";
@@ -90,7 +90,7 @@ type Band = { name?: TextLine[]; x: number; width: number; columns: Column[] };
 
 type LegendEntry = { actor: string; width: number };
 
-export class JourneyRenderer extends DiagramRenderer<JourneyDiagramAST> {
+export class JourneyRenderer extends DiagramRenderer<JourneyAST> {
 	protected readonly width: number;
 	protected readonly height: number;
 
@@ -112,7 +112,7 @@ export class JourneyRenderer extends DiagramRenderer<JourneyDiagramAST> {
 	private readonly bandBottom: number;
 	private readonly taskTop: number;
 
-	constructor(ast: JourneyDiagramAST) {
+	constructor(ast: JourneyAST) {
 		super(ast);
 		const tasks = ast.sections.flatMap((section) => section.tasks);
 		this.actors = [...new Set(tasks.flatMap((task) => task.actors))].sort();

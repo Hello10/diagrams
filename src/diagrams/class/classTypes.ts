@@ -4,7 +4,7 @@ import type { DiagramAST } from "../../types.ts";
 /** A Mermaid class diagram, as Mermaid 12 models one: classes, the
  * relations between them, lollipop interfaces, notes, namespaces, and the
  * style classes `classDef` defines. `title` comes from front matter. */
-export type ClassDiagramAST = DiagramAST & {
+export type ClassAST = DiagramAST & {
 	type: "class";
 	/** `direction TB | BT | LR | RL`; `TB` when none is written. */
 	direction: ClassDirection;

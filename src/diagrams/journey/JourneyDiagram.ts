@@ -3,9 +3,9 @@ import type { HighlightRange } from "../../highlight.ts";
 import type { ParseResult } from "../../types.ts";
 import { JourneyParser } from "./JourneyParser.ts";
 import { JourneyRenderer } from "./JourneyRenderer.ts";
-import type { JourneyDiagramAST } from "./journeyTypes.ts";
+import type { JourneyAST } from "./journeyTypes.ts";
 
-export class JourneyDiagram extends Diagram<JourneyDiagramAST> {
+export class JourneyDiagram extends Diagram<JourneyAST> {
 	readonly type = "journey";
 	readonly name = "Journey";
 
@@ -13,7 +13,7 @@ export class JourneyDiagram extends Diagram<JourneyDiagramAST> {
 		return opensWith(firstLine, "journey");
 	}
 
-	parse(source: string): ParseResult<JourneyDiagramAST> {
+	parse(source: string): ParseResult<JourneyAST> {
 		return new JourneyParser(source).parse();
 	}
 
@@ -21,11 +21,11 @@ export class JourneyDiagram extends Diagram<JourneyDiagramAST> {
 		return new JourneyParser(source).highlight();
 	}
 
-	render(ast: JourneyDiagramAST): string {
+	render(ast: JourneyAST): string {
 		return new JourneyRenderer(ast).render();
 	}
 
-	toPlaintext(ast: JourneyDiagramAST): string {
+	toPlaintext(ast: JourneyAST): string {
 		return new JourneyRenderer(ast).toPlaintext();
 	}
 }

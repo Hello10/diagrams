@@ -2,7 +2,7 @@ import type { DiagramAST } from "../../types.ts";
 
 // ─── AST types ────────────────────────────────────────────────────────────────
 
-export type JourneyDiagramAST = DiagramAST & {
+export type JourneyAST = DiagramAST & {
 	type: "journey";
 	/** The sections in source order. Tasks written before the first
 	 * `section` are in a section with no name, which comes first. */

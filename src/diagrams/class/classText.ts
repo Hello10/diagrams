@@ -1,6 +1,6 @@
 import { encodeText } from "../../text.ts";
 import type {
-	ClassDiagramAST,
+	ClassAST,
 	ClassInterface,
 	ClassMarker,
 	ClassMember,
@@ -198,7 +198,7 @@ export function arrowSource(r: ClassRelationship): string {
 /** The interface a relationship ends on, and at which end: a lollipop with
  * nothing on the relationship's other end names one. */
 export function interfaceOf(
-	ast: ClassDiagramAST,
+	ast: ClassAST,
 	r: ClassRelationship,
 ): { end: "from" | "to"; interface: ClassInterface } | undefined {
 	const find = (id: string, classId: string) =>
@@ -216,7 +216,7 @@ export function interfaceOf(
 
 /** A relationship as source, in the order it was written. */
 export function relationshipSource(
-	ast: ClassDiagramAST,
+	ast: ClassAST,
 	r: ClassRelationship,
 ): string {
 	const face = interfaceOf(ast, r);

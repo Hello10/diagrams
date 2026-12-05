@@ -23,9 +23,9 @@ Each type has one name, and that name is its first line. Mermaid's first line fo
 | State | `state` | `stateDiagram-v2`, `stateDiagram` |
 | Class | `class` | `classDiagram`, `classDiagram-v2` |
 | Journey | `journey` | |
-| XY chart | `xychart` | `xychart-beta` |
+| XY Chart | `xychart` | `xychart-beta` |
 | Sankey | `sankey` | `sankey-beta` |
-| Git graph | `gitgraph` | `gitGraph` |
+| Git Graph | `gitgraph` | `gitGraph` |
 
 `toPlaintext` writes the library's name. Mermaid reads only its own, so a `sequence`, `state`, `class`, or `gitgraph` diagram on its way to Mermaid takes Mermaid's first line.
 

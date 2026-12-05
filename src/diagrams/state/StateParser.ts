@@ -3,7 +3,7 @@ import { SourceParser } from "../../SourceParser.ts";
 import { addClass, type ClassDefs, type Click } from "../../styling.ts";
 import { decodeText } from "../../text.ts";
 import type {
-	StateDiagramAST,
+	StateAST,
 	StateDirection,
 	StateNode,
 	StateNote,
@@ -53,7 +53,7 @@ type Endpoint = {
 /** How far a composite's body has got through its regions. */
 type Regions = { index: number; used: boolean };
 
-export class StateParser extends SourceParser<StateDiagramAST> {
+export class StateParser extends SourceParser<StateAST> {
 	private states: StateNode[] = [];
 	private byId = new Map<string, StateNode>();
 	/** The composite holding each state; null at the top level. */
@@ -73,12 +73,12 @@ export class StateParser extends SourceParser<StateDiagramAST> {
 	/** Errors so far, warnings left out. */
 	private failures = 0;
 
-	protected read(): StateDiagramAST {
+	protected read(): StateAST {
 		this.parseHeader();
 		this.parseDocument(null, 0);
 		this.finish();
 
-		const ast: StateDiagramAST = {
+		const ast: StateAST = {
 			type: "state",
 			direction: this.direction ?? "TB",
 			states: this.states,
