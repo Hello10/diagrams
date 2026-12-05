@@ -59,11 +59,13 @@
 		"access": "public"
 	},
 	"devDependencies": {
+		"@diso.io/doc": "^1.0.0-beta.2",
+		"@diso.io/groutcho": "^1.0.0-beta.2",
+		"@diso.io/hype": "^1.0.0-beta.2",
 		"@hello10/config-typescript": "^1.0.0",
 		"@hello10/config-vite-plus": "^1.0.0",
 		"@types/node": "^26.2.0",
 		"@types/vscode": "1.100.0",
-		"markdown-it": "^15.0.3",
 		"typescript": "^7.0.2",
 		"vite-plus": "catalog:"
 	},

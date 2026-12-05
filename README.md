@@ -178,9 +178,11 @@ The docs are the Markdown pages in [docs/](docs/): one for each diagram type, an
 Example sources for every type are in [examples/diagrams/](examples/diagrams/).
 
 ```sh
-vp run site         # serve the site, rebuilding a page when its Markdown changes
+vp run site         # serve the site; a page follows its Markdown as it changes
 vp run site:build   # build it to site/dist
 ```
+
+The site is built with [`@diso.io/doc`](https://github.com/Hello10/diso/tree/main/packages/doc). [site/site.ts](site/site.ts) lists its pages, and the build writes each one as HTML with its drawings in it, as Markdown, and into an `llms.txt` and a search index.
 
 The site's playground is a live editor with the drawing beside it. Pick a diagram type from the dropdown; the URL hash tracks the selection.
 

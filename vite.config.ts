@@ -1,7 +1,12 @@
+import docs from "@diso.io/doc/vite";
 import { fmt, lint, staged } from "@hello10/config-vite-plus/base";
 import { defineConfig } from "vite-plus";
 
+import { markdown } from "./site/markdown.ts";
+
 export default defineConfig({
+	// The site's tests read its pages, and a page is a Markdown file.
+	plugins: [docs({ site: "site/site.ts", markdown })],
 	staged,
 	lint,
 	fmt: {
@@ -9,9 +14,7 @@ export default defineConfig({
 		ignorePatterns: [
 			...fmt.ignorePatterns,
 			"src/__snapshots__/**",
-			"site/*.html",
 			"site/dist/**",
-			"site/public/**",
 		],
 	},
 	test: {

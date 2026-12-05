@@ -3,6 +3,11 @@ catalog:
   vite-plus: 1.5.0
 overrides:
   vite@*: "catalog:"
+  # Until @diso.io/doc is on npm, the site builds against the checkout beside this one.
+  "@diso.io/doc": link:../diso/packages/doc
+  "@diso.io/groutcho": link:../diso/packages/groutcho/hype
+  "@diso.io/groutcho-core": link:../diso/packages/groutcho/core
+  "@diso.io/hype": link:../diso/packages/hype
 peerDependencyRules:
   allowAny:
     - vite
