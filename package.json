@@ -50,7 +50,6 @@
 		"verify": "vp pack && vp check && vp test",
 		"site": "vp dev site --config site/vite.config.ts",
 		"site:build": "vp build site --config site/vite.config.ts",
-		"site:deploy": "vp run site:build && pnpm dlx wrangler@4 deploy --config site/wrangler.jsonc",
 		"release": "sh scripts/release.sh",
 		"prepublishOnly": "vp run build",
 		"prepare": "vp config",

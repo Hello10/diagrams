@@ -180,7 +180,6 @@ Example sources for every type are in [examples/diagrams/](examples/diagrams/).
 ```sh
 vp run site         # serve the site, rebuilding a page when its Markdown changes
 vp run site:build   # build it to site/dist
-vp run site:deploy  # build it and put it on diagrams.hello10.com
 ```
 
 The site's playground is a live editor with the drawing beside it. Pick a diagram type from the dropdown; the URL hash tracks the selection.
@@ -231,9 +230,7 @@ The toolchain is [Vite+](https://viteplus.dev/guide/); all of its configuration 
 vp run release patch   # or minor, or major
 ```
 
-One command raises the version, publishes the library to npm, deploys the docs site, packages the extension, and pushes the release commit and its tag. It ends by naming the `.vsix` file to upload on the [Marketplace's publisher page](https://marketplace.visualstudio.com/manage): the Marketplace takes an upload from a browser, and not from a laptop's command line.
-
-It needs this machine logged in to npm (`pnpm login`) and to Cloudflare (`pnpm dlx wrangler@4 login`).
+One command builds, checks and tests, raises the version, and pushes the release commit and its tag. The tag starts the [Release workflow](.github/workflows/release.yml), which publishes the library to npm, the extension to the VS Code Marketplace, and the docs to https://diagrams.hello10.com. The workflow holds no tokens: npm, the Marketplace and GitHub Pages each trust it by its identity.
 
 ## License
 

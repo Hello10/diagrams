@@ -1,0 +1,61 @@
+# A tag v<version> releases that version: the library to npm, the extension
+# to the VS Code Marketplace, and the docs to diagrams.hello10.com. The tag
+# is pushed by `vp run release`, which has already built, checked and tested
+# what it tags.
+#
+# npm, the Marketplace and GitHub Pages each trust this workflow by its
+# identity, so it holds no tokens.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  npm:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: voidzero-dev/setup-vp@v1.21.2
+        with:
+          cache: true
+      - run: vp pm publish --no-git-checks
+
+  marketplace:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: voidzero-dev/setup-vp@v1.21.2
+        with:
+          cache: true
+      - run: vp pack
+      - run: vp dlx @vscode/vsce publish --oidc
+        working-directory: vscode
+
+  docs:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      pages: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: voidzero-dev/setup-vp@v1.21.2
+        with:
+          cache: true
+      - run: vp run site:build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: site/dist
+      - id: deployment
+        uses: actions/deploy-pages@v4
