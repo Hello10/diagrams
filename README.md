@@ -225,6 +225,16 @@ Tests are colocated with source (`src/**/*.test.ts`, `vscode/src/**/*.test.ts`).
 
 The toolchain is [Vite+](https://viteplus.dev/guide/); all of its configuration is in `vite.config.ts`. Node and pnpm are pinned in `devEngines` in `package.json` and managed by the global `vp` CLI ([docs](https://viteplus.dev/guide/env)).
 
+## Release
+
+```sh
+vp run release patch   # or minor, or major
+```
+
+One command raises the version, publishes the library to npm, deploys the docs site, packages the extension, and pushes the release commit and its tag. It ends by naming the `.vsix` file to upload on the [Marketplace's publisher page](https://marketplace.visualstudio.com/manage): the Marketplace takes an upload from a browser, and not from a laptop's command line.
+
+It needs this machine logged in to npm (`pnpm login`) and to Cloudflare (`pnpm dlx wrangler@4 login`).
+
 ## License
 
 [MIT](LICENSE). Copyright (c) 2026 Hello10 Inc.
