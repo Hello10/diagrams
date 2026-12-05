@@ -232,7 +232,7 @@ The toolchain is [Vite+](https://viteplus.dev/guide/); all of its configuration 
 vp run release patch   # or minor, or major
 ```
 
-One command builds, checks and tests, raises the version, and pushes the release commit and its tag. The tag starts the [Release workflow](.github/workflows/release.yml), which publishes the library to npm, the extension to the VS Code Marketplace, and the docs to https://diagrams.hello10.com. The workflow holds no tokens: npm, the Marketplace and GitHub Pages each trust it by its identity.
+One command builds, checks and tests, raises the version, and pushes the release commit and its tag. The tag starts the [Release workflow](.github/workflows/release.yml), which publishes the library to npm and the extension to the VS Code Marketplace. The docs are published to https://diagrams.hello10.com by the [Site workflow](.github/workflows/site.yml) whenever `main` changes. Neither workflow holds tokens: npm, the Marketplace and GitHub Pages each trust them by their identity.
 
 ## License
 
