@@ -176,14 +176,14 @@ importers:
   .:
     devDependencies:
       '@diso.io/doc':
-        specifier: ^1.0.0-beta.2
-        version: 1.0.0-beta.2(@diso.io/groutcho@1.0.0-beta.2(@diso.io/hype@1.0.0-beta.2))(@diso.io/hype@1.0.0-beta.2)(@voidzero-dev/vite-plus-core@1.5.0(@types/node@26.6.4)(typescript@7.0.2))
+        specifier: ^1.0.0-beta.3
+        version: 1.0.0-beta.3(@diso.io/groutcho@1.0.0-beta.3(@diso.io/hype@1.0.0-beta.3))(@diso.io/hype@1.0.0-beta.3)(@voidzero-dev/vite-plus-core@1.5.0(@types/node@26.6.4)(typescript@7.0.2))
       '@diso.io/groutcho':
-        specifier: ^1.0.0-beta.2
-        version: 1.0.0-beta.2(@diso.io/hype@1.0.0-beta.2)
+        specifier: ^1.0.0-beta.3
+        version: 1.0.0-beta.3(@diso.io/hype@1.0.0-beta.3)
       '@diso.io/hype':
-        specifier: ^1.0.0-beta.2
-        version: 1.0.0-beta.2
+        specifier: ^1.0.0-beta.3
+        version: 1.0.0-beta.3
       '@hello10/config-typescript':
         specifier: ^1.0.0
         version: 1.0.0
@@ -220,23 +220,23 @@ packages:
   '@blazediff/core@1.10.0':
     resolution: {integrity: sha512-AOQff0zgR7cGsZL+4E7hVkmujoPUpm0J9xzWGWZj5wCjd3gmxESXAPfKyuzs93VdpQNFhHlBhfOjrcZ+XTERtQ==}
 
-  '@diso.io/doc@1.0.0-beta.2':
-    resolution: {integrity: sha512-APyVB5j4SHOX8IjteEGKV2g3xrRdRtpxakWdjSkAfSu+cFrSz6n/NjlhmOfWLqqHqydVDB9mePYp8LdN1CX0NA==}
+  '@diso.io/doc@1.0.0-beta.3':
+    resolution: {integrity: sha512-P4H7eokAENNkghpkHexkG2kMumKpWtgA/JbmDGNHNVeBVwWTVZuU3v/LTuRHGh9x+ol8CzTplQ3j6Cf/WsIzVw==}
     peerDependencies:
-      '@diso.io/groutcho': ^1.0.0-beta.2
-      '@diso.io/hype': ^1.0.0-beta.2
+      '@diso.io/groutcho': ^1.0.0-beta.3
+      '@diso.io/hype': ^1.0.0-beta.3
       vite: '*'
 
-  '@diso.io/groutcho-core@1.0.0-beta.2':
-    resolution: {integrity: sha512-xEnzdwnorMOYrJAFYgeSnY7Q66U53/8onddu/Y3i0zzXdtDdxJlpENhKP+xKnKAvk9LqawjGDNqzTda9oHK60Q==}
+  '@diso.io/groutcho-core@1.0.0-beta.3':
+    resolution: {integrity: sha512-GlYm8dVtSFOBolksxAbO+b8PAgCzb/jf8XQi462VfnLaXcMyF79//yvmJ+hFNm7IkVyJkDj3WO16Zod5PdPr+g==}
 
-  '@diso.io/groutcho@1.0.0-beta.2':
-    resolution: {integrity: sha512-3y/jrque1F1r4AHcdKdDQZtJx28VqPU74W8X9AYLBPHykEQ8MoyOfrNqh/98hs5IZ2i5p9QWW0OUWKexn4ZyJQ==}
+  '@diso.io/groutcho@1.0.0-beta.3':
+    resolution: {integrity: sha512-DQTQutgJcqmgskM47kxFpmmGBcWIdx8BDJSzh7oVWE6k27AcSu3LeLWnwUwRXharnc1QjxHubwCT+cUaqt9TVw==}
     peerDependencies:
-      '@diso.io/hype': ^1.0.0-beta.2
+      '@diso.io/hype': ^1.0.0-beta.3
 
-  '@diso.io/hype@1.0.0-beta.2':
-    resolution: {integrity: sha512-ojzLjisoa+cTipGx3gS52Jh94DwTaZap2nuy0GqRHWI7PY5dCjsKr0p7cBAnG0yGwTnxmf29bFMOV8UcTIC25Q==}
+  '@diso.io/hype@1.0.0-beta.3':
+    resolution: {integrity: sha512-J9GWg9iK7hGYaXZmEiOcr2rgusxKDZmJ2dW4srh4Sq8xhLtgD3R8T8oHcyDkIqUzlMqH5gbkg6pM4A7CyIiH0w==}
 
   '@hello10/config-typescript@1.0.0':
     resolution: {integrity: sha512-b9F1cQE95Cwxr9oJLylN51Pn/7l8wmOlt31Xj2xVL16suCvRQPzG5V24U1vQx8/gpGfSHO6fKeAMnotDVr2w4A==}
@@ -1315,24 +1315,24 @@ snapshots:
 
   '@blazediff/core@1.10.0': {}
 
-  '@diso.io/doc@1.0.0-beta.2(@diso.io/groutcho@1.0.0-beta.2(@diso.io/hype@1.0.0-beta.2))(@diso.io/hype@1.0.0-beta.2)(@voidzero-dev/vite-plus-core@1.5.0(@types/node@26.6.4)(typescript@7.0.2))':
+  '@diso.io/doc@1.0.0-beta.3(@diso.io/groutcho@1.0.0-beta.3(@diso.io/hype@1.0.0-beta.3))(@diso.io/hype@1.0.0-beta.3)(@voidzero-dev/vite-plus-core@1.5.0(@types/node@26.6.4)(typescript@7.0.2))':
     dependencies:
-      '@diso.io/groutcho': 1.0.0-beta.2(@diso.io/hype@1.0.0-beta.2)
-      '@diso.io/hype': 1.0.0-beta.2
+      '@diso.io/groutcho': 1.0.0-beta.3(@diso.io/hype@1.0.0-beta.3)
+      '@diso.io/hype': 1.0.0-beta.3
       '@types/markdown-it': 14.2.0
       markdown-it: 14.3.3
       vite: '@voidzero-dev/vite-plus-core@1.5.0(@types/node@26.6.4)(typescript@7.0.2)'
 
-  '@diso.io/groutcho-core@1.0.0-beta.2':
+  '@diso.io/groutcho-core@1.0.0-beta.3':
     dependencies:
       urlpattern-polyfill: 10.1.0
 
-  '@diso.io/groutcho@1.0.0-beta.2(@diso.io/hype@1.0.0-beta.2)':
+  '@diso.io/groutcho@1.0.0-beta.3(@diso.io/hype@1.0.0-beta.3)':
     dependencies:
-      '@diso.io/groutcho-core': 1.0.0-beta.2
-      '@diso.io/hype': 1.0.0-beta.2
+      '@diso.io/groutcho-core': 1.0.0-beta.3
+      '@diso.io/hype': 1.0.0-beta.3
 
-  '@diso.io/hype@1.0.0-beta.2': {}
+  '@diso.io/hype@1.0.0-beta.3': {}
 
   '@hello10/config-typescript@1.0.0': {}
 
