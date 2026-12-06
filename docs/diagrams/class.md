@@ -429,7 +429,7 @@ Keywords are lower case.
 
 ## Mermaid
 
-The library reads Mermaid's class diagram syntax, as of Mermaid 12.4.0, and means the same by it. Mermaid's first lines, `classDiagram` and `classDiagram-v2`, are read as `class` is, each alone on its line. [Mermaid compatibility](mermaid.md) covers what holds for every type.
+The library reads Mermaid's class diagram syntax, as of Mermaid 12.4.0, and means the same by it. Mermaid's first lines, `classDiagram` and `classDiagram-v2`, are read as `class` is, each alone on its line. [Mermaid compatibility](../guide/mermaid.md) covers what holds for every type.
 
 It differs on purpose in one place:
 

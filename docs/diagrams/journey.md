@@ -176,7 +176,7 @@ Each of these is reported with its line and column, and the rest of the journey 
 
 ## Mermaid
 
-The library reads Mermaid's user journey syntax, as of Mermaid 12.4.0, and means the same by it. `journey` is Mermaid's first line as well, and a statement may follow it on its line. [Mermaid compatibility](mermaid.md) covers what holds for every type.
+The library reads Mermaid's user journey syntax, as of Mermaid 12.4.0, and means the same by it. `journey` is Mermaid's first line as well, and a statement may follow it on its line. [Mermaid compatibility](../guide/mermaid.md) covers what holds for every type.
 
 It differs in these places:
 

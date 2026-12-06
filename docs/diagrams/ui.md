@@ -752,7 +752,7 @@ end
 - Documents may import each other in a cycle, as these two do.
 - A document on its own need not have a screen at `/`. The documents drawn together have exactly one among them.
 
-The documents are read and drawn together as a set, with [`parseUiApp` and `renderUiApp`](api.md#several-ui-documents). The storyboard of a set is one flow across every document, then each document in turn under its name, with its layouts, screens, and components.
+The documents are read and drawn together as a set, with [`parseUiApp` and `renderUiApp`](../guide/api.md#several-ui-documents). The storyboard of a set is one flow across every document, then each document in turn under its name, with its layouts, screens, and components.
 
 A document read on its own cannot see the others. A `use` of a module that is neither a module of elements nor a document in reach is a warning, and its names are accepted as they are used. A component from it draws as a named box, a move to one of its screens ends in the flow at a dashed box with the screen's name, and a screen that names one of its layouts is drawn with no layout.
 
@@ -1009,4 +1009,4 @@ A project's own elements come from a module of its own, which an adapter registe
 
 ## Mermaid
 
-The ui diagram is the library's own type. Mermaid has no diagram for an app's interface, and nothing here is read from Mermaid's syntax. The front matter and the `init` directive are written as Mermaid writes them, and [Mermaid compatibility](mermaid.md) covers what holds for every type.
+The ui diagram is the library's own type. Mermaid has no diagram for an app's interface, and nothing here is read from Mermaid's syntax. The front matter and the `init` directive are written as Mermaid writes them, and [Mermaid compatibility](../guide/mermaid.md) covers what holds for every type.

@@ -515,7 +515,7 @@ Keywords and directions are written as they are here, capitals included.
 
 ## Mermaid
 
-The library reads Mermaid's flowchart syntax, as of Mermaid 12.4.0, and means the same by it. Mermaid's first lines, `graph` and `flowchart-elk`, are read as `flowchart` is. [Mermaid compatibility](mermaid.md) covers what holds for every type.
+The library reads Mermaid's flowchart syntax, as of Mermaid 12.4.0, and means the same by it. Mermaid's first lines, `graph` and `flowchart-elk`, are read as `flowchart` is. [Mermaid compatibility](../guide/mermaid.md) covers what holds for every type.
 
 It differs on purpose in these places:
 

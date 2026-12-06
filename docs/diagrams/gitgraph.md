@@ -325,7 +325,7 @@ Keywords, option names, types, and directions are read in the case shown.
 
 ## Mermaid
 
-The library reads Mermaid's git graph syntax, as of Mermaid 12.4.0, and means the same by it. Mermaid's first line, `gitGraph`, is read as `gitgraph` is. [Mermaid compatibility](mermaid.md) covers what holds for every type.
+The library reads Mermaid's git graph syntax, as of Mermaid 12.4.0, and means the same by it. Mermaid's first line, `gitGraph`, is read as `gitgraph` is. [Mermaid compatibility](../guide/mermaid.md) covers what holds for every type.
 
 It differs on purpose in these places:
 

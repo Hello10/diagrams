@@ -19,21 +19,34 @@ Each type has one name, in lowercase, and the first line of a diagram is that na
 
 | Type | First line | Shows |
 |------|------------|-------|
-| [Class](class.md) | `class` | types, their members, and how they relate |
-| [File Tree](filetree.md) | `filetree` | the files and directories of a project |
-| [Flowchart](flowchart.md) | `flowchart` | steps and the decisions between them |
-| [Git Graph](gitgraph.md) | `gitgraph` | commits, branches, and merges |
-| [Journey](journey.md) | `journey` | the tasks of a journey and how each goes |
-| [Sankey](sankey.md) | `sankey` | where a quantity goes |
-| [Sequence](sequence.md) | `sequence` | messages between participants, in order |
-| [State](state.md) | `state` | the states of a thing and what moves it between them |
-| [Story](story.md) | `story` | a user story and its scenarios |
-| [UI](ui.md) | `ui` | an app's screens, what they show, and what a person can do in them |
-| [XY Chart](xychart.md) | `xychart` | values as bars and lines |
+| [Class](diagrams/class.md) | `class` | types, their members, and how they relate |
+| [File Tree](diagrams/filetree.md) | `filetree` | the files and directories of a project |
+| [Flowchart](diagrams/flowchart.md) | `flowchart` | steps and the decisions between them |
+| [Git Graph](diagrams/gitgraph.md) | `gitgraph` | commits, branches, and merges |
+| [Journey](diagrams/journey.md) | `journey` | the tasks of a journey and how each goes |
+| [Sankey](diagrams/sankey.md) | `sankey` | where a quantity goes |
+| [Sequence](diagrams/sequence.md) | `sequence` | messages between participants, in order |
+| [State](diagrams/state.md) | `state` | the states of a thing and what moves it between them |
+| [Story](diagrams/story.md) | `story` | a user story and its scenarios |
+| [UI](diagrams/ui.md) | `ui` | an app's screens, what they show, and what a person can do in them |
+| [XY Chart](diagrams/xychart.md) | `xychart` | values as bars and lines |
 
-[Overview](overview.md) shows one small diagram of each.
+[Overview](guide/overview.md) shows one small diagram of each.
 
-Eight of these are also Mermaid diagram types. The library reads Mermaid's syntax for them, Mermaid's first lines included, so a diagram written for Mermaid is read as it stands. [Mermaid compatibility](mermaid.md) says what is shared and what differs.
+Eight of these are also Mermaid diagram types. The library reads Mermaid's syntax for them, Mermaid's first lines included, so a diagram written for Mermaid is read as it stands. [Mermaid compatibility](guide/mermaid.md) says what is shared and what differs.
+
+## Why it exists
+
+The library was written for a project that needed two kinds of diagram Mermaid does not have: [`ui`](diagrams/ui.md), for an app's screens, and [`story`](diagrams/story.md), for a user story and its scenarios. Adding a diagram type to Mermaid means a grammar, a database, a renderer, detection, theming, configuration, tests and docs inside Mermaid's own repository, and waiting for it to be accepted. A small library that could change as fast as the project did was simpler.
+
+It reads Mermaid's syntax for the types they share, so nothing written for Mermaid is lost. Beside the released Mermaid 12 it also gives:
+
+- **A diagram as data.** `parse` returns a typed AST that a program can read, change and write back as text.
+- **Every error, with its place.** Errors come back as a list with lines and columns, beside as much of the diagram as could be read, and `parse` never throws.
+- **Drawing anywhere.** `render` returns an SVG string and needs no browser.
+- **Nothing to install with it.** No runtime dependencies.
+
+Mermaid 13, in beta as this is written, also draws without a browser and without third-party dependencies.
 
 ## Install
 
@@ -60,7 +73,7 @@ if (result.ok) {
 }
 ```
 
-`parse` never throws. What it cannot read comes back as errors, each with a line and a column, beside as much of the diagram as it could read. [API](api.md) covers each function, and [Theming](theming.md) the fonts and colours a drawing takes.
+`parse` never throws. What it cannot read comes back as errors, each with a line and a column, beside as much of the diagram as it could read. [API](guide/api.md) covers each function, and [Theming](guide/theming.md) the fonts and colours a drawing takes.
 
 ## Where diagrams live
 
@@ -75,4 +88,4 @@ flowchart TD
 ```
 ````
 
-[Markdown and files](markdown.md) covers finding the diagrams in a document, and [VS Code](vscode.md) the editor extension that colours, checks, and previews them.
+[Markdown and files](guide/markdown.md) covers finding the diagrams in a document, and [VS Code](guide/vscode.md) the editor extension that colours, checks, and previews them.

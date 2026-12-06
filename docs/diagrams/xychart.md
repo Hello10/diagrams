@@ -237,7 +237,7 @@ Keywords are read in any case. A statement ends at the end of its line, at a `;`
 
 ## Mermaid
 
-The library reads Mermaid's XY chart syntax, as of Mermaid 12.4.0, and means the same by it. Mermaid's first line, `xychart-beta`, is read as `xychart` is. [Mermaid compatibility](mermaid.md) covers what holds for every type.
+The library reads Mermaid's XY chart syntax, as of Mermaid 12.4.0, and means the same by it. Mermaid's first line, `xychart-beta`, is read as `xychart` is. [Mermaid compatibility](../guide/mermaid.md) covers what holds for every type.
 
 It differs on purpose in these places:
 

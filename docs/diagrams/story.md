@@ -272,7 +272,7 @@ Like a reference, a qualifier may have punctuation against its end.
 
 ## Links
 
-A story says what a reference names, and whoever shows the drawing says where that lives. `render` takes a `link` option, a function from what a drawn thing is to its address. A reference, a scenario's name, or an event that is given an address is drawn as a link to it. [API](api.md#render) lists what `link` is asked about.
+A story says what a reference names, and whoever shows the drawing says where that lives. `render` takes a `link` option, a function from what a drawn thing is to its address. A reference, a scenario's name, or an event that is given an address is drawn as a link to it. [API](../guide/api.md#render) lists what `link` is asked about.
 
 ## Title
 

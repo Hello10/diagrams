@@ -1,21 +1,21 @@
 import { readdirSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { posix, resolve, sep } from "node:path";
 
 import { renderPages } from "@diso.io/doc";
 import { readMarkdown, slug } from "@diso.io/doc/vite";
 
-import { fencedDiagrams } from "../src/index.ts";
-import { read } from "../src/reading.ts";
+import { fencedDiagrams } from "../../src/index.ts";
+import { read } from "../../src/reading.ts";
 import { markdown } from "./markdown.ts";
 import { NAV } from "./nav.ts";
 import site from "./site.ts";
 
-const DOCS_DIR = resolve(import.meta.dirname, "../docs");
+const DOCS_DIR = resolve(import.meta.dirname, "../../docs");
 
-/** The names of the pages in `docs/`, without their extension. */
-const docNames = readdirSync(DOCS_DIR)
+/** The names of the pages in `docs/`: their paths there, without their extension. */
+const docNames = readdirSync(DOCS_DIR, { recursive: true, encoding: "utf8" })
 	.filter((file) => file.endsWith(".md"))
-	.map((file) => file.slice(0, -".md".length))
+	.map((file) => file.slice(0, -".md".length).split(sep).join("/"))
 	.sort();
 
 const docSource = (name: string): string =>
@@ -23,7 +23,11 @@ const docSource = (name: string): string =>
 
 describe("the pages of docs/", () => {
 	test("every page is in the sidebar, and the sidebar names only pages", () => {
-		expect(NAV.flatMap((group) => group.pages).sort()).toEqual(docNames);
+		expect(
+			NAV.flatMap((item) =>
+				typeof item === "string" ? [item] : [...item.pages],
+			).sort(),
+		).toEqual(docNames);
 	});
 
 	for (const name of docNames) {
@@ -42,10 +46,12 @@ describe("the pages of docs/", () => {
 		test(`${name}: every link to a page leads to one, and to a heading it has`, () => {
 			const prose = source.replace(/^(```+|~~~+)[\s\S]*?^\1[ \t]*$/gm, "");
 			const missing: string[] = [];
-			for (const [, page, , heading] of prose.matchAll(
-				/\]\(([\w-]+)\.md(#([\w-]+))?\)/g,
+			for (const [, link, , heading] of prose.matchAll(
+				/\]\(([\w./-]+)\.md(#([\w-]+))?\)/g,
 			)) {
-				if (!page || !docNames.includes(page)) {
+				// A link is written from the page's own folder.
+				const page = posix.join(posix.dirname(name), link ?? "");
+				if (!docNames.includes(page)) {
 					missing.push(`${page}.md`);
 					continue;
 				}
@@ -114,7 +120,9 @@ describe("how a page of docs/ is read", () => {
 	});
 
 	test("any other fenced block is left as code", () => {
-		expect(content).toContain("const a = 1 &lt; 2;");
+		expect(content).toContain('<pre><code class="language-ts">');
+		expect(content).toContain(" &lt; ");
+		expect(content).not.toContain('<dgrm-example source="const');
 	});
 });
 
@@ -122,23 +130,31 @@ describe("the site", async () => {
 	const pages = await renderPages(site);
 	const at = (path: string) => pages.find((page) => page.path === path);
 
-	test("has a page for each page of docs/, the playground, and not found", () => {
+	test("has a page for each page of docs/, the reference, the playground, and not found", () => {
 		expect(pages.map((page) => page.path).sort()).toEqual(
 			[
 				...docNames.map((name) => (name === "index" ? "/" : `/${name}`)),
 				"/404",
 				"/playground",
+				"/guide/reference",
 			].sort(),
 		);
 	});
 
+	test("the reference has a heading for what the library exports", () => {
+		expect(at("/guide/reference")?.html).toContain(
+			'<h3 id="parse"><code>parse</code></h3>',
+		);
+		expect(at("/guide/reference")?.markdown?.text).toContain("## flowchart\n");
+	});
+
 	test("a page marks itself in the sidebar and says which page it is", () => {
-		const state = at("/state");
+		const state = at("/diagrams/state");
 		expect(state?.title).toBe("State · @hello10/diagrams");
 		expect(state?.html).toMatch(
-			/<a\s+href="\/state"\s+aria-current="page"\s*>State<\/a/,
+			/<a\s+href="\/diagrams\/state"\s+aria-current="page"\s*>State<\/a/,
 		);
-		expect(state?.html).toContain('data-path="/state"');
+		expect(state?.html).toContain('data-path="/diagrams/state"');
 	});
 
 	test("a diagram is drawn as the page is written, beside its source", () => {
@@ -149,10 +165,14 @@ describe("the site", async () => {
 		expect(start).toMatch(/<div class="drawing"><svg /);
 	});
 
-	test("a page of docs/ is served as the Markdown it was made from", () => {
-		expect(at("/state")?.markdown).toEqual({
-			path: "/state.md",
-			text: docSource("state"),
+	test("a page of docs/ is served as the Markdown it was made from, headed with its place", () => {
+		expect(at("/diagrams/state")?.markdown).toEqual({
+			path: "/diagrams/state.md",
+			// Headed with where the page is in the site.
+			text: docSource("diagrams/state").replace(
+				/^# .*$/m,
+				"# Diagram types › State",
+			),
 		});
 	});
 
