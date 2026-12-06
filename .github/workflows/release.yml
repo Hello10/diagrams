@@ -17,8 +17,8 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v6
-      - uses: voidzero-dev/setup-vp@v1.21.2
+      - uses: actions/checkout@v7
+      - uses: voidzero-dev/setup-vp@v1.22.0
         with:
           cache: true
       - run: vp pm publish --no-git-checks
@@ -29,8 +29,8 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v6
-      - uses: voidzero-dev/setup-vp@v1.21.2
+      - uses: actions/checkout@v7
+      - uses: voidzero-dev/setup-vp@v1.22.0
         with:
           cache: true
       - run: vp pack
