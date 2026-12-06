@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { read } from "./reading.ts";
+import { diagram, read } from "./reading.ts";
 
 describe("read()", () => {
 	test("a sound diagram gives its drawing and no problems", () => {
@@ -37,5 +37,19 @@ describe("read()", () => {
 			problems: [expect.objectContaining({ line: 1, col: 1 })],
 			failed: true,
 		});
+	});
+});
+
+describe("diagram()", () => {
+	test("a sound diagram is its drawing on its paper", () => {
+		expect(diagram("flowchart TD\n  A --> B")).toMatch(
+			/^<figure class="dgrm" style="[^"]*background:#ffffff"><svg style="[^"]*max-width:100%[^"]*" [\s\S]*<\/svg><\/figure>$/,
+		);
+	});
+
+	test("a broken diagram throws its errors, each with its line", () => {
+		expect(() => diagram("flowchart TD\n  A --> B\n  subgraph S")).toThrow(
+			/^diagrams: the source does not draw\n3: /,
+		);
 	});
 });

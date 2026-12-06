@@ -75,6 +75,25 @@ fencedDiagrams(markdown);
 
 A block still being typed, with no closing fence yet, runs to the end of the document and is found too. A fence inside another code block is that block's text and is passed over.
 
+## On a docs site
+
+`diagram` turns a diagram's source into what a page shows: its drawing on its paper, so it reads the same on a light page and a dark one. A source with errors throws, naming each with its line, so the build that draws it fails.
+
+```ts
+import { diagram } from "@hello10/diagrams";
+
+diagram("flowchart TD\n  Cart --> Pay"); // '<figure class="dgrm" …><svg …'
+```
+
+A site built with [`@diso.io/doc`](https://diso.io/doc) draws every `dgrm` block by giving it as the block's function:
+
+```ts
+import docs from "@diso.io/doc/vite";
+import { diagram } from "@hello10/diagrams";
+
+docs({ site: "src/site.ts", blocks: { dgrm: diagram } });
+```
+
 ## With a Markdown parser of your own
 
 A host that already parses Markdown has each fence's info string, the text after the backticks. `diagramFence` reads it.
