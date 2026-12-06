@@ -2,7 +2,7 @@
 
 One small diagram of each type. A heading leads to the type's page, and each example opens in the playground.
 
-## [Class](class.md)
+## [Class](../diagrams/class.md)
 
 Types, their members, and how they relate.
 
@@ -15,7 +15,7 @@ class
   }
 ```
 
-## [File Tree](filetree.md)
+## [File Tree](../diagrams/filetree.md)
 
 The files and directories of a project.
 
@@ -29,7 +29,7 @@ docs/
 README.md
 ```
 
-## [Flowchart](flowchart.md)
+## [Flowchart](../diagrams/flowchart.md)
 
 The steps of a process and the decisions between them.
 
@@ -40,7 +40,7 @@ flowchart LR
   Paid -->|no| Cart
 ```
 
-## [Git Graph](gitgraph.md)
+## [Git Graph](../diagrams/gitgraph.md)
 
 Commits, branches, and merges.
 
@@ -53,7 +53,7 @@ gitgraph
   merge feature
 ```
 
-## [Journey](journey.md)
+## [Journey](../diagrams/journey.md)
 
 The tasks a person goes through and how each one goes.
 
@@ -64,7 +64,7 @@ journey
     Pay: 2: Guest, Waiter
 ```
 
-## [Sankey](sankey.md)
+## [Sankey](../diagrams/sankey.md)
 
 Where a quantity goes.
 
@@ -75,7 +75,7 @@ Pay,Food,500
 Pay,Savings,300
 ```
 
-## [Sequence](sequence.md)
+## [Sequence](../diagrams/sequence.md)
 
 The messages that pass between participants, in order.
 
@@ -86,7 +86,7 @@ sequence
   API-->>Web: 201 Created
 ```
 
-## [State](state.md)
+## [State](../diagrams/state.md)
 
 The states of a thing and what moves it between them.
 
@@ -97,7 +97,7 @@ state
   Published --> [*]
 ```
 
-## [Story](story.md)
+## [Story](../diagrams/story.md)
 
 A user story and its scenarios.
 
@@ -113,7 +113,7 @@ scenario: Sign up
   then: an account exists
 ```
 
-## [UI](ui.md)
+## [UI](../diagrams/ui.md)
 
 An app's screens, what they show, and what a person can do in them.
 
@@ -130,7 +130,7 @@ ui
 end
 ```
 
-## [XY Chart](xychart.md)
+## [XY Chart](../diagrams/xychart.md)
 
 Values as bars and lines over two axes.
 

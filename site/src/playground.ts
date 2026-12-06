@@ -1,17 +1,17 @@
 import { define, html, onCleanup, onMount } from "@diso.io/hype";
 
-import classSource from "../examples/diagrams/class.dgrm?raw";
-import filetreeSource from "../examples/diagrams/filetree.dgrm?raw";
-import flowchartSource from "../examples/diagrams/flowchart.dgrm?raw";
-import gitgraphSource from "../examples/diagrams/gitgraph.dgrm?raw";
-import journeySource from "../examples/diagrams/journey.dgrm?raw";
-import sankeySource from "../examples/diagrams/sankey.dgrm?raw";
-import sequenceSource from "../examples/diagrams/sequence.dgrm?raw";
-import stateSource from "../examples/diagrams/state.dgrm?raw";
-import storySource from "../examples/diagrams/story.dgrm?raw";
-import uiSource from "../examples/diagrams/ui.dgrm?raw";
-import xychartSource from "../examples/diagrams/xychart.dgrm?raw";
-import { read } from "../src/reading.ts";
+import classSource from "../../examples/diagrams/class.dgrm?raw";
+import filetreeSource from "../../examples/diagrams/filetree.dgrm?raw";
+import flowchartSource from "../../examples/diagrams/flowchart.dgrm?raw";
+import gitgraphSource from "../../examples/diagrams/gitgraph.dgrm?raw";
+import journeySource from "../../examples/diagrams/journey.dgrm?raw";
+import sankeySource from "../../examples/diagrams/sankey.dgrm?raw";
+import sequenceSource from "../../examples/diagrams/sequence.dgrm?raw";
+import stateSource from "../../examples/diagrams/state.dgrm?raw";
+import storySource from "../../examples/diagrams/story.dgrm?raw";
+import uiSource from "../../examples/diagrams/ui.dgrm?raw";
+import xychartSource from "../../examples/diagrams/xychart.dgrm?raw";
+import { read } from "../../src/reading.ts";
 import { editorText, paintHighlights } from "./client/editorHighlight.ts";
 import { sourceFromHash } from "./client/share.ts";
 

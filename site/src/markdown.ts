@@ -1,6 +1,6 @@
 import type { MarkdownOptions } from "@diso.io/doc/vite";
 
-import { diagramFence } from "../src/index.ts";
+import { diagramFence } from "../../src/index.ts";
 
 /**
  * How the site reads a page of `docs/`. A fenced diagram becomes a

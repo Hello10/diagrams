@@ -197,7 +197,7 @@ Each of these is reported with its line and column. A row that is an error is le
 
 ## Mermaid
 
-The library reads Mermaid's Sankey syntax, as of Mermaid 12.4.0, and means the same by it. Mermaid's first line, `sankey-beta`, is read as `sankey` is. [Mermaid compatibility](mermaid.md) covers what holds for every type.
+The library reads Mermaid's Sankey syntax, as of Mermaid 12.4.0, and means the same by it. Mermaid's first line, `sankey-beta`, is read as `sankey` is. [Mermaid compatibility](../guide/mermaid.md) covers what holds for every type.
 
 It differs on purpose in these places:
 

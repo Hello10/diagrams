@@ -573,7 +573,7 @@ Keywords are read in any case. The header is not: it is `sequence`, in lowercase
 
 ## Mermaid
 
-The library reads Mermaid's sequence diagram syntax, as of Mermaid 12.4.0, and means the same by it. Mermaid's first line, `sequenceDiagram`, is read as `sequence` is. [Mermaid compatibility](mermaid.md) covers what holds for every type.
+The library reads Mermaid's sequence diagram syntax, as of Mermaid 12.4.0, and means the same by it. Mermaid's first line, `sequenceDiagram`, is read as `sequence` is. [Mermaid compatibility](../guide/mermaid.md) covers what holds for every type.
 
 It differs on purpose in these places:
 

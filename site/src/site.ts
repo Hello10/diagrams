@@ -1,12 +1,20 @@
-import { pages, type Site } from "@diso.io/doc";
+import { type Group, type Page, pages, type Site } from "@diso.io/doc";
 
+import reference from "../../src/index.ts?reference";
 import { defineExample } from "./example.ts";
 import { NAV, REPOSITORY_URL } from "./nav.ts";
 
 defineExample();
 
+/** The pages of `docs/` as the sidebar lists them: the home page, the guide, then the other groups. */
+const [home, guide, ...others] = pages(
+	import.meta.glob("../../docs/**/*.md", { eager: true, import: "default" }),
+	NAV,
+) as [Page, Group, ...Group[]];
+
 /**
- * The site: a page for each page of `docs/`, and the playground.
+ * The site: a page for each page of `docs/`, the reference made from the
+ * code's comments, and the playground.
  *
  * A page is written once, as Markdown, and reads the same on the site, in
  * the repository, and in the package.
@@ -21,10 +29,15 @@ const site: Site = {
 		{ label: "GitHub", href: REPOSITORY_URL },
 	],
 	pages: [
-		...pages(
-			import.meta.glob("../docs/*.md", { eager: true, import: "default" }),
-			NAV,
-		),
+		home,
+		{
+			title: "Guide",
+			pages: [
+				...guide.pages,
+				{ path: "/guide/reference", ...reference, title: "Reference" },
+			],
+		},
+		...others,
 		{
 			path: "/playground",
 			title: "Playground",

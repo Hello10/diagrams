@@ -240,7 +240,7 @@ Keywords are read in any case.
 
 ## Mermaid
 
-The library reads Mermaid's state diagram syntax, as of Mermaid 12.4.0, and means the same by it. Mermaid's first lines, `stateDiagram-v2` and `stateDiagram`, are read as `state` is, and a statement may follow either on its line. [Mermaid compatibility](mermaid.md) covers what holds for every type.
+The library reads Mermaid's state diagram syntax, as of Mermaid 12.4.0, and means the same by it. Mermaid's first lines, `stateDiagram-v2` and `stateDiagram`, are read as `state` is, and a statement may follow either on its line. [Mermaid compatibility](../guide/mermaid.md) covers what holds for every type.
 
 It differs on purpose in these places:
 

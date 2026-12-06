@@ -1,4 +1,4 @@
-import { highlight } from "../../src/api.ts";
+import { highlight } from "../../../src/api.ts";
 
 /** The editor is a plain-text `contenteditable`, so the browser owns typing,
  * the caret, and undo. Colors are CSS Custom Highlights over ranges of its

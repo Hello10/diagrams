@@ -8,7 +8,7 @@ import {
 	raw,
 } from "@diso.io/hype";
 
-import { read } from "../src/reading.ts";
+import { read } from "../../src/reading.ts";
 import { editorText, paintHighlights } from "./client/editorHighlight.ts";
 import { sourceHash } from "./client/share.ts";
 

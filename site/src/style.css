@@ -1,79 +1,19 @@
-/* The site wears the library's own default theme: its ink, its text, its
- * rules and tints. The editor's colours are the ones the examples viewer
- * has always used. The layout is @diso.io/doc's; this file gives it those
- * colours and adds what is the site's own: an example, the overview, the
- * editor and the playground. */
+/* The look is @diso.io/doc's, in light and dark. This file sets the few
+ * values the site changes and adds what is the site's own: an example, the
+ * overview, the editor and the playground. They are coloured with doc's
+ * values, so they follow the same light and dark.
+ *
+ * A drawing is always on white paper: the library draws in its own theme. */
 :root {
-	color-scheme: light;
-	--ink: #1f2937;
-	--text: #333;
-	--soft: #4b5563;
-	--subdued: #777;
-	--line: #ddd;
-	--tint: #f3f4f6;
+	--docs-width: 760px;
+	--docs-wide: 1100px;
 	--paper: #fff;
-	--editor: #fafafa;
-	--link: #0550ae;
-	--error: #b42318;
-	--warning: #9a6700;
-	--sans: ui-sans-serif, system-ui, sans-serif;
-	--mono: ui-monospace, SFMono-Regular, monospace;
-
-	--docs-text: var(--text);
-	--docs-quiet: var(--soft);
-	--docs-background: var(--paper);
-	--docs-surface: var(--tint);
-	--docs-line: var(--line);
-	--docs-accent: var(--link);
-	--docs-code-text: var(--text);
-	--docs-font: var(--sans);
-	--docs-mono: var(--mono);
-	--docs-header: 48px;
-	--docs-width: 1100px;
+	--error: light-dark(#b42318, #ff8a80);
+	--warning: light-dark(#9a6700, #e3b341);
 }
 
 * {
 	box-sizing: border-box;
-}
-
-/* ─── Top bar ─────────────────────────────────────────────────────────── */
-
-.docs-header {
-	border-bottom: 0;
-	background: var(--ink);
-}
-.docs-header .docs-title {
-	color: #fff;
-	font-family: var(--mono);
-	font-size: 14px;
-	font-weight: 600;
-}
-.docs-header nav a {
-	color: #fff;
-}
-.docs-header nav a:hover {
-	text-decoration: underline;
-}
-
-/* ─── A page of the docs ──────────────────────────────────────────────── */
-
-.docs-nav a[aria-current="page"] {
-	color: var(--ink);
-}
-.docs-page h1,
-.docs-page h2,
-.docs-page h3,
-.docs-page th {
-	color: var(--ink);
-}
-.docs-page p,
-.docs-page ul,
-.docs-page ol,
-.docs-page pre {
-	max-width: 760px;
-}
-.docs-page pre {
-	background: var(--editor);
 }
 
 /* ─── An example: its source beside its drawing ───────────────────────── */
@@ -85,7 +25,7 @@ dgrm-example {
 	display: grid;
 	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
 	margin: 16px 0 22px;
-	border: 1px solid var(--line);
+	border: 1px solid var(--docs-line);
 	border-radius: 6px;
 	overflow: hidden;
 }
@@ -93,8 +33,8 @@ dgrm-example {
 	display: flex;
 	flex-direction: column;
 	min-width: 0;
-	background: var(--editor);
-	border-right: 1px solid var(--line);
+	background: var(--docs-surface);
+	border-right: 1px solid var(--docs-line);
 }
 .example .editor {
 	flex: 1;
@@ -106,12 +46,13 @@ dgrm-example {
 	align-self: flex-end;
 	margin: 0 10px 8px;
 	font-size: 12px;
-	color: var(--subdued);
+	color: var(--docs-quiet);
 }
 .example-result {
 	min-width: 0;
 	padding: 14px;
 	overflow: auto;
+	background: var(--paper);
 }
 .drawing svg {
 	display: block;
@@ -125,7 +66,7 @@ dgrm-example {
 	list-style: none;
 	margin: 0 0 10px;
 	padding: 0;
-	font-family: var(--mono);
+	font-family: var(--docs-mono);
 	font-size: 12px;
 }
 .problems:empty {
@@ -162,7 +103,7 @@ article[data-path="/overview"] section {
 	grid-template-rows: auto 1fr;
 	column-gap: 16px;
 	padding: 12px;
-	border: 1px solid var(--line);
+	border: 1px solid var(--docs-line);
 	border-radius: 6px;
 }
 article[data-path="/overview"] h2 {
@@ -211,7 +152,7 @@ article[data-path="/overview"] .drawing svg {
 .editor {
 	position: relative;
 	overflow: auto;
-	font-family: var(--mono);
+	font-family: var(--docs-mono);
 	font-size: 13px;
 	line-height: 1.5;
 	outline: none;
@@ -220,48 +161,48 @@ article[data-path="/overview"] .drawing svg {
 }
 .editor.is-empty::before {
 	content: "Type diagram syntax here...";
-	color: #9ca3af;
+	color: light-dark(#9ca3af, #6b7280);
 	position: absolute;
 	pointer-events: none;
 }
 ::highlight(hl-comment) {
-	color: #8a8f98;
+	color: light-dark(#8a8f98, #8b8b97);
 }
 ::highlight(hl-directive) {
-	color: #8a8f98;
+	color: light-dark(#8a8f98, #8b8b97);
 }
 ::highlight(hl-keyword) {
-	color: #7c3aed;
+	color: light-dark(#7c3aed, #b79cff);
 }
 ::highlight(hl-type) {
-	color: #0550ae;
+	color: light-dark(#0550ae, #79b8ff);
 }
 ::highlight(hl-string) {
-	color: #0a7f4f;
+	color: light-dark(#0a7f4f, #7fd4a0);
 }
 ::highlight(hl-label) {
-	color: #4b5563;
+	color: light-dark(#4b5563, #a0a0ab);
 }
 ::highlight(hl-operator) {
-	color: #9a6700;
+	color: light-dark(#9a6700, #e3b341);
 }
 ::highlight(hl-property) {
-	color: #6e5494;
+	color: light-dark(#6e5494, #c4a7e7);
 }
 ::highlight(hl-data) {
-	color: #0f766e;
+	color: light-dark(#0f766e, #5eead4);
 }
 ::highlight(hl-handle) {
-	color: #b35900;
+	color: light-dark(#b35900, #f0a868);
 }
 ::highlight(hl-mode) {
-	color: #c026d3;
+	color: light-dark(#c026d3, #f0abfc);
 }
 ::highlight(hl-event) {
-	color: #be123c;
+	color: light-dark(#be123c, #fda4af);
 }
 ::highlight(hl-operation) {
-	color: #1d7fbf;
+	color: light-dark(#1d7fbf, #7dd3fc);
 }
 
 /* ─── The playground ──────────────────────────────────────────────────── */
@@ -270,7 +211,7 @@ dgrm-playground {
 	display: flex;
 	flex-direction: column;
 	height: calc(100vh - var(--docs-header));
-	background: #f9f9f9;
+	background: var(--docs-background);
 }
 .columns {
 	display: flex;
@@ -296,11 +237,11 @@ dgrm-playground {
 	height: 38px;
 	flex: none;
 	padding: 0 14px;
-	background: #f1f1f1;
-	border-bottom: 1px solid var(--line);
+	background: var(--docs-surface);
+	border-bottom: 1px solid var(--docs-line);
 	font-size: 12px;
 	font-weight: 600;
-	color: #555;
+	color: var(--docs-quiet);
 	text-transform: uppercase;
 	letter-spacing: 0.04em;
 }
@@ -309,30 +250,31 @@ dgrm-playground {
 }
 .col-header select {
 	padding: 3px 8px;
-	border: 1px solid #ccc;
+	border: 1px solid var(--docs-line);
 	border-radius: 4px;
-	background: #fff;
+	background: var(--docs-background);
+	color: var(--docs-text);
 	font-size: 12px;
 }
 .columns .editor {
 	flex: 1;
 	min-height: 0;
 	padding: 16px;
-	background: var(--editor);
+	background: var(--docs-surface);
 }
 .preview {
 	flex: 1;
 	padding: 24px;
 	overflow: auto;
-	background: #fff;
+	background: var(--paper);
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
 	gap: 24px;
 }
 .preview svg {
-	border: 1px solid #eaeaea;
-	background: white;
+	border: 1px solid var(--docs-line);
+	background: var(--paper);
 	flex: none;
 }
 .zoom {
@@ -344,26 +286,26 @@ dgrm-playground {
 	font-weight: 500;
 }
 .zoom button {
-	border: 1px solid #ccc;
-	background: white;
+	border: 1px solid var(--docs-line);
+	background: var(--docs-background);
 	border-radius: 4px;
 	padding: 2px 8px;
 	font-size: 12px;
 	cursor: pointer;
-	color: #333;
+	color: var(--docs-text);
 }
 .zoom button:hover {
-	background: #f1f1f1;
+	background: var(--docs-surface);
 }
 .zoom output {
 	min-width: 44px;
 	text-align: center;
 	font-variant-numeric: tabular-nums;
-	color: #333;
+	color: var(--docs-text);
 }
 .error {
-	color: #d32f2f;
-	background: #ffebee;
+	color: var(--error);
+	background: color-mix(in srgb, var(--error) 12%, var(--docs-background));
 	padding: 12px;
 	margin: 12px;
 	border-radius: 4px;
@@ -380,7 +322,7 @@ dgrm-playground {
 }
 .resizer:hover,
 .resizer.dragging {
-	background: #c0c4cc;
+	background: var(--docs-quiet);
 }
 .resizer::before {
 	content: "";
@@ -389,7 +331,7 @@ dgrm-playground {
 	right: 2px;
 	top: 0;
 	bottom: 0;
-	background: #ddd;
+	background: var(--docs-line);
 }
 body.resizing {
 	cursor: col-resize;
@@ -407,7 +349,7 @@ body.resizing .editor {
 	}
 	.example-source {
 		border-right: 0;
-		border-bottom: 1px solid var(--line);
+		border-bottom: 1px solid var(--docs-line);
 	}
 	article[data-path="/overview"] {
 		grid-template-columns: minmax(0, 1fr);
