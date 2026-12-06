@@ -1,5 +1,5 @@
 # A tag v<version> releases that version: the library to npm and the
-# extension to the VS Code Marketplace. The tag is pushed by
+# extension to the VS Code Marketplace. A beta goes to npm only. The tag is pushed by
 # `vp run release`, which has already built, checked and tested what it tags.
 #
 # npm and the Marketplace each trust this workflow by its identity, so it
@@ -21,9 +21,12 @@ jobs:
       - uses: voidzero-dev/setup-vp@v1.22.0
         with:
           cache: true
-      - run: vp pm publish --no-git-checks
+      # A version with a suffix, such as 1.0.0-beta.0, is published as `beta`.
+      - run: vp pm publish --no-git-checks --tag ${{ contains(github.ref_name, '-') && 'beta' || 'latest' }}
 
+  # The Marketplace takes no version with a suffix, so a beta is npm only.
   marketplace:
+    if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
