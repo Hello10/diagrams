@@ -1,6 +1,6 @@
 {
 	"name": "@hello10/diagrams",
-	"version": "1.0.0-beta.0",
+	"version": "1.0.0-beta.1",
 	"description": "Plaintext diagram grammar, parser, and SVG renderer — class, filetree, flowchart, gitgraph, journey, sankey, sequence, state, story, ui, xychart",
 	"license": "MIT",
 	"type": "module",
