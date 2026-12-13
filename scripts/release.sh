@@ -5,7 +5,7 @@
 # starts the Release workflow, which publishes the library to npm and the
 # extension to the VS Code Marketplace.
 #
-# `beta` raises the version to the next beta, such as 0.2.1-beta.0, and is
+# `beta` raises the version to the next beta, such as 1.0.0-beta.1, and is
 # published to npm only, under the `beta` tag: the Marketplace takes no
 # version with a suffix, so the extension keeps its version.
 # It starts from a clean working tree.
