@@ -6,7 +6,9 @@ import { readMarkdown, slug } from "@diso.io/doc/vite";
 
 import { fencedDiagrams } from "../../src/index.ts";
 import { read } from "../../src/reading.ts";
-import { markdown } from "./markdown.ts";
+import { diagram } from "../../src/reading.ts";
+
+const blocks = { dgrm: (source: string) => diagram(source, "example") };
 import { NAV } from "./nav.ts";
 import site from "./site.ts";
 
@@ -56,7 +58,7 @@ describe("the pages of docs/", () => {
 					continue;
 				}
 				const ids = readMarkdown(docSource(page), `${page}.md`, {
-					markdown,
+					blocks,
 				}).headings.map((each) => each.id);
 				if (heading && !ids.includes(heading)) {
 					missing.push(`${page}.md#${heading}`);
@@ -90,7 +92,7 @@ describe("how a page of docs/ is read", () => {
 			"```",
 		].join("\n"),
 		"page.md",
-		{ markdown },
+		{ blocks },
 	);
 	const content = markup.join("");
 
@@ -107,22 +109,16 @@ describe("how a page of docs/ is read", () => {
 		expect(content).toContain(`<h2 id="${slug("Two words")}">`);
 	});
 
-	test("a second-level heading and what follows it are a section", () => {
-		expect(content).toMatch(
-			/<\/p>\n<section>\n<h2 id="two-words">[\s\S]*<\/pre>\n<\/section>\n$/,
-		);
-	});
-
 	test("a diagram is an example that carries its source", () => {
-		expect(content).toContain(
-			'<dgrm-example source="flowchart TD\n  A --&gt; B[&quot;a &amp; b&quot;]"></dgrm-example>',
+		expect(content).toMatch(
+			/<dgrm-example><figure class="example">[\s\S]*<div class="editor"[^>]*>flowchart TD\n {2}A --&gt; B\[&quot;a &amp; b&quot;\]<\/div>/,
 		);
 	});
 
 	test("any other fenced block is left as code", () => {
 		expect(content).toContain('<pre><code class="language-ts">');
 		expect(content).toContain(" &lt; ");
-		expect(content).not.toContain('<dgrm-example source="const');
+		expect(content.match(/<dgrm-example>/g)).toHaveLength(1);
 	});
 });
 

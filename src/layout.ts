@@ -26,6 +26,8 @@ export type LayoutNodeLike = {
 	id: string;
 	width: number;
 	height: number;
+	/** `"virtual"` for a waypoint of an edge that spans several ranks. */
+	kind?: string;
 };
 
 /** Minimum shape a layout function needs from an edge. `chain` is populated
@@ -311,11 +313,13 @@ export function assignColumnPositions<N extends LayoutNodeLike>(
 	height: number;
 } {
 	const rankY = new Map<number, number>();
+	const rankHeight = new Map<number, number>();
 	let yCursor = 0;
 	for (const r of sortedRanks) {
 		const list = groups.get(r) ?? [];
 		const rowH = Math.max(0, ...list.map((n) => n.height));
 		rankY.set(r, yCursor);
+		rankHeight.set(r, rowH);
 		yCursor += rowH + rankGapY;
 	}
 	const totalHeight = Math.max(0, yCursor - rankGapY);
@@ -362,12 +366,19 @@ export function assignColumnPositions<N extends LayoutNodeLike>(
 		list.forEach((n, i) => {
 			const cx = colCenter[i] ?? 0;
 			const x = cx - n.width / 2;
+			// A waypoint of an edge that passes the rank sits at the rank's
+			// foot, so the edge runs the whole way down beside the rank's
+			// boxes before it turns.
+			const y =
+				n.kind === "virtual"
+					? rowY + (rankHeight.get(r) ?? 0) - n.height
+					: rowY;
 			placements.set(n.id, {
 				node: n,
 				x,
-				y: rowY,
+				y,
 				cx,
-				cy: rowY + n.height / 2,
+				cy: y + n.height / 2,
 			});
 			const right = x + n.width;
 			if (right > actualRight) actualRight = right;

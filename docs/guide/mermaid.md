@@ -44,4 +44,9 @@ Each type has one name, and that name is its first line. Mermaid's first line fo
 - `direction TD` is read as `TB` in state and class diagrams as well as flowcharts.
 - The drawing is the library's own. Layout and the look of each shape are not Mermaid's, and Mermaid's named themes are not drawn.
 
+## What the library adds
+
+- **Placing nodes.** In a flowchart, [`at`](../diagrams/flowchart.md#placing-nodes) in a node's properties puts the node in a cell of a grid, with `width` and `height` the cells it covers. Mermaid has no way to place a node and rejects a flowchart that uses it.
+- **Names for a size.** `width` and `height` are the library's names where Mermaid writes `w` and `h`, which are read as the same two. `toPlaintext` writes the library's, so a flowchart with a sized image on its way to Mermaid takes `w` and `h`.
+
 Each type's page ends with what differs for that type.

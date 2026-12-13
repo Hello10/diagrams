@@ -1,17 +1,27 @@
 #!/bin/sh
-# Release a new version of everything: vp run release patch|minor|major
+# Release a new version: vp run release beta|patch|minor|major
 #
 # Raises the version, then pushes the release commit and its tag. The tag
 # starts the Release workflow, which publishes the library to npm and the
 # extension to the VS Code Marketplace.
+#
+# `beta` raises the version to the next beta, such as 0.2.1-beta.0, and is
+# published to npm only, under the `beta` tag: the Marketplace takes no
+# version with a suffix, so the extension keeps its version.
 # It starts from a clean working tree.
 set -eu
 cd "$(dirname "$0")/.."
 
 vp run verify
-pnpm version "${1:?Say which part of the version to raise: patch, minor or major}" --no-git-tag-version
-version=$(node -p "require('./package.json').version")
-(cd vscode && pnpm version "$version" --no-git-tag-version --no-git-checks)
+part="${1:?Say which part of the version to raise: beta, patch, minor or major}"
+if [ "$part" = beta ]; then
+	pnpm version prerelease --preid=beta --no-git-tag-version
+	version=$(node -p "require('./package.json').version")
+else
+	pnpm version "$part" --no-git-tag-version
+	version=$(node -p "require('./package.json').version")
+	(cd vscode && pnpm version "$version" --no-git-tag-version --no-git-checks)
+fi
 
 git commit -am "Release v$version"
 git tag "v$version"

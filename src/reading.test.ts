@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 
-import { read } from "./reading.ts";
+import { diagram, read } from "./reading.ts";
 
 describe("read()", () => {
 	test("a sound diagram gives its drawing and no problems", () => {
@@ -37,5 +37,33 @@ describe("read()", () => {
 			problems: [expect.objectContaining({ line: 1, col: 1 })],
 			failed: true,
 		});
+	});
+});
+
+describe("diagram()", () => {
+	test("a sound diagram is its drawing on its paper", () => {
+		expect(diagram("flowchart TD\n  A --> B")).toMatch(
+			/^<figure class="dgrm" style="[^"]*background:#ffffff"><svg style="[^"]*max-width:100%[^"]*" [\s\S]*<\/svg><\/figure>$/,
+		);
+	});
+
+	test("as an example it is its source beside its drawing", () => {
+		const example = diagram('flowchart TD\n  A --> B["a & b"]', "example");
+		expect(example).toMatch(
+			/^<dgrm-example><figure class="example">[\s\S]*<\/figure><\/dgrm-example>$/,
+		);
+		expect(example).toContain(
+			'aria-label="Diagram source">flowchart TD\n  A --&gt; B[&quot;a &amp; b&quot;]</div>',
+		);
+		expect(example).toContain(
+			'href="https://diagrams.hello10.com/playground#source=flowchart%20TD',
+		);
+		expect(example).toMatch(/<div class="drawing"><svg [\s\S]*<\/svg><\/div>/);
+	});
+
+	test("a broken diagram throws its errors, each with its line", () => {
+		expect(() => diagram("flowchart TD\n  A --> B\n  subgraph S")).toThrow(
+			/^diagrams: the source does not draw\n3: /,
+		);
 	});
 });

@@ -76,6 +76,8 @@ Each type has one name, in lowercase, and the first line of a diagram is that na
 | UI | `ui` | — |
 | XY Chart | `xychart` | `xychart-beta` |
 
+A flowchart is laid out for you, or its nodes are placed by hand: `Id@{ at: column,row }` puts a node in a cell of a grid, and then every node says where it is.
+
 Every type but file tree, story, and UI reads the Mermaid 12.4.0 grammar. Anything a diagram does not recognise is an error with a line and column. A Mermaid front matter block (`---` … `---`) before the keyword gives the diagram its `title`; its `config` is ignored.
 
 The UI diagram has no Mermaid analog. It describes an app's interface as screens, layouts, and components: what each is made of, what it shows, what data it reads and writes, what a person can do in it, and how it looks in each of its modes. One document renders as a storyboard: the flow of screens, then each layout with its actions, each screen inside its layout, and each component in every view, with numbered callouts for what a person can do. The flow and a text rendering are also available on their own. See [docs/diagrams/ui.md](docs/diagrams/ui.md) for the language and the standard library, and [examples/diagrams/ui.dgrm](examples/diagrams/ui.dgrm) for a worked example. The `uiInk` and `uiAccent` theme variables set the interface color and the callout color; the defaults are neutral.
@@ -229,10 +231,10 @@ The toolchain is [Vite+](https://viteplus.dev/guide/); all of its configuration 
 ## Release
 
 ```sh
-vp run release patch   # or minor, or major
+vp run release patch   # or minor, major, or beta
 ```
 
-One command builds, checks and tests, raises the version, and pushes the release commit and its tag. The tag starts the [Release workflow](.github/workflows/release.yml), which publishes the library to npm and the extension to the VS Code Marketplace. The docs are published to https://diagrams.hello10.com by the [Site workflow](.github/workflows/site.yml) whenever `main` changes. Neither workflow holds tokens: npm, the Marketplace and GitHub Pages each trust them by their identity.
+One command builds, checks and tests, raises the version, and pushes the release commit and its tag. The tag starts the [Release workflow](.github/workflows/release.yml), which publishes the library to npm and the extension to the VS Code Marketplace. `beta` raises the version to the next beta and publishes it to npm only, under the `beta` tag. The docs are published to https://diagrams.hello10.com by the [Site workflow](.github/workflows/site.yml) whenever `main` changes. Neither workflow holds tokens: npm, the Marketplace and GitHub Pages each trust them by their identity.
 
 ## License
 

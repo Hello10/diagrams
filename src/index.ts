@@ -85,6 +85,7 @@ export type {
 	HighlightRange,
 	HighlightSpan,
 } from "./highlight.ts";
+export { diagram } from "./reading.ts";
 export { registerDiagram } from "./registry.ts";
 export type {
 	BaseElementNode,

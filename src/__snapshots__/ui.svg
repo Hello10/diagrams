@@ -10,8 +10,8 @@
 <path d="M 175.2 1153 L 175.2 1225" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="181.2" y="1171" text-anchor="start" font-size="11" fill="#444">TicketPicker · ~order.ready</text>
 <path d="M 215.2 1379 L 215.2 1451" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="221.2" y="1397" text-anchor="start" font-size="11" fill="#444">click Your tickets</text>
 <path d="M 175.2 157 L 175.2 242.5" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="169.2" y="175" text-anchor="end" font-size="11" fill="#444">Nav · ~signOut.ready</text>
-<path d="M 225.2 157 L 225.2 164.2 Q 225.2 170.2 231.2 170.2 L 445.2 170.2 Q 451.2 170.2 451.2 176.2 L 451.2 310.5 L 451.2 405.2 Q 451.2 411.2 445.2 411.2 L 279.2 411.2 Q 273.2 411.2 273.2 417.2 L 273.2 464" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="279.2" y="441.6" text-anchor="start" font-size="11" fill="#444">Nav · click Search</text>
-<path d="M 249.2 157 L 249.2 176.2 Q 249.2 182.2 255.2 182.2 L 502.2 182.2 Q 508.2 182.2 508.2 188.2 L 508.2 310.5 L 508.2 417.2 Q 508.2 423.2 502.2 423.2 L 457.2 423.2 Q 451.2 423.2 451.2 429.2 L 451.2 568.5 L 451.2 831.5 L 451.2 1071.5 L 451.2 1302 L 451.2 1398.2 Q 451.2 1404.2 445.2 1404.2 L 417.2 1404.2 Q 411.2 1404.2 411.2 1410.2 L 411.2 1451" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="417.2" y="1431.6" text-anchor="start" font-size="11" fill="#444">Nav · click Library</text>
+<path d="M 225.2 157 L 225.2 164.2 Q 225.2 170.2 231.2 170.2 L 445.2 170.2 Q 451.2 170.2 451.2 176.2 L 451.2 472.5 L 451.2 472.5 Q 451.2 472.5 451.2 472.5 L 273.2 472.5 Q 273.2 472.5 273.2 472.5 L 273.2 464" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="362.2" y="468.5" text-anchor="middle" font-size="11" fill="#444">Nav · click Search</text>
+<path d="M 249.2 157 L 249.2 176.2 Q 249.2 182.2 255.2 182.2 L 502.2 182.2 Q 508.2 182.2 508.2 188.2 L 508.2 472.5 L 508.2 472.5 Q 508.2 478.5 502.2 478.5 L 457.2 478.5 Q 451.2 478.5 451.2 484.5 L 451.2 776.5 L 451.2 1003.5 L 451.2 1233.5 L 451.2 1455 L 451.2 1455 Q 451.2 1455 451.2 1455 L 411.2 1455 Q 411.2 1455 411.2 1455 L 411.2 1451" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="479.7" y="493.5" text-anchor="middle" font-size="11" fill="#444">Nav · click Library</text>
 <path d="M 273.2 157 L 273.2 188.2 Q 273.2 194.2 279.2 194.2 L 668.7 194.2 Q 674.7 194.2 674.7 200.2 L 674.7 229" fill="none" stroke="#333" stroke-width="1" marker-end="url(#ui-arr)"/><text x="680.7" y="212.2" text-anchor="start" font-size="11" fill="#444">Nav · click Account</text>
 <path d="M 423.2 1551 L 828.1 1551 Q 834.1 1551 834.1 1545 L 834.1 837.5 Q 834.1 831.5 828.1 831.5 L 285.2 831.5" fill="none" stroke="#333" stroke-width="1" stroke-dasharray="5,3" marker-end="url(#ui-arr)"/><text x="840.1" y="1195.25" text-anchor="start" font-size="11" fill="#444">open BandResult</text>
 <g data-node="AppShell">
@@ -1028,12 +1028,12 @@
 
 <path d="M 199.5 184 Q 171.5 110 199.5 36" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
 <text x="179.45" y="77" text-anchor="end" font-size="11" fill="#444">click Shows</text>
-<path d="M 175.5 36 L 175.5 49.8 Q 175.5 55.8 169.5 55.8 L 91.2 55.8 Q 85.2 55.8 85.2 61.8 L 85.2 92" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
-<text x="79.2" y="73.775" text-anchor="end" font-size="11" fill="#444">click Albums</text>
+<path d="M 175.5 36 L 175.5 49.6 Q 175.5 55.6 169.5 55.6 L 91.2 55.6 Q 85.2 55.6 85.2 61.6 L 85.2 92" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
+<text x="79.2" y="73.6" text-anchor="end" font-size="11" fill="#444">click Albums</text>
 <path d="M 199.5 36 Q 227.5 110 199.5 184" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
 <text x="219.45" y="91.8" font-size="11" fill="#444">click About</text>
-<path d="M 85.2 128 L 85.2 141.6 Q 85.2 147.6 91.2 147.6 L 169.5 147.6 Q 175.5 147.6 175.5 153.6 L 175.5 184" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
-<text x="169.45" y="165.6" text-anchor="end" font-size="11" fill="#444">click About</text>
+<path d="M 85.2 128 L 85.2 128 Q 85.2 134 91.2 134 L 169.5 134 Q 175.5 134 175.5 140 L 175.5 184" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
+<text x="169.45" y="152" text-anchor="end" font-size="11" fill="#444">click About</text>
 <path d="M 125.2 110 L 310.1 110 Q 316.1 110 316.1 104 L 316.1 24 Q 316.1 18 310.1 18 L 235.5 18" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>
 <text x="322.05" y="68" font-size="11" fill="#444">click Shows</text>
 <path d="M 235.5 202 L 324.1 202 Q 330.1 202 330.1 196 L 330.1 116 Q 330.1 110 324.1 110 L 125.2 110" fill="none" stroke="#333" stroke-width="1" marker-end="url(#state-arr)"/>

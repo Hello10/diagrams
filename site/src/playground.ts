@@ -11,9 +11,12 @@ import stateSource from "../../examples/diagrams/state.dgrm?raw";
 import storySource from "../../examples/diagrams/story.dgrm?raw";
 import uiSource from "../../examples/diagrams/ui.dgrm?raw";
 import xychartSource from "../../examples/diagrams/xychart.dgrm?raw";
+import {
+	editorText,
+	paintHighlights,
+	sourceFromHash,
+} from "../../src/example/index.ts";
 import { read } from "../../src/reading.ts";
-import { editorText, paintHighlights } from "./client/editorHighlight.ts";
-import { sourceFromHash } from "./client/share.ts";
 
 const EXAMPLES: Record<string, string> = {
 	class: classSource,

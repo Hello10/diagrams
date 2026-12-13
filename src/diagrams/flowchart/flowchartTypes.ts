@@ -25,8 +25,22 @@ export type FlowDirection = "TB" | "BT" | "LR" | "RL";
  * has only a bracket form, is `ellipse`. */
 export type FlowShape = NodeShape;
 
+/** Where its author put a node or a subgraph, in the cells of a grid:
+ * the column and row of its top left corner, counted from 0, and how many
+ * cells it covers. Each may be a fraction. */
+export type FlowPlace = {
+	col: number;
+	row: number;
+	width?: number;
+	height?: number;
+};
+
 export type FlowNode = Styled & {
 	id: string;
+	/** `@{ at: column,row }`: where the node is put. With it nothing in the
+	 * node's flowchart or subgraph is laid out: each thing there says where
+	 * it is. */
+	place?: FlowPlace;
 	/** Display text; the id when absent. A line break is `\n`. */
 	label?: string;
 	labelType?: LabelType;
@@ -91,6 +105,8 @@ export type FlowEdge = Styled & {
 
 export type FlowSubgraph = Styled & {
 	id: string;
+	/** `id@{ at: column,row }`: where the subgraph is put, as for a node. */
+	place?: FlowPlace;
 	/** Display text; the id when absent. A line break is `\n`. */
 	label?: string;
 	labelType?: LabelType;

@@ -1,7 +1,7 @@
 import { type Group, type Page, pages, type Site } from "@diso.io/doc";
 
+import { defineExample } from "../../src/example/index.ts";
 import reference from "../../src/index.ts?reference";
-import { defineExample } from "./example.ts";
 import { NAV, REPOSITORY_URL } from "./nav.ts";
 
 defineExample();

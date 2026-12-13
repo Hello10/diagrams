@@ -31,14 +31,19 @@
 		"plaintext",
 		"parser"
 	],
-	"sideEffects": false,
+	"sideEffects": [
+		"*.css"
+	],
 	"files": [
 		"dist",
-		"docs"
+		"docs",
+		"example.css"
 	],
 	"exports": {
 		".": "./dist/index.js",
-		"./package.json": "./package.json"
+		"./example": "./dist/example.js",
+		"./package.json": "./package.json",
+		"./example.css": "./example.css"
 	},
 	"types": "./dist/index.d.ts",
 	"scripts": {
@@ -59,9 +64,9 @@
 		"access": "public"
 	},
 	"devDependencies": {
-		"@diso.io/doc": "^1.0.0-beta.3",
-		"@diso.io/groutcho": "^1.0.0-beta.3",
-		"@diso.io/hype": "^1.0.0-beta.3",
+		"@diso.io/doc": "^1.0.0-beta.4",
+		"@diso.io/groutcho": "^1.0.0-beta.4",
+		"@diso.io/hype": "^1.0.0-beta.4",
 		"@hello10/config-typescript": "^1.0.0",
 		"@hello10/config-vite-plus": "^1.0.0",
 		"@types/node": "^26.2.0",
