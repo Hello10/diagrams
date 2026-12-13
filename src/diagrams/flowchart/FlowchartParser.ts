@@ -8,6 +8,7 @@ import type {
 	FlowEdge,
 	FlowMarker,
 	FlowNode,
+	FlowPlace,
 	FlowShape,
 	FlowStroke,
 	FlowSubgraph,
@@ -80,6 +81,8 @@ type Link = {
 type Meta = Record<string, string | number | boolean>;
 
 export class FlowchartParser extends SourceParser<FlowchartAST> {
+	/** Where each placed node and subgraph was given its `at`. */
+	private readonly placedAt = new Map<string, number>();
 	private direction: FlowDirection = "TB";
 	private nodes: FlowNode[] = [];
 	private nodeMap = new Map<string, FlowNode>();
@@ -109,6 +112,7 @@ export class FlowchartParser extends SourceParser<FlowchartAST> {
 		this.parseHeader();
 		this.parseDocument(null, null);
 		this.applyPending();
+		this.checkPlaces();
 		const ast: FlowchartAST = {
 			type: "flowchart",
 			accTitle: this.accTitle,
@@ -389,6 +393,7 @@ export class FlowchartParser extends SourceParser<FlowchartAST> {
 			// The subgraph as a whole: an edge endpoint, or its properties.
 			if (meta?.view === "collapsed") subgraph.collapsed = true;
 			if (meta?.view === "expanded") delete subgraph.collapsed;
+			if (meta && !this.applyPlace(subgraph, meta, start)) return null;
 			for (const name of classes) addClass(subgraph, name);
 			return id;
 		}
@@ -686,6 +691,15 @@ export class FlowchartParser extends SourceParser<FlowchartAST> {
 		const meta: Meta = {};
 		for (const entry of splitOutsideQuotes(body, /[,\n]/)) {
 			const colon = entry.indexOf(":");
+			// `at: column,row` is one entry with a comma in it.
+			if (
+				colon === -1 &&
+				typeof meta.at === "number" &&
+				/^\s*\d+(?:\.\d+)?\s*$/.test(entry)
+			) {
+				meta.at = `${meta.at},${entry.trim()}`;
+				continue;
+			}
 			if (colon === -1) {
 				this.fail(`@{ … } entry "${entry.trim()}" has no value.`, start);
 				return undefined;
@@ -709,7 +723,78 @@ export class FlowchartParser extends SourceParser<FlowchartAST> {
 		return meta;
 	}
 
+	/** `at: column,row`, with `width` and `height` in cells: where a node
+	 * or a subgraph is put. `w` and `h` are Mermaid's names for the two.
+	 * False, with the error recorded, when they are not that. */
+	private applyPlace(
+		target: FlowNode | FlowSubgraph,
+		meta: Meta,
+		at: number,
+	): boolean {
+		if (meta.at === undefined) return true;
+		const found = /^(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)$/.exec(
+			String(meta.at).trim(),
+		);
+		if (!found) {
+			this.fail(
+				`at is a column and a row, each a number from 0 up: at: 1,2. Found "${meta.at}".`,
+				at,
+			);
+			return false;
+		}
+		const place: FlowPlace = { col: Number(found[1]), row: Number(found[2]) };
+		for (const [name, short] of [
+			["width", "w"],
+			["height", "h"],
+		] as const) {
+			const size = meta[name] ?? meta[short];
+			if (size === undefined) continue;
+			if (typeof size !== "number" || size <= 0) {
+				this.fail(
+					`${name} is how many cells "${target.id}" covers, a number above 0. Found "${size}".`,
+					at,
+				);
+				return false;
+			}
+			if (size !== 1) place[name] = size;
+		}
+		target.place = place;
+		this.placedAt.set(target.id, at);
+		return true;
+	}
+
+	/** In a flowchart or a subgraph where one thing is placed, every thing
+	 * is: nothing lays out the rest around it. */
+	private checkPlaces(): void {
+		const scopes: Array<{ name: string; ids: string[] }> = [
+			{
+				name: "the flowchart",
+				ids: [...this.nodes, ...this.subgraphs]
+					.map((each) => each.id)
+					.filter(
+						(id) => !this.subgraphs.some((sg) => sg.children.includes(id)),
+					),
+			},
+			...this.subgraphs.map((sg) => ({
+				name: `subgraph ${sg.id}`,
+				ids: sg.children,
+			})),
+		];
+		for (const scope of scopes) {
+			const placed = scope.ids.filter((id) => this.placedAt.has(id));
+			const loose = scope.ids.filter((id) => !this.placedAt.has(id));
+			if (placed.length === 0 || loose.length === 0) continue;
+			this.fail(
+				`"${placed[0]}" is placed with at, so everything in ${scope.name} is: ${loose.map((id) => `"${id}"`).join(", ")} ${loose.length === 1 ? "has" : "have"} no at.`,
+				this.placedAt.get(placed[0] as string) ?? 0,
+			);
+		}
+	}
+
 	private applyNodeMeta(node: FlowNode, meta: Meta, at: number): void {
+		if (!this.applyPlace(node, meta, at)) return;
+		const width = meta.width ?? meta.w;
+		const height = meta.height ?? meta.h;
 		if (typeof meta.shape === "string") {
 			const name = meta.shape;
 			// Mermaid takes shape names in lower case only.
@@ -741,13 +826,13 @@ export class FlowchartParser extends SourceParser<FlowchartAST> {
 				node.icon.form = meta.form;
 			}
 			if (meta.pos === "t" || meta.pos === "b") node.icon.pos = meta.pos;
-			if (typeof meta.h === "number") node.icon.h = meta.h;
+			if (!node.place && typeof height === "number") node.icon.h = height;
 		}
 		if (typeof meta.img === "string") {
 			node.image = { src: meta.img };
 			if (meta.pos === "t" || meta.pos === "b") node.image.pos = meta.pos;
-			if (typeof meta.w === "number") node.image.w = meta.w;
-			if (typeof meta.h === "number") node.image.h = meta.h;
+			if (!node.place && typeof width === "number") node.image.w = width;
+			if (!node.place && typeof height === "number") node.image.h = height;
 			if (meta.constraint === "on" || meta.constraint === "off") {
 				node.image.constraint = meta.constraint;
 			}

@@ -300,3 +300,103 @@ describe("toPlaintext", () => {
 		expect(forked(second)).toEqual(forked(first));
 	});
 });
+
+describe("placed nodes", () => {
+	const read = (body: string) =>
+		assertOk<FlowchartAST>(parse(`flowchart\n${body}`));
+	const errors = (body: string) => {
+		const result = parse(`flowchart\n${body}`);
+		return result.ok ? [] : result.errors.map((e) => e.message);
+	};
+	const rects = (svg: string) =>
+		[
+			...svg.matchAll(
+				/<rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g,
+			),
+		].map((found) => found.slice(1).map(Number));
+
+	test("at is a column and a row, width and height are cells", () => {
+		const ast = read(
+			"  A@{ at: 1,0.5, width: 2 }\n  B[Bee]@{ at: 0, 2, h: 1.5, w: 1 }",
+		);
+		expect(ast.nodes.map((node) => node.place)).toEqual([
+			{ col: 1, row: 0.5, width: 2 },
+			{ col: 0, row: 2, height: 1.5 },
+		]);
+	});
+
+	test("a node is where it is put: a column over is a cell and a gap over", () => {
+		const [a, b, c] = rects(
+			render(
+				read("  A@{ at: 0,0 }\n  B@{ at: 1,0 }\n  C@{ at: 0,1, width: 2 }"),
+			),
+		) as [number[], number[], number[]];
+		const [ax, ay, aw, ah] = a as [number, number, number, number];
+		expect(b.slice(0, 2)).toEqual([ax + aw + 40, ay]);
+		expect(c.slice(0, 3)).toEqual([ax, ay + ah + 40, aw * 2 + 40]);
+	});
+
+	test("two nodes in one column are linked straight, and any other two with one corner", () => {
+		const straight = render(
+			read("  A@{ at: 0,0 }\n  B@{ at: 0,2 }\n  A --> B"),
+		);
+		expect(straight).toMatch(/<path d="M ([\d.]+) [\d.]+ L \1 [\d.]+"/);
+		const corner = render(read("  A@{ at: 0,0 }\n  B@{ at: 1,1 }\n  A --> B"));
+		expect(count(corner, " Q ")).toBe(1);
+	});
+
+	test("a subgraph is placed, and what is in it on a grid of its own", () => {
+		const source = [
+			"  A@{ at: 0,0 }",
+			"  subgraph S",
+			"    B@{ at: 0,0 }",
+			"    C@{ at: 1,0 }",
+			"  end",
+			"  S@{ at: 1,0, width: 2 }",
+			"  A --> B",
+		].join("\n");
+		const ast = read(source);
+		expect(ast.subgraphs[0]?.place).toEqual({ col: 1, row: 0, width: 2 });
+		const svg = render(ast);
+		expect(svg).toContain(">S<");
+		expect(count(svg, "marker-end")).toBe(1);
+	});
+
+	test("what is written reads back the same", () => {
+		const ast = read(
+			[
+				"  subgraph S",
+				"    C",
+				"  end",
+				"  A[Ay]@{ at: 0,0, width: 2 }",
+				'  B@{ shape: cyl, label: "Bee", at: 1.5,1, height: 2 }',
+				"  S@{ at: 3,0 }",
+			].join("\n"),
+		);
+		const written = toPlaintext(ast);
+		expect(written).toContain("A[Ay]@{ at: 0,0, width: 2 }");
+		expect(written).toContain("S@{ at: 3,0 }");
+		expect(assertOk(parse(written))).toEqual(ast);
+	});
+
+	test("in one container everything is placed, or nothing is", () => {
+		expect(errors("  A@{ at: 0,0 }\n  B")).toEqual([
+			'"A" is placed with at, so everything in the flowchart is: "B" has no at.',
+		]);
+		expect(
+			errors("  A\n  subgraph S\n    B@{ at: 0,0 }\n    C\n  end"),
+		).toEqual([
+			'"B" is placed with at, so everything in subgraph S is: "C" has no at.',
+		]);
+		expect(errors("  A\n  subgraph S\n    B@{ at: 0,0 }\n  end")).toEqual([]);
+	});
+
+	test("an at or a size that is not one", () => {
+		expect(errors("  A@{ at: left }")).toEqual([
+			'at is a column and a row, each a number from 0 up: at: 1,2. Found "left".',
+		]);
+		expect(errors("  A@{ at: 0,0, width: 0 }")).toEqual([
+			'width is how many cells "A" covers, a number above 0. Found "0".',
+		]);
+	});
+});

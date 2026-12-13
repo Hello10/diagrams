@@ -1,4 +1,15 @@
-import type { RouteOptions } from "../../edgeRouter.ts";
+import {
+	type RoutedEdge,
+	type RoutedLabel,
+	type RouteOptions,
+	roundedPath,
+} from "../../edgeRouter.ts";
+import {
+	labelRect,
+	type Pt,
+	type Rect,
+	segmentIntersectsRect,
+} from "../../geometry.ts";
 import type { Placement } from "../../layout.ts";
 import { clamp } from "../../numbers.ts";
 import {
@@ -7,7 +18,11 @@ import {
 	isHorizontal,
 	mapPath,
 } from "../../orientation.ts";
-import { buildContainmentMap, ROOT_SCOPE } from "../../scope.ts";
+import {
+	buildContainmentMap,
+	computeLcaPhantom,
+	ROOT_SCOPE,
+} from "../../scope.ts";
 import {
 	COMPOUND_HEADER,
 	type ScopeEdge,
@@ -68,6 +83,7 @@ import type {
 	FlowchartAST,
 	FlowDirection,
 	FlowEdge,
+	FlowPlace,
 	FlowMarker,
 	FlowNode,
 	FlowShape,
@@ -88,6 +104,9 @@ const ANIMATION_SECONDS = { fast: 0.5, slow: 1.5 };
 /** Seconds each step of a step-by-step flow lasts. */
 const STEP_SECONDS = 1;
 
+/** Between one cell and the next, where a scope's author placed what is
+ * in it. */
+const CELL_GAP = 40;
 const RANK_GAP_Y = 56;
 /** Room a sideways rank gap leaves around the longest label lying in it. */
 const RANK_LABEL_PAD = 28;
@@ -325,6 +344,9 @@ export class FlowchartRenderer extends ScopedRenderer<
 		// Cross-scope edges that climb get a channel each, beside the
 		// diagram, and the canvas grows to hold them and their labels.
 		for (const e of this.crossScopeEdges) {
+			// In a scope its author placed, an edge takes no channel.
+			const shared = computeLcaPhantom(e.from, e.to, this.containing);
+			if (shared && this.isPlaced(shared.scope)) continue;
 			const frame = this.frameFor(e);
 			this.crossFrame = frame;
 			const from = this.flowPlaced(e.from);
@@ -462,7 +484,18 @@ export class FlowchartRenderer extends ScopedRenderer<
 		/** Edges in the order written, which is what `linkStyle` counts. */
 		const emittedEdges: FlowEdge[] = [];
 
+		/** `at`, `width` and `height`, as the entries of an `@{ … }`. */
+		const placeProps = (place: FlowPlace | undefined): string[] =>
+			place
+				? [
+						`at: ${place.col},${place.row}`,
+						...(place.width === undefined ? [] : [`width: ${place.width}`]),
+						...(place.height === undefined ? [] : [`height: ${place.height}`]),
+					]
+				: [];
 		const nodeDecl = (node: FlowNode): string => {
+			const place = placeProps(node.place);
+			const placed = place.length > 0 ? `@{ ${place.join(", ")} }` : "";
 			const text = labelSource(
 				node.label ?? node.id,
 				node.labelType === "markdown",
@@ -472,12 +505,12 @@ export class FlowchartRenderer extends ScopedRenderer<
 				if (node.icon) {
 					props.push(`icon: "${node.icon.name}"`);
 					if (node.icon.form) props.push(`form: "${node.icon.form}"`);
-					if (node.icon.h !== undefined) props.push(`h: ${node.icon.h}`);
+					if (node.icon.h !== undefined) props.push(`height: ${node.icon.h}`);
 				}
 				if (node.image) {
 					props.push(`img: "${node.image.src}"`);
-					if (node.image.w !== undefined) props.push(`w: ${node.image.w}`);
-					if (node.image.h !== undefined) props.push(`h: ${node.image.h}`);
+					if (node.image.w !== undefined) props.push(`width: ${node.image.w}`);
+					if (node.image.h !== undefined) props.push(`height: ${node.image.h}`);
 					if (node.image.constraint) {
 						props.push(`constraint: "${node.image.constraint}"`);
 					}
@@ -485,15 +518,18 @@ export class FlowchartRenderer extends ScopedRenderer<
 				const pos = node.icon?.pos ?? node.image?.pos;
 				if (pos) props.push(`pos: "${pos}"`);
 				if (node.label) props.push(`label: ${quoted(node)}`);
+				props.push(...place);
 				return `${node.id}@{ ${props.join(", ")} }`;
 			}
 			const literal = BRACKET_LITERALS.get(node.shape);
 			if (literal) {
 				// A plain box with no text of its own is just its id.
-				if (node.shape === "rect" && node.label === undefined) return node.id;
-				return `${node.id}${literal[0]}${text}${literal[1]}`;
+				if (node.shape === "rect" && node.label === undefined) {
+					return `${node.id}${placed}`;
+				}
+				return `${node.id}${literal[0]}${text}${literal[1]}${placed}`;
 			}
-			return `${node.id}@{ shape: ${node.shape}, label: ${quoted(node)} }`;
+			return `${node.id}@{ ${[`shape: ${node.shape}`, `label: ${quoted(node)}`, ...place].join(", ")} }`;
 		};
 		const quoted = (node: FlowNode): string => {
 			const text = labelSource(
@@ -570,6 +606,9 @@ export class FlowchartRenderer extends ScopedRenderer<
 		}
 		for (const sg of ast.subgraphs) {
 			if (sg.collapsed) lines.push(`  ${sg.id}@{ view: collapsed }`);
+			if (sg.place) {
+				lines.push(`  ${sg.id}@{ ${placeProps(sg.place).join(", ")} }`);
+			}
 		}
 		for (const [name, styles] of Object.entries(ast.classDefs ?? {})) {
 			lines.push(`  classDef ${name} ${joinStyles(styles)}`);
@@ -660,6 +699,114 @@ export class FlowchartRenderer extends ScopedRenderer<
 			});
 		}
 		return nodes;
+	}
+
+	/** Where the author put a node or subgraph, when they did. */
+	private placeOf(id: string): FlowPlace | undefined {
+		return (
+			this.ast.nodes.find((n) => n.id === id) ??
+			this.ast.subgraphs.find((sg) => sg.id === id)
+		)?.place;
+	}
+
+	/**
+	 * A scope whose author placed what is in it is not laid out: each
+	 * thing goes in the cells it was given. Every cell is one size, the
+	 * least that holds the largest thing in the cells it covers, and
+	 * between two cells is a gap, where the edges run.
+	 */
+	protected override layoutScope(
+		scope: string,
+	): ScopeLayout<LayoutNode, FlowEdge> {
+		if (!this.isPlaced(scope)) return super.layoutScope(scope);
+
+		const nodes = this.scopeNodes(scope, false);
+		const span = (n: LayoutNode) => {
+			const place = this.placeOf(n.id);
+			return {
+				col: place?.col ?? 0,
+				row: place?.row ?? 0,
+				width: place?.width ?? 1,
+				height: place?.height ?? 1,
+			};
+		};
+		let cellWidth = 0;
+		let cellHeight = 0;
+		for (const n of nodes) {
+			const s = span(n);
+			cellWidth = Math.max(
+				cellWidth,
+				(n.width + CELL_GAP) / s.width - CELL_GAP,
+			);
+			cellHeight = Math.max(
+				cellHeight,
+				(n.height + CELL_GAP) / s.height - CELL_GAP,
+			);
+		}
+		cellWidth = Math.ceil(cellWidth);
+		cellHeight = Math.ceil(cellHeight);
+		const left = Math.min(...nodes.map((n) => span(n).col));
+		const top = Math.min(...nodes.map((n) => span(n).row));
+
+		const placements = new Map<string, Placement<LayoutNode>>();
+		for (const n of nodes) {
+			const s = span(n);
+			// A node fills its cells. A subgraph is as large as what it holds.
+			if (n.kind === "node") {
+				n.width = s.width * (cellWidth + CELL_GAP) - CELL_GAP;
+				n.height = s.height * (cellHeight + CELL_GAP) - CELL_GAP;
+			}
+			const x = (s.col - left) * (cellWidth + CELL_GAP);
+			const y = (s.row - top) * (cellHeight + CELL_GAP);
+			placements.set(n.id, {
+				node: n,
+				x,
+				y,
+				cx: x + n.width / 2,
+				cy: y + n.height / 2,
+			});
+		}
+
+		const edges: ScopeEdge<FlowEdge>[] = (
+			this.edgesByScope.get(scope) ?? []
+		).map((original) => ({ ...this.link(original), isBack: false, original }));
+		const boxes = [...placements.values()].map((p) => ({
+			id: p.node.id,
+			rect: { x: p.x, y: p.y, w: p.node.width, h: p.node.height },
+		}));
+		const routed: RoutedEdge[] = [];
+		edges.forEach((edge, index) => {
+			const from = boxes.find((box) => box.id === edge.from);
+			const to = boxes.find((box) => box.id === edge.to);
+			if (!from || !to || from === to) return;
+			const points = placedRoute(
+				from.rect,
+				to.rect,
+				boxes
+					.filter((box) => box !== from && box !== to)
+					.map((box) => box.rect),
+			);
+			routed.push({
+				key: String(index),
+				kind: points.length === 2 ? "straight" : "jog",
+				d: roundedPath(points, 6),
+				label: edge.label ? placedLabel(points, edge.label) : undefined,
+			});
+		});
+
+		let width = Math.max(0, ...boxes.map((box) => box.rect.x + box.rect.w));
+		const height = Math.max(0, ...boxes.map((box) => box.rect.y + box.rect.h));
+		for (const route of routed) {
+			if (!route.label) continue;
+			const rect = labelRect(
+				route.label.text,
+				route.label.x,
+				route.label.y,
+				route.label.anchor,
+			);
+			width = Math.max(width, rect.x + rect.w);
+		}
+		return { placements, edges, routed, width, height };
 	}
 
 	protected gaps(): { rank: number; node: number; label: number } {
@@ -787,11 +934,58 @@ export class FlowchartRenderer extends ScopedRenderer<
 	private renderCrossScopeEdges(out: string[]): void {
 		for (const e of this.crossScopeEdges) {
 			if (e.stroke === "invisible") continue;
+			const placed = this.placedCrossGeometry(e);
+			if (placed) {
+				out.push(...this.drawEdge(e, placed));
+				continue;
+			}
 			this.crossFrame = this.frameFor(e);
 			const geometry = this.crossScopeGeometry(e);
 			if (!geometry) continue;
 			out.push(...this.drawEdge(e, turnGeometry(geometry, this.crossFrame)));
 		}
+	}
+
+	/** An edge between scopes, when the innermost scope that holds both
+	 * its ends is one its author placed: joined as two placed boxes are,
+	 * around every other node. Undefined in a scope that is laid out. */
+	private placedCrossGeometry(edge: FlowEdge): EdgeGeometry | undefined {
+		const shared = computeLcaPhantom(edge.from, edge.to, this.containing);
+		if (!shared || !this.isPlaced(shared.scope)) return undefined;
+		const rect = (p: Placement<LayoutNode>): Rect => ({
+			x: p.x,
+			y: p.y,
+			w: p.node.width,
+			h: p.node.height,
+		});
+		const from = this.findPlacement(edge.from);
+		const to = this.findPlacement(edge.to);
+		if (!from || !to) return undefined;
+		const points = placedRoute(
+			rect(from),
+			rect(to),
+			[...this.boxes()]
+				.filter(
+					(p) =>
+						p.node.kind === "node" &&
+						p.node.id !== edge.from &&
+						p.node.id !== edge.to,
+				)
+				.map(rect),
+		);
+		const text = this.edgeText(edge);
+		return {
+			runs: [roundedPath(points, 6)],
+			label: text ? placedLabel(points, text) : undefined,
+		};
+	}
+
+	/** True for a scope whose author placed what is in it. */
+	private isPlaced(scope: string): boolean {
+		return [...this.ast.nodes, ...this.ast.subgraphs].some(
+			(each) =>
+				each.place && (this.containing.get(each.id) ?? ROOT_SCOPE) === scope,
+		);
 	}
 
 	/** An edge as SVG: each stretch of its line, a marker at either end,
@@ -1488,4 +1682,106 @@ function arrowLiteral(edge: FlowEdge): string {
 		case "normal":
 			return `${tail}${"-".repeat(edge.length + 1)}${head || "-"}`;
 	}
+}
+
+/**
+ * The line of an edge between two placed boxes. Two that share a column
+ * or a row are joined straight, between the sides that face each other.
+ * Any other two are joined with one corner, out of a side of the first
+ * and into a side of the second, the way that crosses none of `others`.
+ */
+function placedRoute(a: Rect, b: Rect, others: Rect[]): Pt[] {
+	const right = (rect: Rect) => rect.x + rect.w;
+	const bottom = (rect: Rect) => rect.y + rect.h;
+	const shared = (
+		aStart: number,
+		aSize: number,
+		bStart: number,
+		bSize: number,
+	): number | undefined => {
+		const low = Math.max(aStart, bStart);
+		const high = Math.min(aStart + aSize, bStart + bSize);
+		if (high <= low) return undefined;
+		// Through the middle of the narrower box when the other faces it
+		// there, and otherwise through the middle of what they share.
+		const [narrow, wide] =
+			aSize <= bSize
+				? [aStart + aSize / 2, bStart + bSize / 2]
+				: [bStart + bSize / 2, aStart + aSize / 2];
+		if (narrow >= low && narrow <= high) return narrow;
+		if (wide >= low && wide <= high) return wide;
+		return (low + high) / 2;
+	};
+	const apart = {
+		down: bottom(a) <= b.y,
+		up: bottom(b) <= a.y,
+		right: right(a) <= b.x,
+		left: right(b) <= a.x,
+	};
+	const x = shared(a.x, a.w, b.x, b.w);
+	if (x !== undefined && (apart.down || apart.up)) {
+		return apart.down
+			? [
+					{ x, y: bottom(a) },
+					{ x, y: b.y },
+				]
+			: [
+					{ x, y: a.y },
+					{ x, y: bottom(b) },
+				];
+	}
+	const y = shared(a.y, a.h, b.y, b.h);
+	if (y !== undefined && (apart.right || apart.left)) {
+		return apart.right
+			? [
+					{ x: right(a), y },
+					{ x: b.x, y },
+				]
+			: [
+					{ x: a.x, y },
+					{ x: right(b), y },
+				];
+	}
+	const ca = { x: a.x + a.w / 2, y: a.y + a.h / 2 };
+	const cb = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+	// One is on the other: centre to centre.
+	if (!(apart.down || apart.up) || !(apart.right || apart.left))
+		return [ca, cb];
+	const across: Pt[] = [
+		{ x: apart.right ? right(a) : a.x, y: ca.y },
+		{ x: cb.x, y: ca.y },
+		{ x: cb.x, y: apart.down ? b.y : bottom(b) },
+	];
+	const along: Pt[] = [
+		{ x: ca.x, y: apart.down ? bottom(a) : a.y },
+		{ x: ca.x, y: cb.y },
+		{ x: apart.right ? b.x : right(b), y: cb.y },
+	];
+	const crosses = (points: Pt[]) =>
+		others.some((rect) =>
+			points.some((point, index) => {
+				const next = points[index + 1];
+				return next && segmentIntersectsRect(point, next, rect);
+			}),
+		);
+	return crosses(across) && !crosses(along) ? along : across;
+}
+
+/** Where a placed edge's text goes: beside the middle of its longest run. */
+function placedLabel(points: Pt[], text: string): RoutedLabel {
+	let best: [Pt, Pt] = [points[0] as Pt, points[1] as Pt];
+	let longest = -1;
+	points.slice(1).forEach((point, index) => {
+		const prev = points[index] as Pt;
+		const length = Math.hypot(point.x - prev.x, point.y - prev.y);
+		if (length > longest) {
+			longest = length;
+			best = [prev, point];
+		}
+	});
+	const [a, b] = best;
+	const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+	return Math.abs(b.x - a.x) >= Math.abs(b.y - a.y)
+		? { x: mid.x, y: mid.y - 6, anchor: "middle", text }
+		: { x: mid.x + 7, y: mid.y + 4, anchor: "start", text };
 }

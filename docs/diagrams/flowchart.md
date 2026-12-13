@@ -150,7 +150,7 @@ The ellipse has a bracket form, `Id(-Text-)`, and no name.
 
 ## Icons and images
 
-`Id@{ icon: "name" }` makes a node an icon. There are no icon packs to draw from, so an icon is drawn as its name. `form` puts a frame around it: `square`, `circle`, or `rounded`. `h` sets its height, which is 48 at the least.
+`Id@{ icon: "name" }` makes a node an icon. There are no icon packs to draw from, so an icon is drawn as its name. `form` puts a frame around it: `square`, `circle`, or `rounded`. `height` sets its height, which is 48 at the least.
 
 `label` gives the node its text. `pos` says where it goes: `b` is below the icon, where it goes with no `pos`, and `t` is above it.
 
@@ -159,10 +159,10 @@ flowchart LR
   Customer@{ icon: "user", form: circle, label: "Customer" } --> Shop@{ icon: "cart", form: rounded, label: "Shop", pos: t }
 ```
 
-`Id@{ img: "url" }` makes a node an image. `w` and `h` set its width and height, and it is 60 square with neither. The picture is stretched to fill that box, and `constraint: on` keeps its own proportions. `label` and `pos` are as for an icon.
+`Id@{ img: "url" }` makes a node an image. `width` and `height` set its size, and it is 60 square with neither. The picture is stretched to fill that box, and `constraint: on` keeps its own proportions. `label` and `pos` are as for an icon.
 
 ```
-Logo@{ img: "https://example.com/logo.png", label: "Acme", w: 120, h: 60, constraint: on }
+Logo@{ img: "https://example.com/logo.png", label: "Acme", width: 120, height: 60, constraint: on }
 ```
 
 ## Links
@@ -336,6 +336,166 @@ flowchart TD
   Checks@{ view: collapsed }
 ```
 
+## Placing nodes
+
+A flowchart works out where its nodes go. `at` in a node's properties puts the node where its author wants it, and then nothing is worked out: every node says where it is. It is for a picture where the position is the point: what sits on what, what is beside what, what stands apart.
+
+```dgrm
+flowchart
+  App@{ at: 0,0, width: 2 }
+  Pages@{ at: 0,1 }
+  Router@{ at: 1,1 }
+  Logs@{ at: 2,1 }
+  App --> Pages
+  App --> Router
+  style Logs stroke-dasharray:6 4
+```
+
+### The grid
+
+`at` is a column and a row, with a comma between them. Both count from 0: columns to the right, rows down.
+
+```dgrm
+flowchart
+  A@{ at: 0,0 }
+  B@{ at: 1,0 }
+  C@{ at: 2,1 }
+```
+
+Every cell is one size: the smallest that holds the largest node in the cells it covers. Between two cells is a gap, where the links run. So two nodes with the same column line up, and so do two with the same row.
+
+The picture is as large as what is in it. Columns before the first node and rows above it are not drawn, so a flowchart whose nodes start at `3,3` looks as it would if they started at `0,0`.
+
+A column or a row may be a fraction, for a node that sits between two cells.
+
+```dgrm
+flowchart
+  A@{ at: 0,0 }
+  B@{ at: 1,0 }
+  C@{ at: 0.5,1 }
+```
+
+`at` goes with whatever else a node has: its text and shape in brackets before the `@{`, or `shape` and `label` beside it inside.
+
+```dgrm
+flowchart
+  Start([Start])@{ at: 0,0 }
+  Check{Paid?}@{ at: 1,0 }
+  Store@{ shape: cyl, label: "Orders", at: 2,0 }
+  Start --> Check --> Store
+```
+
+### Size
+
+`width` and `height` say how many cells a node covers, across and down. Each is 1 until it is given, and each may be a fraction. A node fills its cells and the gaps between them, whatever its shape.
+
+```dgrm
+flowchart
+  Page@{ at: 0,0, width: 3 }
+  Nav@{ at: 0,1, height: 2 }
+  Article@{ at: 1,1, width: 2, height: 2 }
+```
+
+On a placed [image or icon](#icons-and-images), `width` and `height` are cells, as they are on any placed node.
+
+Nothing keeps two nodes out of the same cells. Where they overlap, the one written later is drawn over the other.
+
+### How a node looks
+
+A placed node takes a [shape](#shapes) and [styles](#styling) as any node does. A border, a fill and a shape say what kind of thing a node is, and the `text` shape is words with no box.
+
+```dgrm
+flowchart
+  Ours@{ at: 0,0 }
+  Theirs@{ at: 1,0 }
+  Planned@{ at: 2,0 }
+  Note@{ shape: text, label: "not built yet", at: 2,1 }
+  style Theirs fill:#f3f4f6,stroke:#9ca3af
+  style Planned stroke-dasharray:6 4
+```
+
+### All or nothing
+
+Placing is all or nothing in each container. When one node written directly in a flowchart has `at`, every node and subgraph written directly in it has `at`, and one without is an error.
+
+A subgraph is a container of its own. What is in it is all placed or all worked out, whichever the flowchart around it is. Placed, its nodes are on a grid of the subgraph's own, which starts inside its box: `0,0` in a subgraph is its first cell, not the flowchart's.
+
+```dgrm
+flowchart TD
+  Request --> Routing
+  subgraph Routing
+    Hype@{ at: 0,0 }
+    React@{ at: 1,0 }
+    Core@{ at: 0,1, width: 2 }
+    Hype --> Core
+    React --> Core
+  end
+  Routing --> Page
+```
+
+### Placing a subgraph
+
+In a placed flowchart a subgraph has `at` too, given in a statement of its own after the subgraph: `Id@{ at: 1,0 }`. The subgraph is drawn at its own size, as large as what it holds, with its top left corner where its cell's is. `width` and `height` say how many cells it is given room in, so that what is beside it and under it starts clear of it.
+
+```dgrm
+flowchart
+  App@{ at: 0,0 }
+  Logs@{ at: 0,1 }
+  subgraph Routing
+    Hype@{ at: 0,0 }
+    React@{ at: 1,0 }
+    Core@{ at: 0,1, width: 2 }
+    Hype --> Core
+    React --> Core
+  end
+  Routing@{ at: 1,0, width: 2, height: 2 }
+  App --> Hype
+```
+
+The subgraph's grid and the flowchart's are two grids, each with cells of its own size, so a node inside a subgraph does not line up with a node outside it.
+
+### Links
+
+Links between placed nodes are written as any links are, with the same [ends](#links), [text](#link-text) and [styles](#styling-links). They are drawn by one rule:
+
+- Two nodes that share a column or a row are linked straight, between the sides that face each other.
+- Any other two are linked with one corner: out of a side of the first and into a side of the second. Of the two ways round, it takes the one that crosses no other node.
+
+```dgrm
+flowchart
+  A@{ at: 0,0 }
+  B@{ at: 1,0 }
+  C@{ at: 0,1 }
+  D@{ at: 2,1 }
+  A --> B
+  A --> C
+  B -->|later| D
+```
+
+A link from or to a node inside a subgraph is drawn the same way, across the subgraph's border.
+
+A link is never moved around a node that is in its way, and no two links are kept apart: move a node, or link another pair. A link's text is drawn beside the middle of its longest run and is not moved either, so a long text needs an empty cell between the two nodes, or fewer words.
+
+These change nothing where nodes are placed, because each only tells the layout what to do:
+
+- The flowchart's direction, and a subgraph's.
+- A [longer link](#longer-links), which is drawn as a link of one dash is.
+- A link that is not drawn, `~~~`.
+
+### What is an error
+
+| Written | Error |
+|---------|-------|
+| `at` on one node of a container and not on another | Everything in the container is placed, and the error names what has no `at` |
+| `at` that is not two numbers from 0 up with a comma between | `at` is a column and a row |
+| `width` or `height` that is not a number above 0 | It is how many cells the node covers |
+
+`width` and `height` on a node that is neither placed nor an image or icon are passed over.
+
+### Written out
+
+`toPlaintext` writes a placed node's `at` in its properties, after its text and shape, with `width` and `height` when they are not 1. A placed subgraph's is written as a statement after the subgraphs.
+
 ## Direction
 
 A flowchart flows from top to bottom unless it says otherwise. The header takes the direction: `TB` from top to bottom, `BT`, `LR` from left to right, or `RL`. `TD` is read as `TB`.
@@ -498,6 +658,7 @@ flowchart LR
 | `A[Text]` | A node with text. The brackets set its shape |
 | `A@{ shape: name, label: "Text" }` | A node with a shape by name |
 | `A@{ icon: "name" }`, `A@{ img: "url" }` | An icon, and an image |
+| `A@{ at: column,row, width: 2, height: 1 }` | A node, or a subgraph, placed in a grid |
 | `subgraph Id [Title]` … `end` | A subgraph |
 | `Id@{ view: collapsed }` | A subgraph drawn as one node |
 | `direction LR` | The flow: `TB`, `TD`, `BT`, `LR`, `RL` |
@@ -523,6 +684,7 @@ It differs on purpose in these places:
 - `&` separates nodes with or without spaces around it. Mermaid reads `A&B` as one id.
 - A bracket whose closer never comes is plain text where that is possible: `A(-5)` is a rounded node and `A[/usr/bin]` a rectangle. Mermaid rejects both.
 - `style`, `class`, and `click` may name a node that is written later.
+- `at` places a node or a subgraph, which Mermaid has no way to do. `width` and `height` are the library's names for a size, and Mermaid's `w` and `h` are read as the same two.
 
 It follows Mermaid in these:
 

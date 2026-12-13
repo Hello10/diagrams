@@ -40,6 +40,17 @@ flowchart LR
   Paid -->|no| Cart
 ```
 
+A flowchart works out where its nodes go, unless they say. With [`at`](../diagrams/flowchart.md#placing-nodes), each node is put in a cell of a grid, for a picture where the position is the point.
+
+```dgrm
+flowchart
+  App@{ at: 0,0, width: 2 }
+  Pages@{ at: 0,1 }
+  Router@{ at: 1,1 }
+  App --> Pages
+  App --> Router
+```
+
 ## [Git Graph](../diagrams/gitgraph.md)
 
 Commits, branches, and merges.

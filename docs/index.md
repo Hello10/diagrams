@@ -21,7 +21,7 @@ Each type has one name, in lowercase, and the first line of a diagram is that na
 |------|------------|-------|
 | [Class](diagrams/class.md) | `class` | types, their members, and how they relate |
 | [File Tree](diagrams/filetree.md) | `filetree` | the files and directories of a project |
-| [Flowchart](diagrams/flowchart.md) | `flowchart` | steps and the decisions between them |
+| [Flowchart](diagrams/flowchart.md) | `flowchart` | steps and the decisions between them, laid out for you or [placed by hand](diagrams/flowchart.md#placing-nodes) |
 | [Git Graph](diagrams/gitgraph.md) | `gitgraph` | commits, branches, and merges |
 | [Journey](diagrams/journey.md) | `journey` | the tasks of a journey and how each goes |
 | [Sankey](diagrams/sankey.md) | `sankey` | where a quantity goes |

@@ -34,7 +34,7 @@ A diagram in a Markdown file is a fenced block whose first word is `dgrm`.
 |------|------------|-------|
 | Class | `class` | types, their members, and how they relate |
 | File Tree | `filetree` | the files and directories of a project |
-| Flowchart | `flowchart` | steps and the decisions between them |
+| Flowchart | `flowchart` | steps and the decisions between them, laid out for you or placed by hand |
 | Git Graph | `gitgraph` | commits, branches, and merges |
 | Journey | `journey` | the tasks of a journey and how each goes |
 | Sankey | `sankey` | where a quantity goes |
