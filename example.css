@@ -1,0 +1,156 @@
+/* A diagram in a page, as `diagram` writes it: its source beside its drawing.
+ * On a site built with @diso.io/doc it takes that site's colours and fonts;
+ * anywhere else it has its own.
+ *
+ * A drawing is always on white paper: the library draws in its own theme. */
+
+dgrm-example {
+	display: block;
+	--dgrm-line: var(--docs-line, light-dark(#e3e3e8, #2c2c33));
+	--dgrm-surface: var(--docs-surface, light-dark(#f2f2f5, #1d1d22));
+	--dgrm-quiet: var(--docs-quiet, light-dark(#5c5c66, #a0a0ab));
+	--dgrm-accent: var(--docs-accent, #3299f6);
+	--dgrm-mono: var(
+		--docs-mono,
+		ui-monospace,
+		"SF Mono",
+		Menlo,
+		Consolas,
+		monospace
+	);
+}
+dgrm-example,
+dgrm-example * {
+	box-sizing: border-box;
+}
+dgrm-example .example {
+	display: grid;
+	grid-template-columns: calc(var(--dgrm-split, 40) * 1%) 5px minmax(0, 1fr);
+	margin: 16px 0 22px;
+	border: 1px solid var(--dgrm-line);
+	border-radius: 6px;
+	overflow: hidden;
+}
+dgrm-example .example-source {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	background: var(--dgrm-surface);
+}
+dgrm-example .editor {
+	position: relative;
+	flex: 1;
+	padding: 12px 14px;
+	overflow: auto;
+	font-family: var(--dgrm-mono);
+	font-size: 13px;
+	line-height: 1.5;
+	outline: none;
+	white-space: pre;
+	overflow-wrap: normal;
+}
+dgrm-example .open {
+	align-self: flex-end;
+	margin: 0 10px 8px;
+	font-size: 12px;
+	color: var(--dgrm-quiet);
+}
+/* The divider between the source and the drawing, which the reader moves. */
+dgrm-example .divider {
+	cursor: col-resize;
+	background: var(--dgrm-line);
+	touch-action: none;
+}
+dgrm-example .divider:hover,
+dgrm-example .divider:focus-visible,
+dgrm-example .divider.dragging {
+	background: var(--dgrm-accent);
+	outline: none;
+}
+dgrm-example .example-result {
+	min-width: 0;
+	padding: 14px;
+	overflow: auto;
+	background: #fff;
+}
+dgrm-example .drawing svg {
+	display: block;
+	max-width: 100%;
+	height: auto;
+}
+dgrm-example .drawing.stale {
+	opacity: 0.4;
+}
+dgrm-example .problems {
+	list-style: none;
+	margin: 0 0 10px;
+	padding: 0;
+	font-family: var(--dgrm-mono);
+	font-size: 12px;
+}
+dgrm-example .problems:empty {
+	display: none;
+}
+dgrm-example .problems li {
+	margin: 0;
+}
+dgrm-example .problems .error {
+	color: #b42318;
+}
+dgrm-example .problems .warning {
+	color: #9a6700;
+}
+
+/* In a narrow window the drawing is under its source. */
+@media (max-width: 860px) {
+	dgrm-example .example {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	dgrm-example .divider {
+		display: none;
+	}
+	dgrm-example .example-source {
+		border-bottom: 1px solid var(--dgrm-line);
+	}
+}
+
+/* The colours of a diagram's source, in an editor. */
+::highlight(hl-comment) {
+	color: light-dark(#8a8f98, #8b8b97);
+}
+::highlight(hl-directive) {
+	color: light-dark(#8a8f98, #8b8b97);
+}
+::highlight(hl-keyword) {
+	color: light-dark(#7c3aed, #b79cff);
+}
+::highlight(hl-type) {
+	color: light-dark(#0550ae, #79b8ff);
+}
+::highlight(hl-string) {
+	color: light-dark(#0a7f4f, #7fd4a0);
+}
+::highlight(hl-label) {
+	color: light-dark(#4b5563, #a0a0ab);
+}
+::highlight(hl-operator) {
+	color: light-dark(#9a6700, #e3b341);
+}
+::highlight(hl-property) {
+	color: light-dark(#6e5494, #c4a7e7);
+}
+::highlight(hl-data) {
+	color: light-dark(#0f766e, #5eead4);
+}
+::highlight(hl-handle) {
+	color: light-dark(#b35900, #f0a868);
+}
+::highlight(hl-mode) {
+	color: light-dark(#c026d3, #f0abfc);
+}
+::highlight(hl-event) {
+	color: light-dark(#be123c, #fda4af);
+}
+::highlight(hl-operation) {
+	color: light-dark(#1d7fbf, #7dd3fc);
+}

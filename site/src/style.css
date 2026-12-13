@@ -1,12 +1,10 @@
 /* The look is @diso.io/doc's, in light and dark. This file sets the few
- * values the site changes and adds what is the site's own: an example, the
+ * values the site changes and adds what is the site's own: the
  * overview, the editor and the playground. They are coloured with doc's
  * values, so they follow the same light and dark.
  *
  * A drawing is always on white paper: the library draws in its own theme. */
 :root {
-	--docs-width: 760px;
-	--docs-wide: 1280px;
 	--paper: #fff;
 	--error: light-dark(#b42318, #ff8a80);
 	--warning: light-dark(#9a6700, #e3b341);
@@ -14,84 +12,6 @@
 
 * {
 	box-sizing: border-box;
-}
-
-/* ─── An example: its source beside its drawing ───────────────────────── */
-
-dgrm-example {
-	display: contents;
-}
-.example {
-	display: grid;
-	grid-template-columns: calc(var(--split, 40) * 1%) 5px minmax(0, 1fr);
-	margin: 16px 0 22px;
-	border: 1px solid var(--docs-line);
-	border-radius: 6px;
-	overflow: hidden;
-}
-.example-source {
-	display: flex;
-	flex-direction: column;
-	min-width: 0;
-	background: var(--docs-surface);
-}
-/* The divider between the source and the drawing, which the reader moves. */
-.example .divider {
-	cursor: col-resize;
-	background: var(--docs-line);
-	touch-action: none;
-}
-.example .divider:hover,
-.example .divider:focus-visible,
-.example .divider.dragging {
-	background: var(--docs-accent);
-	outline: none;
-}
-.example .editor {
-	flex: 1;
-	padding: 12px 14px;
-	white-space: pre;
-	overflow-wrap: normal;
-	overflow-x: auto;
-}
-.example .open {
-	align-self: flex-end;
-	margin: 0 10px 8px;
-	font-size: 12px;
-	color: var(--docs-quiet);
-}
-.example-result {
-	min-width: 0;
-	padding: 14px;
-	overflow: auto;
-	background: var(--paper);
-}
-.drawing svg {
-	display: block;
-	max-width: 100%;
-	height: auto;
-}
-.drawing.stale {
-	opacity: 0.4;
-}
-.problems {
-	list-style: none;
-	margin: 0 0 10px;
-	padding: 0;
-	font-family: var(--docs-mono);
-	font-size: 12px;
-}
-.problems:empty {
-	display: none;
-}
-.problems li {
-	margin: 0;
-}
-.problems .error {
-	color: var(--error);
-}
-.problems .warning {
-	color: var(--warning);
 }
 
 /* ─── The overview: each type as a small drawing with its text beside ─── */
@@ -130,9 +50,11 @@ article[data-path="/guide/overview"] section p {
 	margin: 0;
 	font-size: 14px;
 }
-article[data-path="/guide/overview"] .example {
+article[data-path="/guide/overview"] dgrm-example {
 	grid-column: 1;
 	grid-row: 1 / span 2;
+}
+article[data-path="/guide/overview"] .example {
 	display: flex;
 	flex-direction: column-reverse;
 	margin: 0;
@@ -177,45 +99,6 @@ article[data-path="/guide/overview"] .drawing svg {
 	color: light-dark(#9ca3af, #6b7280);
 	position: absolute;
 	pointer-events: none;
-}
-::highlight(hl-comment) {
-	color: light-dark(#8a8f98, #8b8b97);
-}
-::highlight(hl-directive) {
-	color: light-dark(#8a8f98, #8b8b97);
-}
-::highlight(hl-keyword) {
-	color: light-dark(#7c3aed, #b79cff);
-}
-::highlight(hl-type) {
-	color: light-dark(#0550ae, #79b8ff);
-}
-::highlight(hl-string) {
-	color: light-dark(#0a7f4f, #7fd4a0);
-}
-::highlight(hl-label) {
-	color: light-dark(#4b5563, #a0a0ab);
-}
-::highlight(hl-operator) {
-	color: light-dark(#9a6700, #e3b341);
-}
-::highlight(hl-property) {
-	color: light-dark(#6e5494, #c4a7e7);
-}
-::highlight(hl-data) {
-	color: light-dark(#0f766e, #5eead4);
-}
-::highlight(hl-handle) {
-	color: light-dark(#b35900, #f0a868);
-}
-::highlight(hl-mode) {
-	color: light-dark(#c026d3, #f0abfc);
-}
-::highlight(hl-event) {
-	color: light-dark(#be123c, #fda4af);
-}
-::highlight(hl-operation) {
-	color: light-dark(#1d7fbf, #7dd3fc);
 }
 
 /* ─── The playground ──────────────────────────────────────────────────── */
@@ -357,15 +240,6 @@ body.resizing .editor {
 /* ─── Narrow screens ──────────────────────────────────────────────────── */
 
 @media (max-width: 860px) {
-	.example {
-		grid-template-columns: minmax(0, 1fr);
-	}
-	.example .divider {
-		display: none;
-	}
-	.example-source {
-		border-bottom: 1px solid var(--docs-line);
-	}
 	article[data-path="/guide/overview"] {
 		grid-template-columns: minmax(0, 1fr);
 	}

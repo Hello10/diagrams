@@ -31,14 +31,19 @@
 		"plaintext",
 		"parser"
 	],
-	"sideEffects": false,
+	"sideEffects": [
+		"*.css"
+	],
 	"files": [
 		"dist",
-		"docs"
+		"docs",
+		"example.css"
 	],
 	"exports": {
 		".": "./dist/index.js",
-		"./package.json": "./package.json"
+		"./example": "./dist/example.js",
+		"./package.json": "./package.json",
+		"./example.css": "./example.css"
 	},
 	"types": "./dist/index.d.ts",
 	"scripts": {

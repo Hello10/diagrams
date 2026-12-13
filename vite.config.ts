@@ -2,11 +2,16 @@ import docs from "@diso.io/doc/vite";
 import { fmt, lint, staged } from "@hello10/config-vite-plus/base";
 import { defineConfig } from "vite-plus";
 
-import { blocks } from "./site/src/markdown.ts";
+import { diagram } from "./src/reading.ts";
 
 export default defineConfig({
 	// The site's tests read its pages, and a page is a Markdown file.
-	plugins: [docs({ site: "site/src/site.ts", blocks })],
+	plugins: [
+		docs({
+			site: "site/src/site.ts",
+			blocks: { dgrm: (source) => diagram(source, "example") },
+		}),
+	],
 	staged,
 	lint,
 	fmt: {
@@ -27,14 +32,19 @@ export default defineConfig({
 	},
 	pack: [
 		{
-			entry: ["src/index.ts"],
+			entry: { index: "src/index.ts", example: "src/example/index.ts" },
 			format: ["esm"],
 			dts: { generator: "tsgo" },
 			sourcemap: true,
 			target: "es2022",
 			// Keep dist/index.js and dist/index.d.ts, which package.json exports.
 			fixedExtension: false,
-			exports: true,
+			exports: {
+				customExports: (exports) => ({
+					...exports,
+					"./example.css": "./example.css",
+				}),
+			},
 		},
 		// The VS Code extension: one file, with the library inside it.
 		{

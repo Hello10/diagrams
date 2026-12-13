@@ -6,7 +6,9 @@ import { readMarkdown, slug } from "@diso.io/doc/vite";
 
 import { fencedDiagrams } from "../../src/index.ts";
 import { read } from "../../src/reading.ts";
-import { blocks } from "./markdown.ts";
+import { diagram } from "../../src/reading.ts";
+
+const blocks = { dgrm: (source: string) => diagram(source, "example") };
 import { NAV } from "./nav.ts";
 import site from "./site.ts";
 
@@ -108,15 +110,15 @@ describe("how a page of docs/ is read", () => {
 	});
 
 	test("a diagram is an example that carries its source", () => {
-		expect(content).toContain(
-			'<dgrm-example source="flowchart TD\n  A --&gt; B[&quot;a &amp; b&quot;]"></dgrm-example>',
+		expect(content).toMatch(
+			/<dgrm-example><figure class="example">[\s\S]*<div class="editor"[^>]*>flowchart TD\n {2}A --&gt; B\[&quot;a &amp; b&quot;\]<\/div>/,
 		);
 	});
 
 	test("any other fenced block is left as code", () => {
 		expect(content).toContain('<pre><code class="language-ts">');
 		expect(content).toContain(" &lt; ");
-		expect(content).not.toContain('<dgrm-example source="const');
+		expect(content.match(/<dgrm-example>/g)).toHaveLength(1);
 	});
 });
 
@@ -154,7 +156,7 @@ describe("the site", async () => {
 	test("a diagram is drawn as the page is written, beside its source", () => {
 		const start = at("/")?.html ?? "";
 		expect(start).toMatch(
-			/<figure class="example" style="--split: 40"><div class="example-source"><div class="editor"[^>]*>state\n/,
+			/<figure class="example"><div class="example-source"><div class="editor"[^>]*>state\n/,
 		);
 		expect(start).toMatch(/<div class="drawing"><svg /);
 	});
