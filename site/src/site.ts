@@ -2,6 +2,7 @@ import { type Group, type Page, pages, type Site } from "@diso.io/doc";
 
 import { defineExample } from "../../src/example/index.ts";
 import reference from "../../src/index.ts?reference";
+import hello10 from "./images/hello10.png";
 import { NAV, REPOSITORY_URL } from "./nav.ts";
 
 defineExample();
@@ -23,6 +24,13 @@ const site: Site = {
 	title: "@hello10/diagrams",
 	description:
 		"Diagrams written as text: a grammar, a parser to a typed AST, and an SVG renderer for class, filetree, flowchart, gitgraph, journey, sankey, sequence, state, story, ui and xychart diagrams. No runtime dependencies.",
+	// Who makes it, linked back to.
+	logo: {
+		src: hello10,
+		alt: "Hello10",
+		href: "https://hello10.com",
+		invert: true,
+	},
 	links: [
 		{ label: "Docs", href: "/" },
 		{ label: "Playground", href: "/playground" },
