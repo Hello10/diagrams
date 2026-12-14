@@ -234,7 +234,7 @@ The toolchain is [Vite+](https://viteplus.dev/guide/); all of its configuration 
 vp run release patch   # or minor, major, or beta
 ```
 
-One command builds, checks and tests, raises the version, and pushes the release commit and its tag. The tag starts the [Release workflow](.github/workflows/release.yml), which publishes the library to npm and the extension to the VS Code Marketplace. `beta` raises the version to the next beta and publishes it to npm only, under the `beta` tag. The docs are published to https://diagrams.hello10.com by the [Site workflow](.github/workflows/site.yml) whenever `main` changes. Neither workflow holds tokens: npm, the Marketplace and GitHub Pages each trust them by their identity.
+One command builds, checks and tests, raises the version, and pushes the release commit and its tag. The tag starts the [Release workflow](.github/workflows/release.yml), which publishes the library to npm and the extension to the VS Code Marketplace. `beta` raises the version to the next beta and publishes it to npm only, under the `beta` tag. Until 1.0.0 every release is a beta, so the command then waits for it to reach npm and moves `latest` to it as well, asking for a sign-in in the browser: both tags name the newest version, and a plain `npm install @hello10/diagrams` gets it. `vp run tag:latest` does that step alone. From 1.0.0 on, take it out of the release script: a full release moves `latest`, and betas are then opt-in with `@beta`. The docs are published to https://diagrams.hello10.com by the [Site workflow](.github/workflows/site.yml) whenever `main` changes. Neither workflow holds tokens: npm, the Marketplace and GitHub Pages each trust them by their identity.
 
 ## License
 

@@ -7,7 +7,8 @@
 #
 # `beta` raises the version to the next beta, such as 1.0.0-beta.1, and is
 # published to npm only, under the `beta` tag: the Marketplace takes no
-# version with a suffix, so the extension keeps its version.
+# version with a suffix, so the extension keeps its version. Until 1.0.0
+# every release is a beta, so once it is on npm `latest` is moved to it too.
 # It starts from a clean working tree.
 set -eu
 cd "$(dirname "$0")/.."
@@ -28,3 +29,7 @@ git tag "v$version"
 git push origin main "v$version"
 
 echo "v$version is on its way: https://github.com/Hello10/diagrams/actions"
+
+if [ "$part" = beta ]; then
+	sh scripts/tag-latest.sh
+fi

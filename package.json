@@ -57,6 +57,7 @@
 		"site": "vp dev site --config site/vite.config.ts",
 		"site:build": "vp build site --config site/vite.config.ts",
 		"release": "sh scripts/release.sh",
+		"tag:latest": "sh scripts/tag-latest.sh",
 		"prepublishOnly": "vp run build",
 		"prepare": "vp config",
 		"clean": "rm -rf dist node_modules"

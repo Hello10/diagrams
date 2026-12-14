@@ -22,6 +22,7 @@ jobs:
         with:
           cache: true
       # A version with a suffix, such as 1.0.0-beta.0, is published as `beta`.
+      # `vp run release` then moves `latest` to it, which this identity cannot.
       - run: vp pm publish --no-git-checks --tag ${{ contains(github.ref_name, '-') && 'beta' || 'latest' }}
 
   # The Marketplace takes no version with a suffix, so a beta is npm only.

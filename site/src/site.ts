@@ -28,7 +28,7 @@ const site: Site = {
 	logo: {
 		src: hello10,
 		alt: "Hello10",
-		href: "https://hello10.com",
+		href: "https://hello10.com/code",
 		invert: true,
 	},
 	links: [
