@@ -78,6 +78,65 @@ dgrm-example .drawing svg {
 	max-width: 100%;
 	height: auto;
 }
+/* Zoomed, a drawing is a multiple of its fitted width and its pane scrolls. */
+dgrm-example .drawing.zoomed svg {
+	width: calc(min(100%, var(--dgrm-natural) * 1px) * var(--dgrm-zoom));
+	max-width: none;
+}
+dgrm-example .drawing.movable {
+	cursor: grab;
+	user-select: none;
+}
+dgrm-example .drawing.movable:active {
+	cursor: grabbing;
+}
+/* The zoom, in the corner of the drawing's pane, where it stays as the pane
+ * scrolls. It is on the drawing's white paper. */
+dgrm-example .example-zoom-corner {
+	position: sticky;
+	top: 0;
+	left: 0;
+	z-index: 1;
+	height: 0;
+}
+dgrm-example .example-zoom {
+	position: absolute;
+	top: -6px;
+	right: -6px;
+	display: flex;
+	border: 1px solid #c9c9d1;
+	border-radius: 4px;
+	background: #fff;
+	opacity: 0.55;
+	overflow: hidden;
+}
+dgrm-example .example-zoom:hover,
+dgrm-example .example-zoom:focus-within {
+	opacity: 1;
+}
+dgrm-example .example-zoom button {
+	min-width: 26px;
+	margin: 0;
+	padding: 3px 7px;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	line-height: 1.4;
+	color: #33333b;
+	cursor: pointer;
+}
+dgrm-example .example-zoom button + button {
+	border-left: 1px solid #c9c9d1;
+}
+dgrm-example .example-zoom button:hover:not(:disabled) {
+	background: #f0f0f4;
+}
+dgrm-example .example-zoom button:disabled {
+	color: #b0b0b8;
+	cursor: default;
+}
 dgrm-example .drawing.stale {
 	opacity: 0.4;
 }

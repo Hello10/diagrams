@@ -85,7 +85,7 @@ import { diagram } from "@hello10/diagrams";
 diagram("flowchart TD\n  Cart --> Pay"); // '<figure class="dgrm" …><svg …'
 ```
 
-A page about the source itself shows the source beside the drawing: give `example` as the second argument. The page lays that out with the library's stylesheet, and with `defineExample` the source is an editor in the page, the drawing follows what is typed, and the divider between them is dragged to give either more room.
+A page about the source itself shows the source beside the drawing: give `example` as the second argument. The page lays that out with the library's stylesheet, and with `defineExample` the source is an editor in the page, the drawing follows what is typed, and the divider between them is dragged to give either more room. The drawing starts fitted to its pane; the buttons in the pane's corner, or ⌘ or Ctrl with a scroll, zoom it, and a drawing larger than its pane is dragged to move over it.
 
 ```ts
 import "@hello10/diagrams/example.css";

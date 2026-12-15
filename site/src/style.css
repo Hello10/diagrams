@@ -66,7 +66,8 @@ article[data-path="/guide/overview"] .example-source {
 	border: 0;
 }
 article[data-path="/guide/overview"] .editor,
-article[data-path="/guide/overview"] .divider {
+article[data-path="/guide/overview"] .divider,
+article[data-path="/guide/overview"] .example-zoom-corner {
 	display: none;
 }
 article[data-path="/guide/overview"] .example .open {
